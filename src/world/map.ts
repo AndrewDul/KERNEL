@@ -74,14 +74,14 @@ export const POI = {
   outsideDoor: { i: 14.7, j: 65.5 },
   rooms: [
     { i0: 92, j0: 6 },
-    { i0: 92, j0: 30 },
-    { i0: 92, j0: 54 },
+    { i0: 92, j0: 36 },
+    { i0: 92, j0: 66 },
   ],
   /** Lost cats of Mól. One of them sleeps on the top floor of the Old Office. */
   cats: [
     { id: 'cat1', i: 45.5, j: 19.5 },
     { id: 'cat2', i: 30.5, j: 63.5 },
-    { id: 'cat3', i: 96.3, j: 57.6 },
+    { id: 'cat3', i: 96.3, j: 69.6 },
     { id: 'cat4', i: 63.5, j: 42.5 },
     { id: 'cat5', i: 36.5, j: 30.5 },
   ],
@@ -118,8 +118,8 @@ export const POI = {
     { id: 'drink2', kind: 'drink', i: 3.3, j: 32.6 },
     { id: 'battery1', kind: 'battery', i: 2.4, j: 33.4 },
     { id: 'battery2', kind: 'battery', i: 2.4, j: 53.6 },
-    { id: 'mug', kind: 'mug', i: 95.5, j: 33.5 },
-    { id: 'cursor', kind: 'cursor', i: 94.5, j: 56.5 },
+    { id: 'mug', kind: 'mug', i: 95.5, j: 39.5 },
+    { id: 'cursor', kind: 'cursor', i: 94.5, j: 68.5 },
   ] as ItemDef[],
   note: { i: 69.5, j: 15.5 },
   brokenBot: { i: 69, j: 18 },
@@ -388,7 +388,7 @@ export function buildMap(secretOpen = false): BinMap {
   }
   bits.push({ id: 'bc1', i: 7.5, j: 3.4 }, { id: 'bc2', i: 12.4, j: 3.5 });
   bits.push({ id: 'bh1', i: 1.6, j: 51.6 }, { id: 'bh2', i: 3.4, j: 50.6 }, { id: 'bh3', i: 3.3, j: 54.4 });
-  bits.push({ id: 'bo1', i: 93.5, j: 9.5 }, { id: 'bo2', i: 96.6, j: 32.4 }, { id: 'bo3', i: 93.4, j: 58.6 });
+  bits.push({ id: 'bo1', i: 93.5, j: 9.5 }, { id: 'bo2', i: 96.6, j: 38.4 }, { id: 'bo3', i: 93.4, j: 70.6 });
   bits.push({ id: 'bs1', i: 2.5, j: 28.6 }, { id: 'bs2', i: 3.4, j: 29.5 }, { id: 'bs3', i: 2.6, j: 31.7 }, { id: 'bs4', i: 3.5, j: 31.2 }, { id: 'bs5', i: 3.4, j: 33.5 });
 
   // Decorations.
@@ -442,28 +442,27 @@ export function buildMap(secretOpen = false): BinMap {
     decor.push({ tex: `wallcable_${j % 2}`, i: 5, j: j + 0.5 });
   }
 
-  // The Old Office floors: small rooms out of sight beyond the Bin, reached by stairs.
+  // The Old Office floors: small rooms out of sight beyond the Bin, reached by a lift.
   POI.rooms.forEach((rm, f) => {
     const S = ROOM_SIZE;
     for (let i = rm.i0; i < rm.i0 + S; i++) for (let j = rm.j0; j < rm.j0 + S; j++) tiles[i][j] = { block: null, floor: 'floor_office' };
     // Back walls only, so the room reads like a dollhouse.
     for (let j = rm.j0 - 1; j < rm.j0 + S; j++) tiles[rm.i0 - 1][j] = { block: 'wall', tex: `iwall_${(j + f) % 2}`, floor: '' };
     for (let i = rm.i0; i < rm.i0 + S; i++) tiles[i][rm.j0 - 1] = { block: 'wall', tex: `iwall_${(i + f + 1) % 2}`, floor: '' };
-    if (f === 0) tiles[rm.i0 - 1][rm.j0 + 2] = { block: 'wall', tex: 'iwall_exit', floor: '' };
-    // Stairs: up in the far-right corner, down in the far-left corner.
-    if (f < 2) tiles[rm.i0 + S - 1][rm.j0] = { block: 'prop', floor: 'floor_office' };
-    if (f > 0) tiles[rm.i0][rm.j0 + S - 1] = { block: 'prop', floor: 'floor_office' };
-    // Junk everywhere: it is still the Bin.
+    if (f === 0) tiles[rm.i0 - 1][rm.j0 + 1] = { block: 'wall', tex: 'iwall_exit', floor: '' };
+    // The lift in the back wall connects all three floors.
+    tiles[rm.i0 - 1][rm.j0 + 4] = { block: 'wall', tex: 'iwall_lift', floor: '' };
+    // A little junk along the edges (the middle stays free to walk).
     const junk = [
-      [[rm.i0 + 2, rm.j0 + 3], [rm.i0 + 4, rm.j0 + 4], [rm.i0 + 1, rm.j0 + 1]],
-      [[rm.i0 + 1, rm.j0 + 2], [rm.i0 + 3, rm.j0 + 4], [rm.i0 + 5, rm.j0 + 3]],
-      [[rm.i0 + 2, rm.j0 + 1], [rm.i0 + 4, rm.j0 + 3], [rm.i0 + 1, rm.j0 + 4]],
+      [[rm.i0 + 5, rm.j0 + 5], [rm.i0 + 5, rm.j0 + 2]],
+      [[rm.i0 + 5, rm.j0 + 5], [rm.i0 + 1, rm.j0 + 5]],
+      [[rm.i0 + 5, rm.j0 + 1], [rm.i0 + 2, rm.j0 + 5]],
     ][f];
     junk.forEach(([i, j], k) => (tiles[i][j] = { block: 'heap', tex: `heap_${(k + f * 2) % 6}`, floor: 'floor_office' }));
     tiles[rm.i0 + 3][rm.j0] = { block: 'prop', floor: 'floor_office' };
     decor.push({ tex: 'desk', i: rm.i0 + 3, j: rm.j0 + 0.1, inspect: f === 0 ? 'world.officeDesk' : f === 1 ? 'world.officeBoard' : 'world.officePlant' });
-    decor.push({ tex: 'monitor', i: rm.i0 + 0.7, j: rm.j0 + 3.4, inspect: 'world.monitor' });
-    for (let k = 0; k < 3; k++) decor.push({ tex: k % 2 ? 'cable' : 'paper', i: rm.i0 + 1 + r() * 4, j: rm.j0 + 1 + r() * 4, flat: true });
+    decor.push({ tex: 'monitor', i: rm.i0 + 4.9, j: rm.j0 + 0.7, inspect: 'world.monitor' });
+    for (let k = 0; k < 4; k++) decor.push({ tex: k % 2 ? 'cable' : 'paper', i: rm.i0 + 1 + r() * 4, j: rm.j0 + 1 + r() * 4, flat: true });
   });
 
   return { tiles, bits, decor };

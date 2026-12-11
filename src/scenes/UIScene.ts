@@ -731,7 +731,7 @@ export class UIScene extends Phaser.Scene {
       }
       choices.forEach((ch, k) => {
         const row = this.add.graphics();
-        const tx = label(this, x0 + pad + 14, cy + rowH / 2 - 2, `${k + 1}.  ${t(ch.key)}`, 17, '#f3e6ff', true).setOrigin(0, 0.5);
+        const tx = label(this, x0 + pad + 14, cy + rowH / 2 - 2, `${k + 1}.  ${t(ch.key)}`, 17, ch.disabled ? '#5d5470' : '#f3e6ff', true).setOrigin(0, 0.5);
         tx.setWordWrapWidth(bw - pad * 2 - 30);
         const zone = this.add.zone(x0 + 10, cy, bw - 20, rowH - 4).setOrigin(0).setInteractive({ useHandCursor: true });
         zone.on('pointerover', () => this.selectChoice(k));
@@ -795,13 +795,17 @@ export class UIScene extends Phaser.Scene {
 
   private showChoices(): void {
     this.dlgChoicesOn = true;
-    this.dlgSel = 0;
+    this.dlgSel = Math.max(0, this.dlgReq?.choices?.findIndex((c) => !c.disabled) ?? 0);
     this.dlgShown = this.dlgFull.length;
     this.renderDialog();
   }
 
   private finishDialog(choice: string): void {
     const req = this.dlgReq;
+    if (req?.choices?.find((c) => c.id === choice)?.disabled) {
+      sfx.buzz();
+      return;
+    }
     sfx.click();
     this.closeDialogUI();
     controls.modal = !!this.overlay;

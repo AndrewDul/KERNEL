@@ -208,6 +208,49 @@ export function makeExpansion(scene: Phaser.Scene): void {
     register(scene, exit ? 'iwall_exit' : `iwall_${v}`, cv, ox, oy, WALL_H);
   }
 
+  // Lift door in the back wall: steel doors, a floor display and call buttons (faces +i).
+  {
+    const { cv, ctx, ox, oy } = boxCanvas(1, 1, WALL_H);
+    const { B } = drawBox(ctx, ox, oy, 1, 1, WALL_H, OFFICE);
+    onRightFace(ctx, B, 1, () => {
+      ctx.save();
+      // Frame.
+      ctx.fillStyle = '#3a4560';
+      ctx.fillRect(5, -76, 30, 76);
+      // Two steel doors with a soft vertical sheen.
+      const g = ctx.createLinearGradient(7, 0, 33, 0);
+      g.addColorStop(0, '#5b6680');
+      g.addColorStop(0.5, '#9aa6c0');
+      g.addColorStop(1, '#5b6680');
+      ctx.fillStyle = g;
+      ctx.fillRect(7, -70, 26, 70);
+      ctx.fillStyle = '#20283a';
+      ctx.fillRect(19.6, -70, 0.8, 70);
+      glow(ctx, NEON.cyan, 10);
+      ctx.strokeStyle = NEON.cyan;
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(5, -76, 30, 76);
+      // Floor display.
+      ctx.fillStyle = '#05080e';
+      ctx.fillRect(12, -90, 16, 10);
+      glow(ctx, NEON.amber, 8);
+      ctx.fillStyle = NEON.amber;
+      ctx.font = 'bold 7px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('▲▼', 20, -82.5);
+      ctx.restore();
+      // Call button on the side.
+      ctx.save();
+      glow(ctx, NEON.green, 8);
+      ctx.fillStyle = NEON.green;
+      ctx.beginPath();
+      ctx.arc(38, -40, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+    register(scene, 'iwall_lift', cv, ox, oy, WALL_H);
+  }
+
   // Office carpet.
   {
     const { cv, ctx } = makeCanvas(TILE_W + 2, TILE_H + 2);

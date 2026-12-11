@@ -9,6 +9,8 @@ export interface Line {
 export interface Choice {
   id: string;
   key: string;
+  /** Shown greyed out and cannot be picked. */
+  disabled?: boolean;
 }
 
 export interface DialogRequest {

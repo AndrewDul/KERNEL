@@ -240,6 +240,7 @@ export class GameScene extends Phaser.Scene {
         const sd = POI.caves.find((c) => c.id === 'secret')!.door;
         if (i === sd.i && j === sd.j) this.secretDoor = im;
         if (tile.tex === 'iwall_exit') this.sprites.set('exit', im);
+        if (tile.tex === 'iwall_lift') this.sprites.set(`lift${POI.rooms.findIndex((r) => j >= r.j0 - 1 && j < r.j0 + ROOM_SIZE)}`, im);
         if (tile.tex === 'bwall_door') this.sprites.set('officeDoor', im);
       }
     }
@@ -258,21 +259,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildActors(): void {
-    // Old Office rooms: a soft light, stairs between floors.
-    POI.rooms.forEach((rm, f) => {
+    // Old Office rooms: a soft light in each.
+    POI.rooms.forEach((rm) => {
       const lp = toScreen(rm.i0 + ROOM_SIZE / 2, rm.j0 + ROOM_SIZE / 2);
       this.add.image(lp.x, lp.y, 'server_glow').setDepth(-899000).setScale(1.6).setTint(0xc8d8ff);
-      if (f < 2) {
-        const ti = rm.i0 + ROOM_SIZE - 1, tj = rm.j0;
-        const p = toScreen(ti, tj);
-        this.sprites.set(`up${f}`, this.img('stairs_up', p.x, p.y, blockDepth(ti, tj)));
-      }
-      if (f > 0) {
-        const ti = rm.i0, tj = rm.j0 + ROOM_SIZE - 1;
-        const p = toScreen(ti + 0.5, tj + 0.5);
-        this.sprites.set(`down${f}`, this.img('stairs_down', p.x, p.y, -899400));
-      }
-      // Desks block their tile.
     });
     // Chest in the Old Server Room.
     {
@@ -618,9 +608,8 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------- Bin expansion (round 5)
 
   private buildExpansionInteractables(list: Interactable[]): void {
-    const S = ROOM_SIZE;
     const rooms = POI.rooms;
-    // Old Office: door outside, exit inside, stairs between the floors.
+    // Old Office: door outside, exit inside, a lift between the floors.
     list.push({
       id: 'officeDoor', i: POI.outsideDoor.i, j: POI.outsideDoor.j, r: 1.4, prompt: () => t('prompt.enter'),
       action: async () => {
@@ -634,30 +623,26 @@ export class GameScene extends Phaser.Scene {
       },
     });
     list.push({
-      id: 'exit', i: rooms[0].i0 + 0.6, j: rooms[0].j0 + 2.5, r: 1.2, prompt: () => t('prompt.exit'),
+      id: 'exit', i: rooms[0].i0 + 0.7, j: rooms[0].j0 + 1.5, r: 1.2, prompt: () => t('prompt.exit'),
       action: () => this.teleport(POI.outsideDoor.i + 0.4, POI.outsideDoor.j),
     });
+    // One lift per floor: choose up or down (greyed out where the building ends).
     rooms.forEach((rm, f) => {
-      if (f < 2) {
-        list.push({
-          id: `up${f}`, i: rm.i0 + S - 1.4, j: rm.j0 + 1.1, r: 1.3, prompt: () => t('prompt.up'),
-          action: async () => {
-            const nx = rooms[f + 1];
-            await this.teleport(nx.i0 + 1.5, nx.j0 + S - 1.5);
-            toast(t(`room.f${f + 1}`), '#c8d8ff');
-          },
-        });
-      }
-      if (f > 0) {
-        list.push({
-          id: `down${f}`, i: rm.i0 + 0.5, j: rm.j0 + S - 0.5, r: 1.3, prompt: () => t('prompt.down'),
-          action: async () => {
-            const pv = rooms[f - 1];
-            await this.teleport(pv.i0 + S - 1.6, pv.j0 + 1.5);
-            toast(t(`room.f${f - 1}`), '#c8d8ff');
-          },
-        });
-      }
+      list.push({
+        id: `lift${f}`, i: rm.i0 + 0.7, j: rm.j0 + 4.5, r: 1.3, prompt: () => t('prompt.lift'),
+        action: async () => {
+          const pick = await ask([{ sp: 'system', key: 'lift.where', vars: { floor: t(`room.f${f}`) } }], [
+            { id: 'up', key: 'lift.up', disabled: f >= rooms.length - 1 },
+            { id: 'down', key: 'lift.down', disabled: f <= 0 },
+            { id: 'stay', key: 'hud.close' },
+          ]);
+          if (pick !== 'up' && pick !== 'down') return;
+          const nf = f + (pick === 'up' ? 1 : -1);
+          sfx.plug();
+          await this.teleport(rooms[nf].i0 + 1.3, rooms[nf].j0 + 4.5);
+          toast(t(`room.f${nf}`), '#c8d8ff');
+        },
+      });
     });
 
     // Cracked wall in the west: the way into the secret cave once Pix has the printed map.

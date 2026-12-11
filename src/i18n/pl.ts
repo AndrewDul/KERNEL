@@ -217,8 +217,6 @@ export const pl: Record<string, string> = {
   'sp.calc': 'KALKULATOR',
   'prompt.enter': 'Wejdź',
   'prompt.exit': 'Wyjdź na zewnątrz',
-  'prompt.up': 'Wejdź na górę',
-  'prompt.down': 'Zejdź na dół',
   'prompt.push': 'Pchnij ścianę',
   'prompt.open': 'Otwórz',
   'prompt.takeCat': 'Weź kota',
@@ -318,4 +316,8 @@ export const pl: Record<string, string> = {
   'side.catsFollow': 'Koty idące za tobą: {n}',
   'side.calcBin': 'Kalkulator: zadanie binarne',
   'side.calcHex': 'Kalkulator: zadanie szesnastkowe',
+  'prompt.lift': 'Użyj windy',
+  'lift.where': 'Stara winda. Wyświetlacz pokazuje: {floor}.',
+  'lift.up': 'W górę',
+  'lift.down': 'W dół',
 };

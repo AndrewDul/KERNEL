@@ -12,10 +12,13 @@ let el: HTMLAudioElement | null = null;
 let timer: number | null = null;
 let duck = 1;
 
-/** Volume for a step. The curve is steep at the bottom so low steps stay soft. */
+/**
+ * Volume for a step. The track itself is loud, so the scale starts very low:
+ * step 1 = 0.15 %, the default step 3 = about 0.4 %, step 10 = about 10 %.
+ */
 export function musicVolume(step: number): number {
   if (step <= 0) return 0;
-  return 0.5 * Math.pow(Math.min(step, MUSIC_STEPS) / MUSIC_STEPS, 2);
+  return 0.0015 * Math.pow(1.6, Math.min(step, MUSIC_STEPS) - 1);
 }
 
 function fadeTo(target: number, ms: number): void {
