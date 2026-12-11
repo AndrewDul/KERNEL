@@ -68,3 +68,9 @@ python tools/make_voices.py --force  # regenerate everything
 ```
 
 Run it again after editing dialog texts in `src/i18n/`. Voice volume is in Settings.
+
+## Music
+
+One quiet looping track plays in the background: `public/music/bg_lvl_bin/sub_clair-soft-ambient-634887.mp3`
+(from Pixabay, free to use in games). Its volume is in Settings (Music, `−` / `+`, 0 = off; default 3 of 10, barely audible).
+Rain is synthesized in code, no file needed.

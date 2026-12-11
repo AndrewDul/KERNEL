@@ -27,17 +27,25 @@ VOICES = {
         "pix": ("en-US-ChristopherNeural", "+4%", "+28Hz"),
         "warden": ("en-US-GuyNeural", "-18%", "-25Hz"),
         "system": ("en-GB-SoniaNeural", "-4%", "+0Hz"),
+        "printer": ("en-US-JennyNeural", "+12%", "-6Hz"),
+        "calc": ("en-US-EricNeural", "+18%", "+40Hz"),
     },
     "pl": {
         "mol": ("pl-PL-MarekNeural", "-8%", "-12Hz"),
         "pix": ("pl-PL-MarekNeural", "+4%", "+32Hz"),
         "warden": ("pl-PL-MarekNeural", "-20%", "-28Hz"),
         "system": ("pl-PL-ZofiaNeural", "-4%", "+0Hz"),
+        "printer": ("pl-PL-ZofiaNeural", "+12%", "-14Hz"),
+        "calc": ("pl-PL-MarekNeural", "+18%", "+45Hz"),
     },
 }
 
-PIX_KEYS = {"mol.i2", "mol.i4", "edge.notePix", "pix.wardenThink", "container.pix", "endScene.pix"}
-SYSTEM_PREFIXES = ("edge.", "world.", "panel.", "container.")
+PIX_KEYS = {
+    "mol.i2", "mol.i4", "edge.notePix", "pix.wardenThink", "container.pix", "endScene.pix",
+    "mol.cats3", "printer.p2", "printer.pixMap", "secret.notePix", "chest.pix", "world.officePix",
+}
+SYSTEM_PREFIXES = ("edge.", "world.", "panel.", "container.", "secret.", "chest.")
+UI_KEYS = {"chest.title", "chest.prompt", "chest.wrong", "calc.binTitle", "calc.hexTitle"}
 SYSTEM_KEYS = {"warden.off", "warden.ready", "warden.done"}
 
 
@@ -45,6 +53,14 @@ def speaker(key: str) -> str | None:
     """Who says this line, or None if it is not a spoken dialog line."""
     if key in PIX_KEYS:
         return "pix"
+    if key in UI_KEYS or key.startswith("calc.q"):
+        return None
+    if key == "printer.map":
+        return "system"
+    if key.startswith("printer."):
+        return "printer"
+    if key.startswith("calc."):
+        return "calc"
     if key.startswith("mol.q") or key in ("panel.notYet",):
         return None  # answer buttons and UI notes are not read aloud
     if key.startswith("warden.") and key not in SYSTEM_KEYS:
@@ -98,7 +114,7 @@ async def main() -> None:
                 manifest[lang][key] = digest
                 continue
             # Ellipses read better as pauses.
-            spoken = text.replace("...", "… ").replace("„", "").replace("”", "").replace('"', "")
+            spoken = text.replace("...", "… ").replace("„", "").replace("”", "").replace("“", "").replace('"', "")
             print(f"[{lang} {n}/{len(jobs)}] {key} ({sp})")
             for attempt in range(3):
                 try:

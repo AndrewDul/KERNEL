@@ -16,8 +16,19 @@ export interface GameState {
   pos: { i: number; j: number };
   checkpoint: { i: number; j: number };
   code: number;
+  /** Four-digit code of the chest in the Old Server Room (written on the note in the secret cave). */
+  chestCode: number;
+  /** Mól's cats walking behind Pix, and the ones already back home. */
+  catsFollow: string[];
+  catsHome: string[];
   introSeen: boolean;
 }
+
+/** Side quest progress survives a level restart (rewards can be earned only once). */
+const SIDE_FLAGS = [
+  'vending', 'printerAsked', 'hasPaper', 'gotMap', 'secretOpen', 'chestCode', 'chestOpen',
+  'calcMet', 'calcBin', 'calcHex', 'catQuest', 'catsDone', 'officeSeen',
+];
 
 export const SPAWN = { i: 8.6, j: 2.6 };
 export const CAVE_DOOR_CHECKPOINT = { i: 9.5, j: 5.6 };
@@ -38,6 +49,9 @@ export function newState(): GameState {
     checkpoint: { ...CAVE_DOOR_CHECKPOINT },
     // The container code is a random number from 10 to 15 (binary 1010 to 1111).
     code: 10 + Math.floor(Math.random() * 6),
+    chestCode: 1000 + Math.floor(Math.random() * 9000),
+    catsFollow: [],
+    catsHome: [],
     introSeen: false,
   };
 }
@@ -82,13 +96,15 @@ export function startNewGame(): void {
  * already collected stay collected (they can be picked up only once per game).
  */
 export function restartLevel(): void {
-  const keep = { bits: state.bits, collected: [...state.collected], items: { ...state.items }, vending: flag('vending') };
+  const old = state;
   state = newState();
-  state.bits = keep.bits;
-  state.collected = keep.collected;
-  state.items = keep.items;
+  state.bits = old.bits;
+  state.collected = [...old.collected];
+  state.items = { ...old.items };
+  state.chestCode = old.chestCode;
+  state.catsHome = [...old.catsHome];
   state.introSeen = true;
-  if (keep.vending) state.flags.vending = true;
+  for (const f of SIDE_FLAGS) if (old.flags[f]) state.flags[f] = true;
   saveGame();
 }
 

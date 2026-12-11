@@ -1,7 +1,7 @@
-import { MAP_N } from '../config';
+import { MAP_N, WORLD_N } from '../config';
 import { rng } from '../art/canvas';
 
-export type BlockKind = 'wall' | 'heap' | 'tall' | 'cliff' | 'prop';
+export type BlockKind = 'wall' | 'heap' | 'tall' | 'cliff' | 'prop' | 'void';
 
 export interface Tile {
   block: BlockKind | null;
@@ -12,6 +12,8 @@ export interface Tile {
   caveId?: string;
   /** Floor zone, tints the sand. */
   zone?: 'cables' | 'shards';
+  /** Part of the Old Office building (minimap colour). */
+  building?: boolean;
   floor: string;
 }
 
@@ -42,7 +44,7 @@ export interface CaveDef {
 
 export interface ItemDef {
   id: string;
-  kind: 'drink' | 'battery';
+  kind: 'drink' | 'battery' | 'mug' | 'cursor';
   i: number;
   j: number;
 }
@@ -62,7 +64,35 @@ export const POI = {
   caves: [
     { id: 'mol', i0: 6, i1: 13, j0: 1, j1: 3, door: { i: 9, j: 4 }, side: 'j' },
     { id: 'server', i0: 1, i1: 3, j0: 28, j1: 33, door: { i: 4, j: 30 }, side: 'i' },
+    { id: 'secret', i0: 1, i1: 3, j0: 50, j1: 54, door: { i: 4, j: 52 }, side: 'i' },
   ] as CaveDef[],
+  /** Chest in the Old Server Room, opened with the code from the secret cave. */
+  chest: { i: 1, j: 30 },
+  codeNote: { i: 2.6, j: 50.8 },
+  /** The Old Office building in the south-west and its three floors (rooms beyond the Bin). */
+  building: { i0: 7, i1: 13, j0: 62, j1: 68, door: { i: 13, j: 65 } },
+  outsideDoor: { i: 14.7, j: 65.5 },
+  rooms: [
+    { i0: 92, j0: 6 },
+    { i0: 92, j0: 30 },
+    { i0: 92, j0: 54 },
+  ],
+  /** Lost cats of Mól. One of them sleeps on the top floor of the Old Office. */
+  cats: [
+    { id: 'cat1', i: 45.5, j: 19.5 },
+    { id: 'cat2', i: 30.5, j: 63.5 },
+    { id: 'cat3', i: 96.3, j: 57.6 },
+    { id: 'cat4', i: 63.5, j: 42.5 },
+    { id: 'cat5', i: 36.5, j: 30.5 },
+  ],
+  /** Where the rescued cats sit in Mól's home. */
+  catHome: [
+    { i: 6.6, j: 2.7 },
+    { i: 7.9, j: 3.6 },
+    { i: 11.0, j: 3.6 },
+    { i: 12.4, j: 3.3 },
+    { i: 10.2, j: 1.4 },
+  ],
   mol: { i: 10.5, j: 2.4 },
   /** Mól slowly walks between these spots in his home. */
   molWalk: [
@@ -87,9 +117,12 @@ export const POI = {
     { id: 'drink1', kind: 'drink', i: 2.6, j: 30.4 },
     { id: 'drink2', kind: 'drink', i: 3.3, j: 32.6 },
     { id: 'battery1', kind: 'battery', i: 2.4, j: 33.4 },
+    { id: 'battery2', kind: 'battery', i: 2.4, j: 53.6 },
+    { id: 'mug', kind: 'mug', i: 95.5, j: 33.5 },
+    { id: 'cursor', kind: 'cursor', i: 94.5, j: 56.5 },
   ] as ItemDef[],
-  note: { i: 57.5, j: 15.5 },
-  brokenBot: { i: 57, j: 18 },
+  note: { i: 69.5, j: 15.5 },
+  brokenBot: { i: 69, j: 18 },
   warden: { i: 17, j: 56 },
   plate: { i: 17.5, j: 54.3 },
   blocks: [
@@ -101,7 +134,7 @@ export const POI = {
   lock: { i: 49, j: 51.6 },
   /** Mól's corner. The Scanners never fly in here and stop chasing at its border. */
   safeZone: { i0: 0, j0: 0, i1: 18, j1: 14 },
-  /** Patrol loops of the two Scanners. Together they cover the whole Bin except Mól's corner. */
+  /** Patrol loops of the four Scanners. Together they cover the whole Bin except Mól's corner. */
   scannerPaths: [
     [
       { i: 22.5, j: 17.5 },
@@ -121,6 +154,22 @@ export const POI = {
       { i: 26.5, j: 34.5 },
       { i: 14.5, j: 28.5 },
     ],
+    [
+      { i: 26.5, j: 62.5 },
+      { i: 40.5, j: 67.5 },
+      { i: 54.5, j: 66.5 },
+      { i: 48.5, j: 60.5 },
+      { i: 34.5, j: 59.5 },
+      { i: 22.5, j: 67.5 },
+    ],
+    [
+      { i: 62.5, j: 22.5 },
+      { i: 67.5, j: 34.5 },
+      { i: 66.5, j: 50.5 },
+      { i: 62.5, j: 64.5 },
+      { i: 58.5, j: 52.5 },
+      { i: 60.5, j: 36.5 },
+    ],
   ],
   fieldCovers: [
     { i: 30, j: 28 }, { i: 34, j: 31 }, { i: 29, j: 32 }, { i: 35, j: 27 }, { i: 32, j: 35 }, { i: 31, j: 24 },
@@ -134,7 +183,6 @@ export const POI = {
     { id: 'speaker', tex: 'speaker', i: 40, j: 22 },
     { id: 'hourglass', tex: 'hourglass', i: 11, j: 30 },
     { id: 'recycle', tex: 'recycle', i: 34, j: 45 },
-    { id: 'cat', tex: 'cat', i: 45, j: 19 },
     { id: 'calc', tex: 'calc', i: 41, j: 47 },
     { id: 'folder', tex: 'folder', i: 26, j: 41 },
     { id: 'shield', tex: 'shield', i: 53, j: 34 },
@@ -144,7 +192,8 @@ export const POI = {
     { i: 28.0, j: 27.0, r: 3 },
     { i: 49.0, j: 53.0, r: 2.5 },
     { i: 17.5, j: 48.5, r: 3 },
-    { i: 55.0, j: 15.0, r: 3 },
+    { i: 67.0, j: 15.0, r: 3 },
+    { i: 16.0, j: 65.5, r: 2.5 },
   ],
 };
 
@@ -167,20 +216,42 @@ export function inCave(i: number, j: number): boolean {
   return caveAt(i, j) !== null;
 }
 
+/** Pix is inside the Old Office (its rooms are beyond the Bin). */
+export function inRoom(i: number, _j?: number): boolean {
+  return i >= MAP_N;
+}
+
+/** Which floor of the Old Office (0, 1, 2), or -1 outside. */
+export function roomAt(i: number, j: number): number {
+  if (i < MAP_N) return -1;
+  return POI.rooms.findIndex((r) => j >= r.j0 - 2 && j < r.j0 + 8);
+}
+
+/** Position on the Bin map: inside the Old Office counts as its door. */
+export function binPos(i: number, j: number): { i: number; j: number } {
+  return inRoom(i) ? { i: POI.outsideDoor.i, j: POI.outsideDoor.j } : { i, j };
+}
+
+export const ROOM_SIZE = 6;
+
 function inRect(i: number, j: number, i0: number, j0: number, i1: number, j1: number): boolean {
   return i >= i0 && i <= i1 && j >= j0 && j <= j1;
 }
 
-export function buildMap(): BinMap {
+export function buildMap(secretOpen = false): BinMap {
   const N = MAP_N;
+  const WN = WORLD_N;
   const r = rng(2026);
   const tiles: Tile[][] = [];
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < WN; i++) {
     tiles.push([]);
-    for (let j = 0; j < N; j++) tiles[i].push({ block: null, floor: `floor_${Math.floor(r() * 4)}` });
+    for (let j = 0; j < WN; j++) {
+      const out = i >= N || j >= N;
+      tiles[i].push(out ? { block: 'void', floor: '' } : { block: null, floor: `floor_${Math.floor(r() * 4)}` });
+    }
   }
   const set = (i: number, j: number, t: Partial<Tile>): void => {
-    if (i < 0 || j < 0 || i >= N || j >= N) return;
+    if (i < 0 || j < 0 || i >= WN || j >= WN) return;
     Object.assign(tiles[i][j], t);
   };
 
@@ -194,7 +265,7 @@ export function buildMap(): BinMap {
 
   // Caves carved into the walls: Mól's home and the Old Server Room.
   for (const c of POI.caves) {
-    const floor = c.id === 'mol' ? 'floor_cave' : 'floor_server';
+    const floor = c.id === 'server' ? 'floor_server' : 'floor_cave';
     for (let i = c.i0; i <= c.i1; i++) {
       for (let j = c.j0; j <= c.j1; j++) set(i, j, { block: null, tex: undefined, floor, cave: 'roof', caveId: c.id });
     }
@@ -209,7 +280,17 @@ export function buildMap(): BinMap {
     }
     // The doorway is walkable; its wall piece with an arch is only visual.
     set(c.door.i, c.door.j, { block: null, tex: c.side === 'j' ? 'wall_door' : 'wall_door_r', ...front });
+    // The secret cave stays hidden behind a cracked wall until Pix knows where to push.
+    if (c.id === 'secret' && !secretOpen) set(c.door.i, c.door.j, { block: 'wall', tex: 'wall_crack' });
   }
+  set(POI.chest.i, POI.chest.j, { block: 'prop' });
+
+  // The Old Office: a solid block of a building with a door on its east face.
+  const bd = POI.building;
+  for (let i = bd.i0; i <= bd.i1; i++) {
+    for (let j = bd.j0; j <= bd.j1; j++) set(i, j, { block: 'wall', tex: `bwall_${(i * 3 + j) % 3}`, building: true });
+  }
+  set(bd.door.i, bd.door.j, { block: 'wall', tex: 'bwall_door', building: true });
   for (const rk of POI.racks) set(rk.i, rk.j, { block: 'prop' });
   // Furniture.
   set(POI.bed.i, POI.bed.j, { block: 'prop' });
@@ -224,13 +305,15 @@ export function buildMap(): BinMap {
     inRect(i, j, 27, 25, 37, 35) || // open sand in the middle
     inRect(i, j, 45, 48, 53, 55) || // container area
     inRect(i, j, 12, 50, 25, 58) || // Forgotten Corner
-    inRect(i, j, 54, 12, 58, 21); // Edge viewpoint
+    inRect(i, j, 66, 12, 70, 21) || // Edge viewpoint
+    inRect(i, j, 5, 48, 9, 57) || // in front of the cracked wall
+    inRect(i, j, 6, 60, 19, 70); // around the Old Office
 
   for (let i = 5; i < N - 1; i++) {
     for (let j = 5; j < N - 1; j++) {
       if (reserved(i, j)) continue;
       const dunes = inRect(i, j, 6, 6, 28, 28);
-      const p = dunes ? 0.1 : i > 52 || j > 52 ? 0.025 : 0.045;
+      const p = dunes ? 0.1 : i > 62 || j > 62 ? 0.035 : 0.045;
       if (r() < p) set(i, j, { block: 'heap', tex: `heap_${Math.floor(r() * 6)}` });
     }
   }
@@ -279,7 +362,11 @@ export function buildMap(): BinMap {
   };
   const hub = { i: 18, j: 13 };
   carve({ i: 9.5, j: 5.5 }, hub);
-  carve(hub, { i: 56, j: 15.5 });
+  carve(hub, { i: 68, j: 15.5 });
+  carve({ i: 28, j: 27 }, { i: 62, j: 40 });
+  carve({ i: 49, j: 52.5 }, { i: 40, j: 64 });
+  carve({ i: 18, j: 50.5 }, { i: 15.5, j: 65.5 });
+  carve({ i: 18, j: 50.5 }, { i: 6, j: 52.5 });
   carve(hub, { i: 18, j: 36 });
   carve({ i: 18, j: 36 }, { i: 18, j: 50.5 });
   carve(hub, { i: 28, j: 27 });
@@ -292,14 +379,16 @@ export function buildMap(): BinMap {
   // Bits scattered over walkable sand.
   const bits: BinMap['bits'] = [];
   let tries = 0;
-  while (bits.length < 72 && tries < 8000) {
+  while (bits.length < 92 && tries < 9000) {
     tries++;
     const i = 5 + Math.floor(r() * (N - 7)), j = 5 + Math.floor(r() * (N - 7));
-    if (tiles[i][j].block) continue;
+    if (tiles[i][j].block || reserved(i, j)) continue;
     if (bits.some((b) => Math.abs(b.i - i - 0.5) + Math.abs(b.j - j - 0.5) < 3)) continue;
     bits.push({ id: `b${bits.length}`, i: i + 0.5, j: j + 0.5 });
   }
   bits.push({ id: 'bc1', i: 7.5, j: 3.4 }, { id: 'bc2', i: 12.4, j: 3.5 });
+  bits.push({ id: 'bh1', i: 1.6, j: 51.6 }, { id: 'bh2', i: 3.4, j: 50.6 }, { id: 'bh3', i: 3.3, j: 54.4 });
+  bits.push({ id: 'bo1', i: 93.5, j: 9.5 }, { id: 'bo2', i: 96.6, j: 32.4 }, { id: 'bo3', i: 93.4, j: 58.6 });
   bits.push({ id: 'bs1', i: 2.5, j: 28.6 }, { id: 'bs2', i: 3.4, j: 29.5 }, { id: 'bs3', i: 2.6, j: 31.7 }, { id: 'bs4', i: 3.5, j: 31.2 }, { id: 'bs5', i: 3.4, j: 33.5 });
 
   // Decorations.
@@ -349,8 +438,33 @@ export function buildMap(): BinMap {
   for (let i = 19; i < N - 2; i += 3 + Math.floor(r() * 4)) decor.push({ tex: `wallcable_${i % 2}`, i: i + 0.5, j: 5 });
   for (let j = 7; j < N - 2; j += 3 + Math.floor(r() * 4)) {
     if (j >= 26 && j <= 38) continue;
+    if (j >= 47 && j <= 59) continue;
     decor.push({ tex: `wallcable_${j % 2}`, i: 5, j: j + 0.5 });
   }
+
+  // The Old Office floors: small rooms out of sight beyond the Bin, reached by stairs.
+  POI.rooms.forEach((rm, f) => {
+    const S = ROOM_SIZE;
+    for (let i = rm.i0; i < rm.i0 + S; i++) for (let j = rm.j0; j < rm.j0 + S; j++) tiles[i][j] = { block: null, floor: 'floor_office' };
+    // Back walls only, so the room reads like a dollhouse.
+    for (let j = rm.j0 - 1; j < rm.j0 + S; j++) tiles[rm.i0 - 1][j] = { block: 'wall', tex: `iwall_${(j + f) % 2}`, floor: '' };
+    for (let i = rm.i0; i < rm.i0 + S; i++) tiles[i][rm.j0 - 1] = { block: 'wall', tex: `iwall_${(i + f + 1) % 2}`, floor: '' };
+    if (f === 0) tiles[rm.i0 - 1][rm.j0 + 2] = { block: 'wall', tex: 'iwall_exit', floor: '' };
+    // Stairs: up in the far-right corner, down in the far-left corner.
+    if (f < 2) tiles[rm.i0 + S - 1][rm.j0] = { block: 'prop', floor: 'floor_office' };
+    if (f > 0) tiles[rm.i0][rm.j0 + S - 1] = { block: 'prop', floor: 'floor_office' };
+    // Junk everywhere: it is still the Bin.
+    const junk = [
+      [[rm.i0 + 2, rm.j0 + 3], [rm.i0 + 4, rm.j0 + 4], [rm.i0 + 1, rm.j0 + 1]],
+      [[rm.i0 + 1, rm.j0 + 2], [rm.i0 + 3, rm.j0 + 4], [rm.i0 + 5, rm.j0 + 3]],
+      [[rm.i0 + 2, rm.j0 + 1], [rm.i0 + 4, rm.j0 + 3], [rm.i0 + 1, rm.j0 + 4]],
+    ][f];
+    junk.forEach(([i, j], k) => (tiles[i][j] = { block: 'heap', tex: `heap_${(k + f * 2) % 6}`, floor: 'floor_office' }));
+    tiles[rm.i0 + 3][rm.j0] = { block: 'prop', floor: 'floor_office' };
+    decor.push({ tex: 'desk', i: rm.i0 + 3, j: rm.j0 + 0.1, inspect: f === 0 ? 'world.officeDesk' : f === 1 ? 'world.officeBoard' : 'world.officePlant' });
+    decor.push({ tex: 'monitor', i: rm.i0 + 0.7, j: rm.j0 + 3.4, inspect: 'world.monitor' });
+    for (let k = 0; k < 3; k++) decor.push({ tex: k % 2 ? 'cable' : 'paper', i: rm.i0 + 1 + r() * 4, j: rm.j0 + 1 + r() * 4, flat: true });
+  });
 
   return { tiles, bits, decor };
 }

@@ -63,3 +63,26 @@ export function objectiveTarget(): { i: number; j: number } {
   if (!flag('containerOpen')) return { i: P.lock.i, j: P.lock.j };
   return { i: P.panel.i, j: P.panel.j + 1 };
 }
+
+/** Optional side quests, listed under the main mission once they have started. */
+export function sideTasks(): TaskLine[] {
+  const list: TaskLine[] = [];
+  if (flag('printerAsked')) {
+    list.push({ text: t('side.printer'), done: flag('chestOpen') });
+    if (!flag('chestOpen')) {
+      list.push({ text: t('side.paper'), done: flag('hasPaper'), sub: true });
+      list.push({ text: t('side.map'), done: flag('gotMap'), sub: true });
+      list.push({ text: t('side.secret'), done: flag('secretOpen'), sub: true });
+      list.push({ text: t('side.chest'), done: flag('chestOpen'), sub: true });
+    }
+  }
+  if (flag('catQuest')) {
+    list.push({ text: t('side.cats', { n: state.catsHome.length }), done: flag('catsDone') });
+    if (state.catsFollow.length) list.push({ text: t('side.catsFollow', { n: state.catsFollow.length }), done: false, sub: true });
+  }
+  if (flag('calcMet')) {
+    list.push({ text: t('side.calcBin'), done: flag('calcBin') });
+    list.push({ text: t('side.calcHex'), done: flag('calcHex') });
+  }
+  return list;
+}

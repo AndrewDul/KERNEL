@@ -3,6 +3,7 @@ import { makeFloor, makeWalls, makeHeaps, makeProps } from '../art/environment';
 import { makeCharacters } from '../art/characters';
 import { loadVoices } from '../systems/voice';
 import { makeDetails, makeExtraProps } from '../art/props';
+import { makeExpansion } from '../art/expansion';
 
 /** Generates every texture in code (no image files) and opens the main menu. */
 export class BootScene extends Phaser.Scene {
@@ -19,6 +20,7 @@ export class BootScene extends Phaser.Scene {
     void loadVoices();
     makeExtraProps(this);
     makeDetails(this);
+    makeExpansion(this);
     this.scene.start('Menu');
   }
 }

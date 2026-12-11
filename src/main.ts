@@ -5,6 +5,7 @@ import { MenuScene } from './scenes/MenuScene';
 import { GameScene } from './scenes/GameScene';
 import { UIScene } from './scenes/UIScene';
 import { EndScene } from './scenes/EndScene';
+import { initMusic } from './systems/music';
 
 // The game fills the whole browser window. 540 x 960 is the smallest area that is
 // always visible; wider or taller screens simply show more of the world (EXPAND).
@@ -27,6 +28,8 @@ const game = new Phaser.Game({
   },
   scene: [BootScene, MenuScene, GameScene, UIScene, EndScene],
 });
+
+initMusic();
 
 // Handy for debugging in the browser console.
 (window as unknown as { game: Phaser.Game }).game = game;

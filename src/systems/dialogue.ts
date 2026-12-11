@@ -1,6 +1,6 @@
 import { bus } from './bus';
 
-export type Speaker = 'mol' | 'pix' | 'warden' | 'system';
+export type Speaker = 'mol' | 'pix' | 'warden' | 'system' | 'printer' | 'calc';
 export interface Line {
   sp: Speaker;
   key: string;
@@ -29,4 +29,20 @@ export function ask(lines: Line[], choices: Choice[]): Promise<string> {
 
 export function toast(text: string, color = '#ffffff'): void {
   bus.emit('toast', text, color);
+}
+
+export interface KeypadRequest {
+  title: string;
+  /** Text above the display, e.g. the task. */
+  prompt: string;
+  /** Keys the player can press, e.g. ['0', '1']. */
+  keys: string[];
+  maxLen: number;
+  color: string;
+  resolve: (value: string | null) => void;
+}
+
+/** Ask the player to type an answer on an on-screen keypad. Resolves with the text, or null when closed. */
+export function keypad(opts: Omit<KeypadRequest, 'resolve'>): Promise<string | null> {
+  return new Promise((resolve) => bus.emit('keypad', { ...opts, resolve } as KeypadRequest));
 }

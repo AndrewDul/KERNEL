@@ -1,14 +1,14 @@
 import Phaser from 'phaser';
-import { MAP_N, MAX_ENERGY, PLAYER_RADIUS, PLAYER_SPEED, WALL_H, HALF_W, HALF_H } from '../config';
+import { MAP_N, WORLD_N, MAX_ENERGY, PLAYER_RADIUS, PLAYER_SPEED, WALL_H, HALF_W, HALF_H } from '../config';
 import { ORIGINS, HEIGHTS } from '../art/canvas';
 import { blockDepth, groundDepth, screenDirToMap, toMap, toScreen } from '../iso';
-import { buildMap, caveAt, inCave, POI, type BinMap } from '../world/map';
+import { buildMap, caveAt, inCave, inRoom, POI, ROOM_SIZE, type BinMap } from '../world/map';
 import { Scanner } from '../world/Scanner';
 import { state, flag, setFlag, saveGame, codeDigit, restartLevel } from '../systems/state';
 import { controls, consumeDash, consumeUse } from '../systems/controls';
-import { ask, say, toast, type Line } from '../systems/dialogue';
+import { ask, say, toast, keypad, type Line } from '../systems/dialogue';
 import { bus } from '../systems/bus';
-import { sfx } from '../systems/audio';
+import { sfx, setRain } from '../systems/audio';
 import { currentHintKey, currentObjective } from '../systems/quest';
 import { t } from '../i18n';
 
@@ -75,6 +75,16 @@ export class GameScene extends Phaser.Scene {
   private facingLeft = false;
   private currentPrompt: string | null = null;
   private lastSave = 0;
+  private secretDoor: Phaser.GameObjects.Image | null = null;
+  private chestImg: Phaser.GameObjects.Image | null = null;
+  private catImages = new Map<string, Phaser.GameObjects.Image>();
+  private trail: { i: number; j: number }[] = [];
+  private raining = false;
+  private rainLevel = 0;
+  private weatherT = 60;
+  private rain?: Phaser.GameObjects.Particles.ParticleEmitter;
+  private rainShade?: Phaser.GameObjects.Rectangle;
+  private rippleT = 0;
 
   constructor() {
     super('Game');
@@ -106,8 +116,12 @@ export class GameScene extends Phaser.Scene {
     this.dead = false;
     this.wasInCave = true;
     this.busy = false;
+    this.secretDoor = null;
+    this.chestImg = null;
+    this.catImages.clear();
+    this.trail = [];
     this.cameras.main.setBackgroundColor('#07040f');
-    this.map = buildMap();
+    this.map = buildMap(flag('secretOpen'));
     this.pi = state.pos.i;
     this.pj = state.pos.j;
 
@@ -115,11 +129,12 @@ export class GameScene extends Phaser.Scene {
     this.buildActors();
     this.buildInteractables();
     this.buildAmbience();
+    this.buildWeather();
     this.registry.set('binmap', this.map);
 
     const cam = this.cameras.main;
-    const minX = -MAP_N * HALF_W - 40;
-    cam.setBounds(minX, -WALL_H - 60, MAP_N * 2 * HALF_W + 80, MAP_N * 2 * HALF_H + WALL_H + 200);
+    const minX = -WORLD_N * HALF_W - 40;
+    cam.setBounds(minX, -WALL_H - 60, WORLD_N * 2 * HALF_W + 80, WORLD_N * 2 * HALF_H + WALL_H + 200);
     cam.startFollow(this.player, true, 0.12, 0.12, 0, 40);
     cam.setDeadzone(70, 110);
     cam.fadeIn(600, 0, 0, 0);
@@ -142,6 +157,7 @@ export class GameScene extends Phaser.Scene {
       bus.off('worldTap', this.onWorldTap, this);
       bus.off('selectAction', this.onSelectAction, this);
       bus.off('selectCancel', this.deselect, this);
+      setRain(0, false);
     });
 
     if (!state.introSeen) {
@@ -166,11 +182,12 @@ export class GameScene extends Phaser.Scene {
 
   private buildWorld(): void {
     const { tiles } = this.map;
-    const N = MAP_N;
+    const N = WORLD_N;
     // Ground layer.
     for (let i = 0; i < N; i++) {
       for (let j = 0; j < N; j++) {
         const tile = tiles[i][j];
+        if (tile.block === 'void' || !tile.floor) continue;
         const c = toScreen(i + 0.5, j + 0.5);
         if (tile.block === 'cliff') {
           this.img('cliff', c.x, c.y, -1000000 + 1);
@@ -220,12 +237,17 @@ export class GameScene extends Phaser.Scene {
           im = this.img(tile.tex, p.x, p.y, blockDepth(i, j));
         }
         if (tile.cave && tile.caveId) this.caveImages.get(tile.caveId)!.push(im);
+        const sd = POI.caves.find((c) => c.id === 'secret')!.door;
+        if (i === sd.i && j === sd.j) this.secretDoor = im;
+        if (tile.tex === 'iwall_exit') this.sprites.set('exit', im);
+        if (tile.tex === 'bwall_door') this.sprites.set('officeDoor', im);
       }
     }
     // Cave roof slabs and the light inside each cave.
     for (const cv of POI.caves) {
       const lp = toScreen((cv.i0 + cv.i1 + 1) / 2, (cv.j0 + cv.j1 + 1) / 2);
-      this.add.image(lp.x, lp.y, cv.id === 'mol' ? 'cave_glow' : 'server_glow').setDepth(-899000).setScale(1.3);
+      const gl = this.add.image(lp.x, lp.y, cv.id === 'server' ? 'server_glow' : 'cave_glow').setDepth(-899000).setScale(1.3);
+      if (cv.id === 'secret') gl.setTint(0x9dff8a);
       for (let i = cv.i0; i <= cv.i1; i++) {
         for (let j = cv.j0; j <= cv.j1; j++) {
           const p = toScreen(i, j);
@@ -236,6 +258,44 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildActors(): void {
+    // Old Office rooms: a soft light, stairs between floors.
+    POI.rooms.forEach((rm, f) => {
+      const lp = toScreen(rm.i0 + ROOM_SIZE / 2, rm.j0 + ROOM_SIZE / 2);
+      this.add.image(lp.x, lp.y, 'server_glow').setDepth(-899000).setScale(1.6).setTint(0xc8d8ff);
+      if (f < 2) {
+        const ti = rm.i0 + ROOM_SIZE - 1, tj = rm.j0;
+        const p = toScreen(ti, tj);
+        this.sprites.set(`up${f}`, this.img('stairs_up', p.x, p.y, blockDepth(ti, tj)));
+      }
+      if (f > 0) {
+        const ti = rm.i0, tj = rm.j0 + ROOM_SIZE - 1;
+        const p = toScreen(ti + 0.5, tj + 0.5);
+        this.sprites.set(`down${f}`, this.img('stairs_down', p.x, p.y, -899400));
+      }
+      // Desks block their tile.
+    });
+    // Chest in the Old Server Room.
+    {
+      const p = toScreen(POI.chest.i + 0.2, POI.chest.j + 0.1);
+      this.chestImg = this.img(flag('chestOpen') ? 'chest_open' : 'chest', p.x, p.y, blockDepth(POI.chest.i, POI.chest.j));
+      this.sprites.set('chest', this.chestImg);
+    }
+    // The code note in the secret cave.
+    if (!flag('chestCode')) {
+      const p = toScreen(POI.codeNote.i, POI.codeNote.j);
+      const im = this.img('note', p.x, p.y, groundDepth(POI.codeNote.i, POI.codeNote.j));
+      this.tweens.add({ targets: im, y: p.y - 4, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.sprites.set('codeNote', im);
+    }
+    // Mól's lost cats.
+    const tints = [0xffffff, 0xffc890, 0xb0f0ff, 0xffb0e0, 0xc8ffb0];
+    POI.cats.forEach((ct, k) => {
+      const im = this.img('cat', 0, 0, 0).setTint(tints[k]).setScale(0.85);
+      this.catImages.set(ct.id, im);
+      this.sprites.set(ct.id, im);
+    });
+    this.layoutCats();
+
     // Cave furniture.
     const bed = toScreen(POI.bed.i + 0.15, POI.bed.j + 0.05);
     this.sprites.set('bed', this.img('bed', bed.x, bed.y, blockDepth(POI.bed.i, POI.bed.j, 2, 1)));
@@ -324,7 +384,7 @@ export class GameScene extends Phaser.Scene {
     const host = {
       blocksView: (i: number, j: number) => this.blocksView(i, j),
       playerPos: () => ({ i: this.pi, j: this.pj }),
-      playerHidden: () => inCave(this.pi, this.pj) || this.busy,
+      playerHidden: () => inCave(this.pi, this.pj) || inRoom(this.pi) || this.busy,
       onSpotted: () => {
         sfx.alarm();
         toast(t('toast.detected'), '#ff5470');
@@ -431,8 +491,13 @@ export class GameScene extends Phaser.Scene {
       });
     }
     for (const pr of POI.props) {
-      list.push({ id: pr.id, i: pr.i + 0.5, j: pr.j + 0.5, r: 1.35, prompt: () => t('prompt.inspect'), action: () => this.pokeProp(pr.id) });
+      const talks = pr.id === 'printer' || pr.id === 'calc';
+      list.push({
+        id: pr.id, i: pr.i + 0.5, j: pr.j + 0.5, r: 1.35, prompt: () => t(talks ? 'prompt.talk' : 'prompt.inspect'),
+        action: () => (pr.id === 'printer' ? this.talkPrinter() : pr.id === 'calc' ? this.talkCalc() : this.pokeProp(pr.id)),
+      });
     }
+    this.buildExpansionInteractables(list);
     for (const it of POI.items) {
       list.push({
         id: it.id, i: it.i, j: it.j, r: 1.0, prompt: () => (state.collected.includes(it.id) ? null : t('prompt.pickup')),
@@ -457,7 +522,7 @@ export class GameScene extends Phaser.Scene {
       const key = d.inspect;
       const id = `decor${d.i}`;
       list.push({
-        id, i: d.i, j: d.j, r: 1.0, prompt: () => t('prompt.inspect'),
+        id, i: d.tex === 'desk' ? d.i + 0.5 : d.i, j: d.tex === 'desk' ? d.j + 0.6 : d.j, r: 1.2, prompt: () => t('prompt.inspect'),
         action: () => {
           const n = this.poke(id);
           return say([{ sp: 'system', key: n > 1 && key === 'world.monitor' ? 'world.monitor2' : key }]);
@@ -467,7 +532,7 @@ export class GameScene extends Phaser.Scene {
     // Link every object to its picture so taps on the picture select it.
     for (const it of list) {
       if (it.id === 'rack') it.sprite = this.sprites.get('rack2');
-      else it.sprite = this.sprites.get(it.id);
+      else if (!it.sprite) it.sprite = this.sprites.get(it.id);
     }
   }
 
@@ -550,6 +615,402 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  // ------------------------------------------------- Bin expansion (round 5)
+
+  private buildExpansionInteractables(list: Interactable[]): void {
+    const S = ROOM_SIZE;
+    const rooms = POI.rooms;
+    // Old Office: door outside, exit inside, stairs between the floors.
+    list.push({
+      id: 'officeDoor', i: POI.outsideDoor.i, j: POI.outsideDoor.j, r: 1.4, prompt: () => t('prompt.enter'),
+      action: async () => {
+        await this.teleport(rooms[0].i0 + 1.5, rooms[0].j0 + 2.5);
+        toast(t('room.f0'), '#c8d8ff');
+        if (!flag('officeSeen')) {
+          setFlag('officeSeen');
+          saveGame();
+          await say([{ sp: 'system', key: 'world.office' }, { sp: 'pix', key: 'world.officePix' }]);
+        }
+      },
+    });
+    list.push({
+      id: 'exit', i: rooms[0].i0 + 0.6, j: rooms[0].j0 + 2.5, r: 1.2, prompt: () => t('prompt.exit'),
+      action: () => this.teleport(POI.outsideDoor.i + 0.4, POI.outsideDoor.j),
+    });
+    rooms.forEach((rm, f) => {
+      if (f < 2) {
+        list.push({
+          id: `up${f}`, i: rm.i0 + S - 1.4, j: rm.j0 + 1.1, r: 1.3, prompt: () => t('prompt.up'),
+          action: async () => {
+            const nx = rooms[f + 1];
+            await this.teleport(nx.i0 + 1.5, nx.j0 + S - 1.5);
+            toast(t(`room.f${f + 1}`), '#c8d8ff');
+          },
+        });
+      }
+      if (f > 0) {
+        list.push({
+          id: `down${f}`, i: rm.i0 + 0.5, j: rm.j0 + S - 0.5, r: 1.3, prompt: () => t('prompt.down'),
+          action: async () => {
+            const pv = rooms[f - 1];
+            await this.teleport(pv.i0 + S - 1.6, pv.j0 + 1.5);
+            toast(t(`room.f${f - 1}`), '#c8d8ff');
+          },
+        });
+      }
+    });
+
+    // Cracked wall in the west: the way into the secret cave once Pix has the printed map.
+    const sd = POI.caves.find((c) => c.id === 'secret')!.door;
+    list.push({
+      id: 'crack', i: sd.i + 1.3, j: sd.j + 0.5, r: 1.3,
+      prompt: () => (flag('secretOpen') ? null : flag('gotMap') ? t('prompt.push') : t('prompt.inspect')),
+      action: () => this.openSecret(),
+      sprite: this.secretDoor ?? undefined,
+    });
+    list.push({
+      id: 'codeNote', i: POI.codeNote.i, j: POI.codeNote.j, r: 1.1, prompt: () => (flag('chestCode') ? null : t('prompt.pickup')),
+      action: async () => {
+        setFlag('chestCode');
+        sfx.pickup();
+        const im = this.sprites.get('codeNote');
+        im?.destroy();
+        this.sprites.delete('codeNote');
+        saveGame();
+        this.refreshUI();
+        await say([{ sp: 'system', key: 'secret.note', vars: { code: state.chestCode } }, { sp: 'pix', key: 'secret.notePix' }]);
+      },
+    });
+    list.push({
+      id: 'chest', i: POI.chest.i + 1.4, j: POI.chest.j + 0.5, r: 1.2, prompt: () => t(flag('chestOpen') ? 'prompt.inspect' : 'prompt.open'),
+      action: () => this.useChest(),
+    });
+
+    // Mól's cats: poke them before the quest, take them along after.
+    for (const ct of POI.cats) {
+      list.push({
+        id: ct.id, i: ct.i, j: ct.j, r: 1.2,
+        prompt: () => {
+          if (state.catsHome.includes(ct.id) || state.catsFollow.includes(ct.id)) return null;
+          return t(flag('catQuest') ? 'prompt.takeCat' : 'prompt.inspect');
+        },
+        action: async () => {
+          const im = this.catImages.get(ct.id)!;
+          sfx.meow();
+          im.setTexture('cat_glitch');
+          this.time.delayedCall(400, () => im.setTexture('cat'));
+          if (!flag('catQuest')) {
+            const n = this.poke(ct.id);
+            await say([{ sp: 'system', key: n > 1 ? 'world.cat2' : 'world.cat' }]);
+            return;
+          }
+          state.catsFollow.push(ct.id);
+          this.happy();
+          saveGame();
+          this.refreshUI();
+          toast(t('toast.catFollow', { n: state.catsHome.length + state.catsFollow.length }), '#ffb347');
+        },
+      });
+    }
+  }
+
+  /** Cats sit at home, walk behind Pix, or wait where they got lost. */
+  private layoutCats(): void {
+    POI.cats.forEach((ct) => {
+      const im = this.catImages.get(ct.id)!;
+      const home = state.catsHome.indexOf(ct.id);
+      const follow = state.catsFollow.indexOf(ct.id);
+      let p = { i: ct.i, j: ct.j };
+      if (home >= 0) p = POI.catHome[home];
+      else if (follow >= 0) {
+        const k = this.trail.length - 1 - (follow + 1) * 5;
+        p = this.trail[Math.max(0, k)] ?? { i: this.pi, j: this.pj };
+        if (Math.hypot(p.i - this.pi, p.j - this.pj) > 4) p = { i: this.pi, j: this.pj };
+      }
+      const s = toScreen(p.i, p.j);
+      im.setPosition(s.x, s.y + 8).setDepth(groundDepth(p.i, p.j) + 1);
+      if (follow >= 0) im.setFlipX(this.facingLeft);
+      // Keep the interactable where the cat is (only waiting cats can be picked up).
+      const it = this.interactables.find((x) => x.id === ct.id);
+      if (it) {
+        it.i = p.i;
+        it.j = p.j;
+      }
+    });
+  }
+
+  private updateCats(): void {
+    const last = this.trail[this.trail.length - 1];
+    if (!last || Math.hypot(last.i - this.pi, last.j - this.pj) > 0.12) {
+      this.trail.push({ i: this.pi, j: this.pj });
+      if (this.trail.length > 60) this.trail.shift();
+    }
+    if (state.catsFollow.length) this.layoutCats();
+  }
+
+  /** The cats walking behind Pix arrive at Mól's home. */
+  private async deliverCats(): Promise<void> {
+    const n = state.catsFollow.length;
+    state.catsHome.push(...state.catsFollow);
+    state.catsFollow = [];
+    this.layoutCats();
+    sfx.meow();
+    this.happy();
+    saveGame();
+    this.refreshUI();
+    if (state.catsHome.length >= POI.cats.length) {
+      setFlag('catsDone');
+      state.items.battery = (state.items.battery ?? 0) + 2;
+      state.bits += 15;
+      sfx.success();
+      saveGame();
+      this.refreshUI();
+      await say([{ sp: 'mol', key: 'mol.catsAll1' }, { sp: 'mol', key: 'mol.catsAll2' }]);
+      toast(t('toast.catsReward'), '#7dff6b');
+      return;
+    }
+    await say([{ sp: 'mol', key: n > 1 ? 'mol.catBackMany' : 'mol.catBack', vars: { n } }, { sp: 'mol', key: 'mol.catsLeft', vars: { n: POI.cats.length - state.catsHome.length } }]);
+  }
+
+  /** Fade out, move Pix (and the cats behind him) somewhere else, fade in. */
+  private teleport(i: number, j: number): Promise<void> {
+    this.clearPath();
+    this.deselect();
+    sfx.dash();
+    const cam = this.cameras.main;
+    return new Promise((resolve) => {
+      cam.fadeOut(220, 0, 0, 0);
+      cam.once('camerafadeoutcomplete', () => {
+        this.pi = i;
+        this.pj = j;
+        state.pos = { i, j };
+        this.trail = [{ i, j }];
+        this.placePlayer();
+        this.layoutCats();
+        cam.centerOn(this.player.x, this.player.y - 40);
+        this.updateCave(1);
+        this.updateWeather(0);
+        saveGame();
+        cam.fadeIn(260, 0, 0, 0);
+        resolve();
+      });
+    });
+  }
+
+  private paperFly(im: Phaser.GameObjects.Image, big = false): void {
+    const paper = this.add.image(im.x, im.y - 40, 'paper').setDepth(im.depth + 1).setScale(big ? 1.4 : 1);
+    this.tweens.add({ targets: paper, y: im.y - 100, alpha: 0, duration: 1500, onComplete: () => paper.destroy() });
+  }
+
+  /** The grumpy printer wants paper; with paper it prints a map to the secret cave. */
+  private async talkPrinter(): Promise<void> {
+    const im = this.propImages.get('printer')!;
+    sfx.print();
+    this.tweens.add({ targets: im, y: im.y - 3, duration: 70, yoyo: true, repeat: 3 });
+    if (!flag('printerAsked')) {
+      await say([
+        { sp: 'printer', key: 'printer.p1' },
+        { sp: 'pix', key: 'printer.p2' },
+        { sp: 'printer', key: 'printer.p3' },
+        { sp: 'printer', key: 'printer.p4' },
+      ]);
+      setFlag('printerAsked');
+      saveGame();
+      this.refreshUI();
+      toast(t('toast.sideQuest'), '#ffb347');
+      return;
+    }
+    if (!flag('hasPaper')) {
+      await say([{ sp: 'printer', key: 'printer.wait' }]);
+      return;
+    }
+    if (!flag('gotMap')) {
+      await say([{ sp: 'printer', key: 'printer.print1' }]);
+      sfx.print();
+      this.time.delayedCall(300, () => sfx.print());
+      this.paperFly(im, true);
+      setFlag('gotMap');
+      saveGame();
+      this.refreshUI();
+      toast(t('toast.map'), '#7dff6b');
+      await say([{ sp: 'printer', key: 'printer.print2' }, { sp: 'system', key: 'printer.map' }, { sp: 'pix', key: 'printer.pixMap' }]);
+      return;
+    }
+    this.paperFly(im);
+    const n = this.poke('printer');
+    await say([{ sp: 'printer', key: n % 2 ? 'printer.done1' : 'printer.done2' }]);
+  }
+
+  /** The calculator robot gives two small maths tasks. */
+  private async talkCalc(): Promise<void> {
+    const im = this.propImages.get('calc')!;
+    sfx.blip();
+    this.tweens.add({ targets: im, y: im.y - 8, duration: 120, yoyo: true });
+    let lines: Line[] = flag('calcMet') ? [{ sp: 'calc', key: 'calc.again' }] : [{ sp: 'calc', key: 'calc.hi1' }, { sp: 'calc', key: 'calc.hi2' }];
+    setFlag('calcMet');
+    for (;;) {
+      const pick = await ask(lines, [
+        { id: 'bin', key: flag('calcBin') ? 'calc.qBinDone' : 'calc.qBin' },
+        { id: 'hex', key: flag('calcHex') ? 'calc.qHexDone' : 'calc.qHex' },
+        { id: 'how', key: 'calc.qHow' },
+        { id: 'bye', key: 'calc.qBye' },
+      ]);
+      if (pick === 'bye') {
+        saveGame();
+        this.refreshUI();
+        await say([{ sp: 'calc', key: 'calc.bye' }]);
+        return;
+      }
+      if (pick === 'how') {
+        lines = [{ sp: 'calc', key: 'calc.how1' }, { sp: 'calc', key: 'calc.how2' }];
+        continue;
+      }
+      const hex = pick === 'hex';
+      const a = hex ? 16 + Math.floor(Math.random() * 144) : 3 + Math.floor(Math.random() * 10);
+      const b = hex ? 16 + Math.floor(Math.random() * 144) : 3 + Math.floor(Math.random() * 10);
+      const base = hex ? 16 : 2;
+      const fmt = (v: number): string => v.toString(base).toUpperCase();
+      await say([{ sp: 'calc', key: hex ? 'calc.hexQ' : 'calc.binQ', vars: { a: fmt(a), b: fmt(b) } }]);
+      const ans = await keypad({
+        title: t(hex ? 'calc.hexTitle' : 'calc.binTitle'),
+        prompt: `${fmt(a)} + ${fmt(b)} = ?`,
+        keys: hex ? '0123456789ABCDEF'.split('') : ['0', '1'],
+        maxLen: hex ? 3 : 6,
+        color: '#7dff6b',
+      });
+      if (ans === null) {
+        lines = [{ sp: 'calc', key: 'calc.later' }];
+        continue;
+      }
+      const ok = ans.length > 0 && parseInt(ans, base) === a + b;
+      if (!ok) {
+        sfx.buzz();
+        im.setTint(0xff6070);
+        this.time.delayedCall(400, () => im.clearTint());
+        lines = [{ sp: 'calc', key: 'calc.wrong', vars: { r: fmt(a + b) } }];
+        continue;
+      }
+      sfx.success();
+      this.happy();
+      const fl = hex ? 'calcHex' : 'calcBin';
+      if (!flag(fl)) {
+        setFlag(fl);
+        if (hex) {
+          state.items.battery = (state.items.battery ?? 0) + 5;
+          state.bits += 20;
+        } else state.items.battery = (state.items.battery ?? 0) + 1;
+        saveGame();
+        this.refreshUI();
+        toast(t(hex ? 'toast.calcHex' : 'toast.calcBin'), '#7dff6b');
+        lines = [{ sp: 'calc', key: hex ? 'calc.rewardHex' : 'calc.rewardBin' }];
+      } else lines = [{ sp: 'calc', key: 'calc.rightAgain' }];
+    }
+  }
+
+  private async openSecret(): Promise<void> {
+    if (!flag('gotMap')) {
+      await say([{ sp: 'system', key: 'world.crack' }]);
+      return;
+    }
+    const sd = POI.caves.find((c) => c.id === 'secret')!.door;
+    sfx.buzz();
+    this.cameras.main.shake(400, 0.008);
+    await say([{ sp: 'system', key: 'secret.push' }]);
+    this.map.tiles[sd.i][sd.j].block = null;
+    this.map.tiles[sd.i][sd.j].tex = 'wall_door_r';
+    this.secretDoor?.setTexture('wall_door_r');
+    setFlag('secretOpen');
+    sfx.success();
+    saveGame();
+    this.registry.set('binmap', this.map);
+    bus.emit('minimap:rebuild');
+    this.refreshUI();
+    toast(t('toast.secret'), '#7dff6b');
+  }
+
+  private async useChest(): Promise<void> {
+    if (flag('chestOpen')) {
+      await say([{ sp: 'system', key: 'chest.empty' }]);
+      return;
+    }
+    await say([{ sp: 'system', key: flag('chestCode') ? 'chest.lockedKnown' : 'chest.locked' }]);
+    const ans = await keypad({ title: t('chest.title'), prompt: t('chest.prompt'), keys: '1234567890'.split(''), maxLen: 4, color: '#ffb347' });
+    if (ans === null) return;
+    if (Number(ans) !== state.chestCode || ans.length !== 4) {
+      sfx.buzz();
+      this.cameras.main.shake(150, 0.004);
+      toast(t('chest.wrong'), '#ff5470');
+      return;
+    }
+    sfx.success();
+    setFlag('chestOpen');
+    state.bits += 30;
+    this.chestImg?.setTexture('chest_open');
+    this.happy();
+    saveGame();
+    this.refreshUI();
+    toast(t('toast.chest'), '#7dff6b');
+    await say([{ sp: 'system', key: 'chest.got' }, { sp: 'pix', key: 'chest.pix' }]);
+  }
+
+  // -------------------------------------------------------------- weather
+
+  private buildWeather(): void {
+    this.raining = Math.random() < 0.4;
+    this.rainLevel = this.raining ? 1 : 0;
+    this.weatherT = this.raining ? 40 + Math.random() * 60 : 50 + Math.random() * 90;
+    this.rain = this.add.particles(0, 0, 'raindrop', {
+      x: { min: -900, max: 900 },
+      y: { min: -700, max: -500 },
+      lifespan: 1100,
+      speedY: { min: 950, max: 1150 },
+      speedX: { min: -120, max: -90 },
+      alpha: { min: 0.5, max: 0.95 },
+      scale: { min: 0.8, max: 1.2 },
+      frequency: 8,
+      quantity: 4,
+      emitting: this.raining,
+    });
+    this.rain.setDepth(4100000);
+    this.rainShade = this.add.rectangle(0, 0, 10, 10, 0x0a1430, 1).setOrigin(0).setScrollFactor(0).setDepth(4050000).setAlpha(0);
+    this.updateWeather(0);
+  }
+
+  /** Rain comes and goes at random. Under a roof it is only heard, muffled. */
+  private updateWeather(dt: number): void {
+    if (!this.rain || !this.rainShade) return;
+    this.weatherT -= dt;
+    if (this.weatherT <= 0) {
+      this.raining = !this.raining;
+      this.weatherT = this.raining ? 45 + Math.random() * 65 : 60 + Math.random() * 90;
+    }
+    const target = this.raining ? 1 : 0;
+    this.rainLevel += (target - this.rainLevel) * Math.min(1, dt * 0.35);
+    if (Math.abs(this.rainLevel - target) < 0.01) this.rainLevel = target;
+    const indoors = inRoom(this.pi) || inCave(this.pi, this.pj);
+    const cam = this.cameras.main;
+    this.rain.setPosition(cam.midPoint.x, cam.midPoint.y);
+    const show = this.rainLevel > 0.15 && !indoors;
+    if (show && !this.rain.emitting) this.rain.start();
+    if (!show && this.rain.emitting) this.rain.stop();
+    this.rain.frequency = 8 / Math.max(0.2, this.rainLevel);
+    this.rainShade.setSize(this.scale.width, this.scale.height).setAlpha((indoors ? 0 : 0.22) * this.rainLevel);
+    // Splashes on the ground around Pix.
+    this.rippleT -= dt;
+    if (show && this.rippleT <= 0) {
+      this.rippleT = 0.05 / this.rainLevel;
+      const v = cam.worldView;
+      const x = v.x + Math.random() * v.width, y = v.y + Math.random() * v.height;
+      const m = toMap(x, y);
+      const ti = Math.floor(m.i), tj = Math.floor(m.j);
+      if (ti >= 0 && tj >= 0 && ti < MAP_N && tj < MAP_N && this.map.tiles[ti][tj].block === null && !this.map.tiles[ti][tj].cave) {
+        const r = this.add.image(x, y, 'ripple').setDepth(-890500).setScale(0.2).setAlpha(0.8);
+        this.tweens.add({ targets: r, scale: 1, alpha: 0, duration: 600, onComplete: () => r.destroy() });
+      }
+    }
+    if (dt === 0 || Math.floor(this.time.now / 500) !== Math.floor((this.time.now - dt * 1000) / 500)) setRain(this.rainLevel, indoors);
+  }
+
   private nearestScanner(i: number, j: number): Scanner {
     let best = this.scanners[0], bd = 1e9;
     for (const sc of this.scanners) {
@@ -571,7 +1032,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private walkable(ti: number, tj: number): boolean {
-    return ti >= 0 && tj >= 0 && ti < MAP_N && tj < MAP_N && this.map.tiles[ti][tj].block === null;
+    return ti >= 0 && tj >= 0 && ti < WORLD_N && tj < WORLD_N && this.map.tiles[ti][tj].block === null;
   }
 
   /** Which object (if any) is under a tap? Only the object's own picture counts. */
@@ -712,7 +1173,7 @@ export class GameScene extends Phaser.Scene {
 
   /** A* over tiles. near > 0 means any free tile within that distance of the goal will do. */
   private findPath(goal: { i: number; j: number }, near: number): { i: number; j: number }[] | null {
-    const N = MAP_N;
+    const N = WORLD_N;
     const si = Math.floor(this.pi), sj = Math.floor(this.pj);
     // Pick the goal tile: the tapped tile if free, otherwise the closest free tile around it.
     let gi = -1, gj = -1, best = 1e9;
@@ -826,7 +1287,15 @@ export class GameScene extends Phaser.Scene {
     for (;;) {
       const choices = first
         ? [{ id: 'bin', key: 'mol.qBin' }, { id: 'wave', key: 'mol.qWave' }, { id: 'optyma', key: 'mol.qOptyma' }, { id: 'who', key: 'mol.qWho' }, { id: 'bye', key: 'mol.qBye' }]
-        : [{ id: 'hint', key: 'mol.qHint' }, { id: 'task', key: 'mol.qTask' }, { id: 'optyma', key: 'mol.qOptyma' }, { id: 'who', key: 'mol.qWho' }, { id: 'bye', key: 'mol.qBye' }];
+        : [
+            { id: 'hint', key: 'mol.qHint' },
+            { id: 'task', key: 'mol.qTask' },
+            ...(flag('printerAsked') && !flag('hasPaper') ? [{ id: 'paper', key: 'mol.qPaper' }] : []),
+            ...(!flag('catQuest') ? [{ id: 'help', key: 'mol.qHelp' }] : !flag('catsDone') ? [{ id: 'cats', key: 'mol.qCats' }] : []),
+            { id: 'optyma', key: 'mol.qOptyma' },
+            { id: 'who', key: 'mol.qWho' },
+            { id: 'bye', key: 'mol.qBye' },
+          ];
       const pick = await ask(lines, choices);
       if (pick === 'bye') return;
       const answers: Record<string, Line> = {
@@ -839,6 +1308,21 @@ export class GameScene extends Phaser.Scene {
         if (flag('frag2') && !flag('containerOpen')) setFlag('lockHint1');
         lines = [{ sp: 'mol', key: currentHintKey() }];
         if (!flag('containerOpen')) lines.push({ sp: 'mol', key: 'hint.scanner' });
+      } else if (pick === 'paper') {
+        setFlag('hasPaper');
+        saveGame();
+        sfx.pickup();
+        toast(t('toast.paper'), '#efe8ff');
+        this.refreshUI();
+        lines = [{ sp: 'mol', key: 'mol.aPaper1' }, { sp: 'mol', key: 'mol.aPaper2' }];
+      } else if (pick === 'help') {
+        setFlag('catQuest');
+        saveGame();
+        this.refreshUI();
+        toast(t('toast.sideQuest'), '#ffb347');
+        lines = [{ sp: 'mol', key: 'mol.cats1' }, { sp: 'mol', key: 'mol.cats2' }, { sp: 'pix', key: 'mol.cats3' }, { sp: 'mol', key: 'mol.cats4' }];
+      } else if (pick === 'cats') {
+        lines = [{ sp: 'mol', key: 'mol.catsLeft', vars: { n: 5 - state.catsHome.length } }];
       } else if (pick === 'task') {
         lines = [{ sp: 'mol', key: '__raw', vars: { text: currentObjective() } }];
       } else {
@@ -948,7 +1432,7 @@ export class GameScene extends Phaser.Scene {
       b.j += b.dj * step;
       b.left -= step;
       const hitJunk = this.blocksView(b.i, b.j);
-      const hitPix = !this.dead && Math.hypot(b.i - this.pi, b.j - this.pj) < 0.42 && !inCave(this.pi, this.pj);
+      const hitPix = !this.dead && Math.hypot(b.i - this.pi, b.j - this.pj) < 0.42 && !inCave(this.pi, this.pj) && !inRoom(this.pi);
       if (hitPix) this.damage();
       if (hitPix || hitJunk || b.left <= 0) {
         const p = toScreen(b.i, b.j);
@@ -1003,13 +1487,13 @@ export class GameScene extends Phaser.Scene {
 
   private isBlocked(i: number, j: number): boolean {
     const ti = Math.floor(i), tj = Math.floor(j);
-    if (ti < 0 || tj < 0 || ti >= MAP_N || tj >= MAP_N) return true;
+    if (ti < 0 || tj < 0 || ti >= WORLD_N || tj >= WORLD_N) return true;
     return this.map.tiles[ti][tj].block !== null;
   }
 
   private blocksView(i: number, j: number): boolean {
     const ti = Math.floor(i), tj = Math.floor(j);
-    if (ti < 0 || tj < 0 || ti >= MAP_N || tj >= MAP_N) return true;
+    if (ti < 0 || tj < 0 || ti >= WORLD_N || tj >= WORLD_N) return true;
     const b = this.map.tiles[ti][tj].block;
     return b !== null && b !== 'cliff';
   }
@@ -1113,6 +1597,8 @@ export class GameScene extends Phaser.Scene {
 
     this.updateCave(dt);
     this.updateMol(dt);
+    this.updateCats();
+    this.updateWeather(dt);
     if (this.selected) {
       if (!this.selected.prompt()) this.deselect();
       else this.placeSelection();
@@ -1138,6 +1624,8 @@ export class GameScene extends Phaser.Scene {
       this.refreshUI();
     }
     this.wasInCave = home;
+    // Cats walking behind Pix are home once he steps into Mól's cave.
+    if (home && state.catsFollow.length && !this.busy && !this.dead) void this.run(() => this.deliverCats());
 
     // Interaction prompt.
     let best: Interactable | null = null;
@@ -1196,7 +1684,7 @@ export class GameScene extends Phaser.Scene {
     const ti0 = Math.floor(this.pi), tj0 = Math.floor(this.pj);
     for (let i = ti0 - 1; i <= ti0 + 3 && !hidden; i++) {
       for (let j = tj0 - 1; j <= tj0 + 3 && !hidden; j++) {
-        if (i < 0 || j < 0 || i >= MAP_N || j >= MAP_N) continue;
+        if (i < 0 || j < 0 || i >= WORLD_N || j >= WORLD_N) continue;
         const tile = this.map.tiles[i][j];
         if (!tile.tex || tile.block === 'cliff') continue;
         if (tile.cave && tile.caveId && (this.caveAlpha.get(tile.caveId) ?? 1) < 0.5) continue;
@@ -1242,7 +1730,7 @@ export class GameScene extends Phaser.Scene {
 
   private updateEdgeTrigger(): void {
     if (flag('edgeSeen') || this.busy) return;
-    if (this.pi > 42.5 && this.pj > 7 && this.pj < 18) {
+    if (this.pi > 54.5 && this.pi < MAP_N && this.pj > 7 && this.pj < 18) {
       setFlag('edgeSeen');
       void this.run(() => say([{ sp: 'system', key: 'edge.view' }]));
     }

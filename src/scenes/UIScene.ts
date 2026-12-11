@@ -3,16 +3,17 @@ import { FONT, GAME_H, GAME_W, MAP_N, MAX_ENERGY, MONO, NEON } from '../config';
 import { t } from '../i18n';
 import { bus } from '../systems/bus';
 import { controls } from '../systems/controls';
-import type { DialogRequest, Line } from '../systems/dialogue';
+import type { DialogRequest, KeypadRequest, Line } from '../systems/dialogue';
 import { sfx } from '../systems/audio';
 import { voice } from '../systems/voice';
 import { state, flag, codeDigit, saveGame } from '../systems/state';
-import { currentObjective, objectiveTarget, taskList } from '../systems/quest';
-import type { BinMap } from '../world/map';
-import { settings, saveSettings, nextVoiceLevel, voiceLabel } from '../systems/settings';
+import { currentObjective, objectiveTarget, sideTasks, taskList } from '../systems/quest';
+import { binPos, type BinMap } from '../world/map';
+import { settings, saveSettings, nextVoiceLevel, voiceLabel, musicLabel, changeMusic } from '../systems/settings';
+import { music } from '../systems/music';
 import { button, hex, label, panelGfx } from './ui';
 
-const SPEAKER_COLOR: Record<string, string> = { mol: NEON.amber, pix: NEON.cyan, warden: '#ff9a5c', system: '#c9b8ff' };
+const SPEAKER_COLOR: Record<string, string> = { mol: NEON.amber, pix: NEON.cyan, warden: '#ff9a5c', system: '#c9b8ff', printer: '#b9a2ff', calc: NEON.green };
 
 /** True on phones and tablets (finger input). */
 export function isCoarsePointer(): boolean {
@@ -122,7 +123,7 @@ export class UIScene extends Phaser.Scene {
     this.keyI = kb.addKey('I');
     this.keyC = kb.addKey('C');
     this.keyM = kb.addKey('M');
-    this.keyNums = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'].map((k) => kb.addKey(k));
+    this.keyNums = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'].map((k) => kb.addKey(k));
 
     this.input.on('pointerdown', this.onPointerDown, this);
     this.input.on('pointermove', this.onPointerMove, this);
@@ -141,6 +142,11 @@ export class UIScene extends Phaser.Scene {
     on('dialog', (r: DialogRequest) => this.openDialog(r));
     on('alarm', (v: boolean) => (this.alarmOn = v));
     on('lock:open', () => this.openLock());
+    on('keypad', (r: KeypadRequest) => this.openKeypad(r));
+    on('minimap:rebuild', () => {
+      if (this.textures.exists('minimap_base')) this.textures.remove('minimap_base');
+      this.buildMinimap();
+    });
     on('intro', () => this.playIntro());
     on('gameover', () => this.openGameOver());
     on('select', (lbl: string | null) => this.showActionBar(lbl));
@@ -392,7 +398,8 @@ export class UIScene extends Phaser.Scene {
           const tile = map.tiles[i][j];
           let col: string | null = '#2c2040';
           if (tile.block === 'cliff') col = '#3a1d2a';
-          else if (tile.cave === 'roof') col = tile.caveId === 'mol' ? '#7a5428' : '#1d5a6a';
+          else if (tile.cave === 'roof') col = tile.caveId === 'mol' ? '#7a5428' : tile.caveId === 'secret' ? (tile.floor && map.tiles[4][52].block === null ? '#2f6a2a' : '#6e3f58') : '#1d5a6a';
+          else if (tile.building) col = '#4a6aa8';
           else if (tile.block === 'wall') col = '#6e3f58';
           else if (tile.block === 'heap' || tile.block === 'tall') col = '#9a6ac8';
           else if (tile.block === 'prop') col = '#8a7aa8';
@@ -438,7 +445,8 @@ export class UIScene extends Phaser.Scene {
     g.fillStyle(hex(NEON.amber), 1);
     g.fillCircle(o.x, o.y, 2);
     // Pix.
-    const p = at(state.pos.i, state.pos.j);
+    const bp = binPos(state.pos.i, state.pos.j);
+    const p = at(bp.i, bp.j);
     g.fillStyle(hex(NEON.cyan), 0.35);
     g.fillCircle(p.x, p.y, 6);
     g.fillStyle(0xffffff, 1);
@@ -837,6 +845,13 @@ export class UIScene extends Phaser.Scene {
 
   private closeOverlay(): void {
     if (this.overlayKind === 'lock') bus.emit('lock:closed');
+    if (this.overlayKind === 'keypad') {
+      const cancel = this.overlay?.getData('cancel') as (() => void) | undefined;
+      if (cancel) {
+        cancel();
+        return;
+      }
+    }
     this.overlay?.destroy();
     this.overlay = null;
     this.overlayKind = null;
@@ -856,7 +871,7 @@ export class UIScene extends Phaser.Scene {
   private openMissions(): void {
     if (this.dlgReq) return;
     sfx.click();
-    const c = this.openOverlay('missions', t('missions.title'), NEON.amber, 560);
+    const c = this.openOverlay('missions', t('missions.title'), NEON.amber, sideTasks().length ? 820 : 560);
     const top = c.getData('top') as number;
     c.add(label(this, GAME_W / 2, top + 60, t('missions.chapter'), 15, '#c9b8ff').setOrigin(0.5, 0));
     let y = top + 104;
@@ -868,13 +883,26 @@ export class UIScene extends Phaser.Scene {
       c.add(tx);
       y += tx.height + 14;
     }
+    const side = sideTasks();
+    if (side.length) {
+      y += 8;
+      c.add(label(this, 60, y, t('missions.side'), 15, NEON.amber, true));
+      y += 30;
+      for (const line of side) {
+        const mark = line.done ? '✓' : '○';
+        const tx = label(this, line.sub ? 86 : 60, y, `${mark}  ${line.text}`, line.sub ? 14 : 16, line.done ? '#7dff6b' : line.sub ? '#c9b8ff' : '#f3e6ff', !line.sub);
+        tx.setWordWrapWidth(400);
+        c.add(tx);
+        y += tx.height + 10;
+      }
+    }
     this.closeButton(c);
   }
 
   private openInventory(): void {
     if (this.dlgReq) return;
     sfx.click();
-    const c = this.openOverlay('inventory', t('inv.title'), NEON.violet, 600);
+    const c = this.openOverlay('inventory', t('inv.title'), NEON.violet, 760);
     const top = c.getData('top') as number;
     const rows: { name: string; desc: string; color: string }[] = [];
     rows.push({ name: `${t('inv.bits')}: ${state.bits}`, desc: t('inv.bitsDesc'), color: '#b6ff9e' });
@@ -882,6 +910,12 @@ export class UIScene extends Phaser.Scene {
     if (flag('frag2')) rows.push({ name: t('inv.frag2'), desc: t('inv.frag2Desc', { d: codeDigit() }), color: '#ffb347' });
     if (state.carryingBlock) rows.push({ name: t('inv.block'), desc: t('inv.blockDesc'), color: '#7dff6b' });
     if (flag('hasModule') && !flag('escaped')) rows.push({ name: t('inv.module'), desc: t('inv.moduleDesc'), color: '#aaffff' });
+    if (flag('hasPaper') && !flag('gotMap')) rows.push({ name: t('inv.paper'), desc: t('inv.paperDesc'), color: '#efe8ff' });
+    if (flag('gotMap') && !flag('secretOpen')) rows.push({ name: t('inv.map'), desc: t('inv.mapDesc'), color: '#b6ff9e' });
+    if (flag('chestCode') && !flag('chestOpen')) rows.push({ name: t('inv.code'), desc: t('inv.codeDesc', { code: state.chestCode }), color: '#ffe2b3' });
+    for (const junk of ['mug', 'cursor']) {
+      if ((state.items[junk] ?? 0) > 0) rows.push({ name: t(`inv.${junk}`), desc: t(`inv.${junk}Desc`), color: '#ff9ad5' });
+    }
     let y = top + 70;
     // Usable items first, each with a USE button.
     const usable: { kind: string; gain: number; color: string }[] = [
@@ -971,6 +1005,17 @@ export class UIScene extends Phaser.Scene {
       saveSettings();
       this.openSettings();
     });
+    c.add(label(this, 60, top + 460 - 12, t('settings.music'), 18, '#f3e6ff', true));
+    const mv = label(this, 390, top + 460, musicLabel(t('settings.off')), 18, '#ffffff', true).setOrigin(0.5);
+    const step = (d: number): void => {
+      changeMusic(d);
+      saveSettings();
+      music.apply();
+      mv.setText(musicLabel(t('settings.off')));
+    };
+    c.add(mv);
+    c.add(button(this, 325, top + 460, 48, 48, '−', NEON.cyan, () => step(-1), 24).container);
+    c.add(button(this, 455, top + 460, 48, 48, '+', NEON.cyan, () => step(1), 24).container);
     c.add(button(this, GAME_W / 2, top + 540, 220, 50, t('settings.back'), NEON.violet, () => this.openPause()).container);
   }
 
@@ -998,6 +1043,65 @@ export class UIScene extends Phaser.Scene {
       this.scene.stop('Game');
       this.scene.start('Menu');
     }).container);
+  }
+
+  /** On-screen keypad for typed answers (calculator tasks, chest code). Keys can also be typed. */
+  private openKeypad(req: KeypadRequest): void {
+    const c = this.openOverlay('keypad', req.title, req.color, 640);
+    const top = c.getData('top') as number;
+    let value = '';
+    let done = false;
+    const finish = (v: string | null): void => {
+      if (done) return;
+      done = true;
+      this.input.keyboard?.off('keydown', onKey);
+      this.overlayKind = null;
+      this.closeOverlay();
+      req.resolve(v);
+    };
+    c.setData('cancel', () => finish(null));
+    const q = label(this, GAME_W / 2, top + 66, req.prompt, 24, '#ffffff', true).setOrigin(0.5, 0);
+    q.setFontFamily(MONO);
+    const box = panelGfx(this, 90, top + 112, 360, 60, req.color, 0.9, 10);
+    const disp = label(this, GAME_W / 2, top + 142, '', 30, '#ffe14d', true).setOrigin(0.5);
+    disp.setFontFamily(MONO);
+    c.add([q, box, disp]);
+    const show = (): void => {
+      disp.setText(value.length ? value : '_');
+    };
+    const press = (k: string): void => {
+      if (value.length >= req.maxLen) return;
+      value += k;
+      sfx.blip();
+      show();
+    };
+    const del = (): void => {
+      value = value.slice(0, -1);
+      sfx.click();
+      show();
+    };
+    const keys = req.keys;
+    const cols = keys.length <= 2 ? 2 : 4;
+    const kw = keys.length <= 2 ? 150 : 84, kh = keys.length <= 2 ? 110 : 62;
+    const gx = GAME_W / 2 - ((cols - 1) * (kw + 12)) / 2;
+    keys.forEach((k, n) => {
+      const x = gx + (n % cols) * (kw + 12), y = top + 230 + Math.floor(n / cols) * (kh + 10);
+      c.add(button(this, x, y, kw, kh, k, req.color, () => press(k), keys.length <= 2 ? 40 : 24).container);
+    });
+    const rowsN = Math.ceil(keys.length / cols);
+    const by = Math.min(top + 590, top + 230 + rowsN * (kh + 10) + 30);
+    c.add(button(this, 120, by, 130, 52, '⌫', NEON.pink, del, 22).container);
+    c.add(button(this, 270, by, 130, 52, 'OK', NEON.green, () => finish(value), 20).container);
+    c.add(button(this, 420, by, 130, 52, t('hud.close'), NEON.violet, () => finish(null), 15).container);
+    const onKey = (e: KeyboardEvent): void => {
+      const k = e.key.toUpperCase();
+      if (keys.includes(k)) press(k);
+      else if (e.key === 'Backspace') del();
+      else if (e.key === 'Enter') finish(value);
+      else if (e.key === 'Escape') finish(null);
+    };
+    this.input.keyboard?.on('keydown', onKey);
+    show();
   }
 
   private openLock(): void {
@@ -1135,7 +1239,7 @@ export class UIScene extends Phaser.Scene {
         if (JD(k) && this.dlgChoicesOn && this.dlgReq?.choices && idx < this.dlgReq.choices.length) this.finishDialog(this.dlgReq.choices[idx].id);
       });
     } else if (this.overlay) {
-      if (JD(this.keyEsc) && this.overlayKind !== 'gameover') this.closeOverlay();
+      if (JD(this.keyEsc) && this.overlayKind !== 'gameover' && this.overlayKind !== 'keypad') this.closeOverlay();
     } else {
       if (JD(this.keyEsc)) this.openPause();
       if (JD(this.keyJ)) this.openMissions();

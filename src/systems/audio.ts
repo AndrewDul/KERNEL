@@ -47,3 +47,44 @@ export const sfx = {
   laser(): void { tone(1400, 0.14, 'sawtooth', 0.035, 300); },
   whoosh(): void { tone(80, 1.2, 'sawtooth', 0.06, 2000); },
 };
+
+// Rain: filtered noise that fades in and out with the weather (no audio file needed).
+let rainGain: GainNode | null = null;
+let rainFilter: BiquadFilterNode | null = null;
+
+function ensureRain(a: AudioContext): void {
+  if (rainGain) return;
+  const len = a.sampleRate * 2;
+  const buf = a.createBuffer(1, len, a.sampleRate);
+  const data = buf.getChannelData(0);
+  let last = 0;
+  for (let k = 0; k < len; k++) {
+    // Slightly brown noise sounds softer than plain white noise.
+    last = last * 0.6 + (Math.random() * 2 - 1) * 0.4;
+    data[k] = last;
+  }
+  const src = a.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  rainFilter = a.createBiquadFilter();
+  rainFilter.type = 'lowpass';
+  rainFilter.frequency.value = 2200;
+  rainGain = a.createGain();
+  rainGain.gain.value = 0;
+  src.connect(rainFilter).connect(rainGain).connect(a.destination);
+  src.start();
+}
+
+/** level 0..1; muffled = Pix is under a roof. */
+export function setRain(level: number, muffled: boolean): void {
+  const a = settings.sound ? ac() : ctx;
+  if (!a) return;
+  if (!settings.sound) level = 0;
+  if (level <= 0 && !rainGain) return;
+  ensureRain(a);
+  const now = a.currentTime;
+  const target = level * (muffled ? 0.05 : 0.11);
+  rainGain!.gain.cancelScheduledValues(now);
+  rainGain!.gain.setTargetAtTime(target, now, 0.8);
+  rainFilter!.frequency.setTargetAtTime(muffled ? 600 : 2200, now, 0.4);
+}

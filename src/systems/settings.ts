@@ -10,10 +10,12 @@ export interface Settings {
   minimap: boolean;
   /** Volume of spoken dialog, 0 = off. */
   voice: number;
+  /** Background music volume step, 0 (off) to 10. Default 3: barely audible. */
+  music: number;
 }
 
 function load(): Settings {
-  const fallback: Settings = { lang: 'en', sound: true, pad: null, minimap: false, voice: 1 };
+  const fallback: Settings = { lang: 'en', sound: true, pad: null, minimap: false, voice: 1, music: 3 };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return fallback;
@@ -32,6 +34,15 @@ export function nextVoiceLevel(): void {
 
 export function voiceLabel(off: string): string {
   return settings.voice <= 0 ? off : `${Math.round(settings.voice * 100)}%`;
+}
+
+/** Text for the music volume: OFF or "3 / 10". */
+export function musicLabel(off: string): string {
+  return settings.music <= 0 ? off : `${settings.music} / 10`;
+}
+
+export function changeMusic(delta: number): void {
+  settings.music = Math.max(0, Math.min(10, settings.music + delta));
 }
 
 export function saveSettings(): void {

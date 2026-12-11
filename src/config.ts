@@ -9,7 +9,10 @@ export const HALF_W = TILE_W / 2;
 export const HALF_H = TILE_H / 2;
 
 // The Bin is a square map of MAP_N x MAP_N tiles (a bit more than 9 phone screens of area).
-export const MAP_N = 60;
+export const MAP_N = 72;
+
+/** Size of the whole tile grid. Rooms inside buildings live beyond the Bin (i >= MAP_N), out of sight. */
+export const WORLD_N = 100;
 
 // Height of the Bin wall blocks in pixels.
 export const WALL_H = 150;
