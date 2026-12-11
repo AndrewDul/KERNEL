@@ -1,0 +1,96 @@
+import { MAX_ENERGY, SAVE_KEY, SAVE_VERSION } from '../config';
+
+/** Everything that must survive a page reload. IDs here must never be renamed. */
+export interface GameState {
+  version: number;
+  chapter: string;
+  flags: Record<string, boolean>;
+  wardenBlocks: number;
+  carryingBlock: string | null;
+  placedBlocks: string[];
+  bits: number;
+  collected: string[];
+  energy: number;
+  pos: { i: number; j: number };
+  checkpoint: { i: number; j: number };
+  code: number;
+  introSeen: boolean;
+}
+
+export const SPAWN = { i: 8.6, j: 2.6 };
+export const CAVE_DOOR_CHECKPOINT = { i: 9.5, j: 5.6 };
+
+export function newState(): GameState {
+  return {
+    version: SAVE_VERSION,
+    chapter: 'ch1',
+    flags: {},
+    wardenBlocks: 0,
+    carryingBlock: null,
+    placedBlocks: [],
+    bits: 0,
+    collected: [],
+    energy: MAX_ENERGY,
+    pos: { ...SPAWN },
+    checkpoint: { ...CAVE_DOOR_CHECKPOINT },
+    // The container code is a random number from 10 to 15 (binary 1010 to 1111).
+    code: 10 + Math.floor(Math.random() * 6),
+    introSeen: false,
+  };
+}
+
+/** Upgrade old saves step by step so players never lose progress. */
+function migrate(data: Record<string, unknown>): GameState {
+  const base = newState();
+  const merged = { ...base, ...data } as GameState;
+  // Future: if (merged.version < 2) { ...convert...; merged.version = 2; }
+  merged.version = SAVE_VERSION;
+  return merged;
+}
+
+export let state: GameState = newState();
+
+export function hasSave(): boolean {
+  try {
+    return !!localStorage.getItem(SAVE_KEY);
+  } catch {
+    return false;
+  }
+}
+
+export function loadGame(): boolean {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    state = migrate(JSON.parse(raw));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function startNewGame(): void {
+  state = newState();
+  saveGame();
+}
+
+export function saveGame(): void {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function flag(name: string): boolean {
+  return !!state.flags[name];
+}
+
+export function setFlag(name: string, value = true): void {
+  state.flags[name] = value;
+}
+
+/** The code digit the Warden reveals (second digit of the code). */
+export function codeDigit(): number {
+  return state.code - 10;
+}

@@ -1,0 +1,21 @@
+import Phaser from 'phaser';
+import { makeFloor, makeWalls, makeHeaps, makeProps } from '../art/environment';
+import { makeCharacters } from '../art/characters';
+import { makeExtraProps } from '../art/props';
+
+/** Generates every texture in code (no image files) and opens the main menu. */
+export class BootScene extends Phaser.Scene {
+  constructor() {
+    super('Boot');
+  }
+
+  create(): void {
+    makeFloor(this);
+    makeWalls(this);
+    makeHeaps(this);
+    makeProps(this);
+    makeCharacters(this);
+    makeExtraProps(this);
+    this.scene.start('Menu');
+  }
+}
