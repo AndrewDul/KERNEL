@@ -11,6 +11,8 @@ export interface ScannerHost {
   onSpotted(): void;
   onLost(): void;
   onCaught(): void;
+  /** Fire a laser bolt from the drone towards a point. */
+  onShoot(fromI: number, fromJ: number, toI: number, toJ: number): void;
 }
 
 type Pt = { i: number; j: number };
@@ -32,6 +34,7 @@ export class Scanner {
   private cone: Phaser.GameObjects.Graphics;
   private t = 0;
   private chaseFrom = { i: 0, j: 0 };
+  private shootCd = 0;
 
   constructor(scene: Phaser.Scene, private host: ScannerHost, private path: Pt[]) {
     const p = path[0];
@@ -137,11 +140,15 @@ export class Scanner {
         break;
       }
       case 'chase': {
-        this.moveTo(p.i, p.j, dt);
+        // Keep some distance and shoot; only ram Pix when he is very close.
+        const pd = Math.hypot(p.i - this.i, p.j - this.j);
+        if (pd > 2.6) this.moveTo(p.i, p.j, dt);
         this.angle = Math.atan2(p.j - this.j, p.i - this.i);
-        if (Math.hypot(p.i - this.i, p.j - this.j) < 0.55) {
-          this.host.onCaught();
-          return;
+        if (pd < 0.55) this.host.onCaught();
+        this.shootCd -= dt;
+        if (seen && this.shootCd <= 0) {
+          this.shootCd = this.boosted ? 0.8 : 1.15;
+          this.host.onShoot(this.i, this.j, p.i, p.j);
         }
         if (!seen) {
           this.lostTimer += dt;
@@ -186,6 +193,7 @@ export class Scanner {
       this.mode = 'chase';
       this.lostTimer = 0;
       this.chaseFrom = { i: this.i, j: this.j };
+      this.shootCd = 0.7; // a short warning before the first shot
       this.host.onSpotted();
     }
     // Give up when Pix reaches Mól's corner or leads the drone too far from its route.

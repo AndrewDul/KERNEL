@@ -298,6 +298,35 @@ export function makeExtraProps(scene: Phaser.Scene): void {
     ctx.restore();
     register(scene, 'cat_glitch', cv, def.w / 2, def.h - 12);
   }
+  // Laser bolt fired by the Scanners (points to the right; rotated in game).
+  {
+    const { cv, ctx } = makeCanvas(48, 16);
+    ctx.save();
+    ctx.shadowColor = NEON.red;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = 'rgba(255,40,70,0.9)';
+    ctx.beginPath();
+    ctx.roundRect(4, 5, 40, 6, 3);
+    ctx.fill();
+    ctx.fillStyle = '#ffd6dc';
+    ctx.beginPath();
+    ctx.roundRect(14, 7, 28, 2, 1);
+    ctx.fill();
+    ctx.restore();
+    register(scene, 'laser', cv, 24, 8);
+  }
+  // Light pillar that marks data blocks lying on the ground.
+  {
+    const { cv, ctx } = makeCanvas(40, 220);
+    const g = ctx.createLinearGradient(0, 220, 0, 0);
+    g.addColorStop(0, 'rgba(125,255,107,0.95)');
+    g.addColorStop(1, 'rgba(125,255,107,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(8, 0, 24, 220);
+    ctx.fillStyle = 'rgba(220,255,210,0.85)';
+    ctx.fillRect(18, 20, 4, 200);
+    register(scene, 'beam', cv, 20, 214);
+  }
   // Tap-to-move target marker.
   {
     const { cv, ctx } = makeCanvas(70, 40);

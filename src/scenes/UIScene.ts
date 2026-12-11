@@ -68,7 +68,7 @@ export class UIScene extends Phaser.Scene {
   private dlgFull = '';
   private dlgShown = 0;
   private dlgBody: Phaser.GameObjects.Text | null = null;
-  private dlgMore: Phaser.GameObjects.Text | null = null;
+  private dlgMore: Phaser.GameObjects.Container | null = null;
   private dlgChoicesOn = false;
   private dlgSel = 0;
   private dlgRows: Phaser.GameObjects.Graphics[] = [];
@@ -131,6 +131,7 @@ export class UIScene extends Phaser.Scene {
     on('alarm', (v: boolean) => (this.alarmOn = v));
     on('lock:open', () => this.openLock());
     on('intro', () => this.playIntro());
+    on('gameover', () => this.openGameOver());
     this.refresh();
     if (!state.introSeen) this.playIntro();
   }
@@ -492,7 +493,7 @@ export class UIScene extends Phaser.Scene {
     const choices = this.dlgChoicesOn ? req.choices ?? [] : [];
     const rowH = 44;
     const speakerH = speaker ? 30 : 4;
-    let boxH = pad + speakerH + bodyH + (choices.length ? (bodyH ? 18 : 4) + choices.length * rowH : 40) + 12;
+    let boxH = pad + speakerH + bodyH + (choices.length ? (bodyH ? 18 : 4) + choices.length * rowH : 76) + 12;
     if (!choices.length) boxH = Math.max(boxH, 190);
     const y0 = H - 16 - boxH;
 
@@ -503,10 +504,28 @@ export class UIScene extends Phaser.Scene {
     c.add([box, name, body]);
     this.dlgBody = body;
 
-    this.dlgMore = label(this, x0 + bw - 18, y0 + boxH - 10, '▸', 22, NEON.amber, true).setOrigin(1, 1);
-    this.dlgMore.setVisible(!choices.length && this.dlgShown >= this.dlgFull.length);
-    this.tweens.add({ targets: this.dlgMore, alpha: 0.2, duration: 500, yoyo: true, repeat: -1 });
-    c.add(this.dlgMore);
+    // Big "next" button: easy to hit with a thumb, also works with the mouse.
+    if (!choices.length) {
+      const more = this.add.container(x0 + bw - 52, y0 + boxH - 46);
+      const mg = this.add.graphics();
+      mg.fillStyle(hex(NEON.amber), 0.18);
+      mg.fillCircle(0, 0, 32);
+      mg.lineStyle(3, hex(NEON.amber), 1);
+      mg.strokeCircle(0, 0, 32);
+      mg.fillStyle(hex(NEON.amber), 1);
+      mg.fillTriangle(-9, -14, -9, 14, 15, 0);
+      more.add(mg);
+      more.setSize(84, 84).setInteractive({ useHandCursor: true });
+      more.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Stop) => {
+        ev.stopPropagation();
+        sfx.unlock();
+        this.advanceDialog();
+      });
+      more.setAlpha(this.dlgShown >= this.dlgFull.length ? 1 : 0.45);
+      this.tweens.add({ targets: mg, scale: 1.08, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      c.add(more);
+      this.dlgMore = more;
+    } else this.dlgMore = null;
 
     this.dlgRows = [];
     if (choices.length) {
@@ -565,7 +584,7 @@ export class UIScene extends Phaser.Scene {
     if (this.dlgShown < this.dlgFull.length) {
       this.dlgShown = this.dlgFull.length;
       this.dlgBody?.setText(this.dlgFull);
-      this.dlgMore?.setVisible(true);
+      this.dlgMore?.setAlpha(1);
       return;
     }
     sfx.click();
@@ -733,6 +752,32 @@ export class UIScene extends Phaser.Scene {
     c.add(button(this, GAME_W / 2, top + 470, 220, 50, t('settings.back'), NEON.violet, () => this.openPause()).container);
   }
 
+  /** Pix was deleted: the only way on is to start the level again. */
+  private openGameOver(): void {
+    this.closeDialogUI();
+    const c = this.openOverlay('gameover', t('gameover.title'), NEON.red, 470);
+    const top = c.getData('top') as number;
+    const sub = label(this, GAME_W / 2, top + 76, t('gameover.text'), 17, '#ffd0d8').setOrigin(0.5, 0);
+    sub.setWordWrapWidth(400);
+    sub.setAlign('center');
+    const quote = label(this, GAME_W / 2, top + 180, t('gameover.quote'), 16, '#c9b8ff').setOrigin(0.5, 0);
+    quote.setFontStyle('italic');
+    quote.setWordWrapWidth(400);
+    quote.setAlign('center');
+    c.add([sub, quote]);
+    c.add(button(this, GAME_W / 2, top + 310, 360, 62, t('gameover.restart'), NEON.cyan, () => {
+      sfx.click();
+      this.overlay = null;
+      this.scene.stop('Game');
+      this.scene.start('Game');
+    }, 19).container);
+    c.add(button(this, GAME_W / 2, top + 392, 360, 52, t('gameover.menu'), NEON.violet, () => {
+      this.overlay = null;
+      this.scene.stop('Game');
+      this.scene.start('Menu');
+    }).container);
+  }
+
   private openLock(): void {
     const c = this.openOverlay('lock', t('lock.title'), '#ff5a3d', 560);
     const top = c.getData('top') as number;
@@ -853,7 +898,7 @@ export class UIScene extends Phaser.Scene {
         this.dlgBody.setText(this.dlgFull.slice(0, now));
         if (now % 3 === 0) sfx.blip();
       }
-      if (this.dlgShown >= this.dlgFull.length && !this.dlgChoicesOn) this.dlgMore?.setVisible(true);
+      if (this.dlgShown >= this.dlgFull.length && !this.dlgChoicesOn) this.dlgMore?.setAlpha(1);
     }
 
     const JD = Phaser.Input.Keyboard.JustDown;
@@ -868,7 +913,7 @@ export class UIScene extends Phaser.Scene {
         if (JD(k) && this.dlgChoicesOn && this.dlgReq?.choices && idx < this.dlgReq.choices.length) this.finishDialog(this.dlgReq.choices[idx].id);
       });
     } else if (this.overlay) {
-      if (JD(this.keyEsc)) this.closeOverlay();
+      if (JD(this.keyEsc) && this.overlayKind !== 'gameover') this.closeOverlay();
     } else {
       if (JD(this.keyEsc)) this.openPause();
       if (JD(this.keyJ)) this.openMissions();

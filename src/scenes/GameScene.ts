@@ -4,7 +4,7 @@ import { ORIGINS, HEIGHTS } from '../art/canvas';
 import { blockDepth, groundDepth, screenDirToMap, toMap, toScreen } from '../iso';
 import { buildMap, inCave, POI, type BinMap } from '../world/map';
 import { Scanner } from '../world/Scanner';
-import { state, flag, setFlag, saveGame, codeDigit, CAVE_DOOR_CHECKPOINT } from '../systems/state';
+import { state, flag, setFlag, saveGame, codeDigit, startNewGame } from '../systems/state';
 import { controls, consumeDash, consumeUse } from '../systems/controls';
 import { ask, say, toast, type Line } from '../systems/dialogue';
 import { bus } from '../systems/bus';
@@ -41,6 +41,11 @@ export class GameScene extends Phaser.Scene {
   private pathTarget: Interactable | null = null;
   private stuckT = 0;
   private marker!: Phaser.GameObjects.Image;
+  private beams = new Map<string, Phaser.GameObjects.Image>();
+  private bolts: { i: number; j: number; di: number; dj: number; left: number; im: Phaser.GameObjects.Image }[] = [];
+  private invulnT = 0;
+  private dead = false;
+  private wasInCave = false;
   private caveImages: Phaser.GameObjects.Image[] = [];
   private caveAlpha = 1;
   private bitImages = new Map<string, Phaser.GameObjects.Image>();
@@ -74,6 +79,11 @@ export class GameScene extends Phaser.Scene {
     this.pokes.clear();
     this.path = [];
     this.pathTarget = null;
+    this.beams.clear();
+    this.bolts = [];
+    this.invulnT = 0;
+    this.dead = false;
+    this.wasInCave = true;
     this.busy = false;
     this.cameras.main.setBackgroundColor('#07040f');
     this.map = buildMap();
@@ -217,6 +227,9 @@ export class GameScene extends Phaser.Scene {
     for (const b of POI.blocks) {
       const im = this.img('block', 0, 0, 0);
       this.blockImages.set(b.id, im);
+      const beam = this.img('beam', 0, 0, 0).setAlpha(0.8);
+      this.tweens.add({ targets: beam, alpha: 0.35, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.beams.set(b.id, beam);
     }
     this.layoutBlocks();
 
@@ -259,7 +272,8 @@ export class GameScene extends Phaser.Scene {
         toast(t('toast.lost'), '#9fe8ff');
         bus.emit('alarm', false);
       },
-      onCaught: () => this.onCaught(),
+      onCaught: () => this.damage(),
+      onShoot: (fi: number, fj: number, ti: number, tj: number) => this.shoot(fi, fj, ti, tj),
     };
     this.scanners = POI.scannerPaths.map((path) => new Scanner(this, host, path));
     this.setBoosted(flag('hasModule') && !flag('returned'));
@@ -280,6 +294,9 @@ export class GameScene extends Phaser.Scene {
     for (const b of POI.blocks) {
       const im = this.blockImages.get(b.id)!;
       const placed = state.placedBlocks.indexOf(b.id);
+      const onGround = state.carryingBlock !== b.id && placed < 0;
+      const gp = toScreen(b.i, b.j);
+      this.beams.get(b.id)?.setVisible(onGround).setPosition(gp.x, gp.y).setDepth(groundDepth(b.i, b.j) + 1);
       if (state.carryingBlock === b.id) {
         im.setVisible(false);
       } else if (placed >= 0) {
@@ -712,27 +729,69 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private onCaught(): void {
+  /** A Scanner fires a laser bolt at where Pix is now. */
+  private shoot(fi: number, fj: number, ti: number, tj: number): void {
+    const d = Math.hypot(ti - fi, tj - fj) || 1;
+    const im = this.add.image(0, 0, 'laser');
+    this.bolts.push({ i: fi, j: fj, di: (ti - fi) / d, dj: (tj - fj) / d, left: 10, im });
+    sfx.laser();
+  }
+
+  private updateBolts(dt: number): void {
+    const speed = 8.5;
+    this.bolts = this.bolts.filter((b) => {
+      const step = speed * dt;
+      b.i += b.di * step;
+      b.j += b.dj * step;
+      b.left -= step;
+      const hitJunk = this.blocksView(b.i, b.j);
+      const hitPix = !this.dead && Math.hypot(b.i - this.pi, b.j - this.pj) < 0.42 && !inCave(this.pi, this.pj);
+      if (hitPix) this.damage();
+      if (hitPix || hitJunk || b.left <= 0) {
+        const p = toScreen(b.i, b.j);
+        const spark = this.add.image(p.x, p.y - 40, 'laser').setScale(0.6).setDepth(b.im.depth).setAngle(Math.random() * 180);
+        this.tweens.add({ targets: spark, scale: 0, alpha: 0, duration: 220, onComplete: () => spark.destroy() });
+        b.im.destroy();
+        return false;
+      }
+      const p = toScreen(b.i, b.j);
+      const s = toScreen(b.i + b.di, b.j + b.dj);
+      b.im.setPosition(p.x, p.y - 40).setRotation(Math.atan2(s.y - p.y, s.x - p.x)).setDepth(groundDepth(b.i, b.j) + 8);
+      return true;
+    });
+  }
+
+  /** Pix is hit by a laser or rammed by a Scanner. */
+  private damage(): void {
+    if (this.invulnT > 0 || this.dead) return;
+    this.invulnT = 1.2;
+    state.energy = Math.max(0, state.energy - 1);
     sfx.caught();
-    bus.emit('alarm', false);
-    this.cameras.main.flash(400, 255, 40, 70);
-    state.energy -= 1;
-    let target = state.checkpoint;
-    if (state.energy <= 0) {
-      state.energy = MAX_ENERGY;
-      target = { ...CAVE_DOOR_CHECKPOINT };
-      toast(t('toast.energyReset'), '#ffb347');
-    } else {
-      toast(t('toast.scanned'), '#ff5470');
-    }
-    this.pi = target.i;
-    this.pj = target.j;
-    this.clearPath();
-    for (const sc of this.scanners) sc.reset();
-    this.placePlayer();
-    this.cameras.main.centerOn(this.player.x, this.player.y);
-    saveGame();
+    this.cameras.main.flash(250, 255, 40, 70);
+    this.cameras.main.shake(180, 0.006);
     this.refreshUI();
+    if (state.energy <= 0) {
+      this.gameOver();
+      return;
+    }
+    toast(t('toast.hit'), '#ff5470');
+    saveGame();
+  }
+
+  private gameOver(): void {
+    this.dead = true;
+    this.busy = true;
+    this.clearPath();
+    bus.emit('alarm', false);
+    for (const b of this.bolts) b.im.destroy();
+    this.bolts = [];
+    this.player.setTint(0xff4060);
+    this.tweens.add({ targets: this.player, alpha: 0.15, angle: 90, duration: 900 });
+    // The level starts over, so a "Continue" from the menu also starts from the beginning.
+    startNewGame();
+    state.introSeen = true;
+    saveGame();
+    this.time.delayedCall(1000, () => bus.emit('gameover'));
   }
 
   private happy(): void {
@@ -857,6 +916,18 @@ export class GameScene extends Phaser.Scene {
     this.updateCheckpoints();
     this.updateEdgeTrigger();
     for (const sc of this.scanners) sc.update(locked ? 0 : dt);
+    if (!locked) this.updateBolts(dt);
+    this.invulnT -= dt;
+    this.player.setAlpha(this.dead ? this.player.alpha : this.invulnT > 0 && Math.floor(this.invulnT * 12) % 2 === 0 ? 0.35 : 1);
+    // Mól patches Pix up whenever he comes home to the cave.
+    const home = inCave(this.pi, this.pj);
+    if (home && !this.wasInCave && state.energy < MAX_ENERGY && !this.dead) {
+      state.energy = MAX_ENERGY;
+      sfx.pickup();
+      toast(t('toast.healed'), '#7dff6b');
+      this.refreshUI();
+    }
+    this.wasInCave = home;
 
     // Interaction prompt.
     let best: Interactable | null = null;
@@ -885,6 +956,7 @@ export class GameScene extends Phaser.Scene {
       void this.run(() => it.action());
     }
 
+    if (this.dead) return;
     state.pos = { i: this.pi, j: this.pj };
     this.lastSave += dt;
     if (this.lastSave > 10) {

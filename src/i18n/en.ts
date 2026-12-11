@@ -140,7 +140,7 @@ export const en: Record<string, string> = {
   'hint.frag2b': 'The plate is full? Then plug your own cable into the Warden. That is what the plug on your tail is for.',
   'hint.lock1': 'One is light, zero is darkness. Each switch has its own value: 8, 4, 2 and 1.',
   'hint.lock2': 'Put the two fragments together into one number. Then light the switches that add up to it.',
-  'hint.scanner': 'The Scanners see only what is in their red cones. Heaps of junk block their view. Wait until they look away, and run back to my corner if they spot you.',
+  'hint.scanner': 'The Scanners see only what is in their red cones, and when they spot you, they shoot lasers. Heaps of junk block their view and their shots. Run back to my cave and I will patch you up.',
   'hint.return': 'You have the module! Come back to the cave. Carefully, that drone will be nervous now.',
   'hint.panel': 'The panel at the back of my cave. Plug in, I will hold the power.',
 
@@ -210,4 +210,12 @@ export const en: Record<string, string> = {
   'world.calc2': '"Every lit lamp adds its value. 1 0 0 1 means 8 + 0 + 0 + 1. That is nine!"',
   'world.folder': 'A folder named "vacation_final_FINAL_2". Empty. Someone really wanted to keep it.',
   'world.shield': 'A broken antivirus shield. Its sign still says: PROTECTED. It is lying.',
+  // Added: lasers and game over
+  'toast.hit': 'HIT! Energy lost.',
+  'toast.healed': 'Mól patched you up. Energy restored.',
+  'gameover.title': 'PIX DELETED',
+  'gameover.text': 'The Scanners erased you. Energy: 0.',
+  'gameover.quote': '"No, kid. This is not how your story ends."  (Mól)',
+  'gameover.restart': 'RESTART LEVEL',
+  'gameover.menu': 'MAIN MENU',
 };

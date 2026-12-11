@@ -48,7 +48,7 @@ export const POI = {
   blocks: [
     { id: 'blk1', i: 22.5, j: 52.5 },
     { id: 'blk2', i: 12.5, j: 50.5 },
-    { id: 'blk3', i: 24.5, j: 57.5 },
+    { id: 'blk3', i: 21.5, j: 56.5 },
   ],
   container: { i: 48, j: 50 },
   lock: { i: 49, j: 51.6 },

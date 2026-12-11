@@ -126,7 +126,7 @@ export const pl: Record<string, string> = {
   'hint.frag2b': 'Płyta pełna? To wepnij w Strażnika swój kabel. Po to masz wtyczkę na ogonie.',
   'hint.lock1': 'Jedynka to światło, zero to ciemność. Każdy przełącznik ma swoją wartość: 8, 4, 2 i 1.',
   'hint.lock2': 'Połącz oba fragmenty w jedną liczbę. Potem zapal przełączniki, które razem ją dają.',
-  'hint.scanner': 'Skanery widzą tylko to, co jest w ich czerwonych stożkach. Sterty śmieci zasłaniają im widok. Poczekaj, aż odwrócą wzrok, a jak cię zauważą, uciekaj do mojego kąta.',
+  'hint.scanner': 'Skanery widzą tylko to, co jest w ich czerwonych stożkach, a gdy cię zauważą, strzelają laserami. Sterty śmieci zasłaniają im widok i zatrzymują strzały. Wracaj do mojej jaskini, to cię połatam.',
   'hint.return': 'Masz moduł! Wracaj do jaskini. Ostrożnie, dron będzie teraz nerwowy.',
   'hint.panel': 'Panel w głębi mojej jaskini. Wepnij się, ja utrzymam zasilanie.',
 
@@ -189,4 +189,12 @@ export const pl: Record<string, string> = {
   'world.calc2': '„Każda zapalona lampka dodaje swoją wartość. 1 0 0 1 to 8 + 0 + 0 + 1. Razem dziewięć!”',
   'world.folder': 'Folder o nazwie „wakacje_final_OSTATECZNY_2”. Pusty. Ktoś bardzo chciał go zachować.',
   'world.shield': 'Zepsuta tarcza antywirusa. Napis wciąż głosi: CHRONIONY. Kłamie.',
+  // Added: lasers and game over
+  'toast.hit': 'TRAFIENIE! Tracisz energię.',
+  'toast.healed': 'Mól cię połatał. Energia odnowiona.',
+  'gameover.title': 'PIX USUNIĘTY',
+  'gameover.text': 'Skanery cię wymazały. Energia: 0.',
+  'gameover.quote': '„Nie, mały. Twoja historia nie kończy się w ten sposób.”  (Mól)',
+  'gameover.restart': 'ZACZNIJ POZIOM OD NOWA',
+  'gameover.menu': 'MENU GŁÓWNE',
 };
