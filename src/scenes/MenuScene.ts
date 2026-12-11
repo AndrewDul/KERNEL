@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { FONT, GAME_H, GAME_W, NEON } from '../config';
 import { t } from '../i18n';
 import { hasSave, loadGame, startNewGame, state } from '../systems/state';
-import { settings, saveSettings } from '../systems/settings';
+import { settings, saveSettings, nextVoiceLevel, voiceLabel } from '../systems/settings';
 import { sfx } from '../systems/audio';
 import { button, centerDesign, label, panelGfx } from './ui';
 
@@ -116,27 +116,32 @@ export class MenuScene extends Phaser.Scene {
   private openSettings(): void {
     sfx.unlock();
     this.layer.removeAll(true);
-    const box = panelGfx(this, 40, 560, 460, 340, NEON.amber, 0.95, 16);
-    const tt = label(this, GAME_W / 2, 580, t('settings.title'), 24, NEON.amber, true).setOrigin(0.5, 0);
+    const box = panelGfx(this, 40, 520, 460, 410, NEON.amber, 0.95, 16);
+    const tt = label(this, GAME_W / 2, 540, t('settings.title'), 24, NEON.amber, true).setOrigin(0.5, 0);
     this.layer.add([box, tt]);
     const row = (y: number, name: string, value: string, fn: () => void): void => {
       this.layer.add(label(this, 70, y - 12, name, 18, '#f3e6ff', true));
       this.layer.add(button(this, 380, y, 170, 48, value, NEON.cyan, fn).container);
     };
-    row(660, t('settings.language'), settings.lang === 'en' ? 'ENGLISH' : 'POLSKI', () => {
+    row(610, t('settings.language'), settings.lang === 'en' ? 'ENGLISH' : 'POLSKI', () => {
       settings.lang = settings.lang === 'en' ? 'pl' : 'en';
       saveSettings();
       this.openSettings();
     });
-    row(730, t('settings.sound'), settings.sound ? t('settings.on') : t('settings.off'), () => {
+    row(670, t('settings.sound'), settings.sound ? t('settings.on') : t('settings.off'), () => {
       settings.sound = !settings.sound;
       saveSettings();
       this.openSettings();
     });
-    row(800, t('settings.fullscreen'), this.scale.isFullscreen ? t('settings.on') : t('settings.off'), () => {
+    row(730, t('settings.fullscreen'), this.scale.isFullscreen ? t('settings.on') : t('settings.off'), () => {
       this.scale.toggleFullscreen();
       this.time.delayedCall(300, () => this.openSettings());
     });
-    this.layer.add(button(this, GAME_W / 2, 862, 200, 46, t('settings.back'), NEON.violet, () => this.buildMain()).container);
+    row(790, t('settings.voice'), voiceLabel(t('settings.off')), () => {
+      nextVoiceLevel();
+      saveSettings();
+      this.openSettings();
+    });
+    this.layer.add(button(this, GAME_W / 2, 880, 200, 46, t('settings.back'), NEON.violet, () => this.buildMain()).container);
   }
 }

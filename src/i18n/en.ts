@@ -230,4 +230,5 @@ export const en: Record<string, string> = {
   'inv.batteryDesc': 'A fat old battery. Restores {n} energy.',
   'world.rack': 'An old server. Its screen says: "UPTIME: 9999 DAYS. PLEASE DO NOT TURN ME OFF." Nobody ever did.',
   'world.sign': 'A sign stuck in the sand: "404. THE PAGE YOU ARE LOOKING FOR IS NOT HERE." Neither is anything else.',
+  'settings.voice': 'Voice',
 };

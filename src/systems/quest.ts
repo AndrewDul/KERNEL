@@ -38,12 +38,16 @@ export function taskList(): TaskLine[] {
 }
 
 /** Mól's hint for whatever the player is stuck on right now. */
+export function currentHintKey(): string {
+  if (!flag('frag1')) return 'hint.frag1';
+  if (!flag('frag2')) return state.wardenBlocks < 3 ? 'hint.frag2a' : 'hint.frag2b';
+  if (!flag('containerOpen')) return flag('lockHint1') ? 'hint.lock2' : 'hint.lock1';
+  if (!flag('returned')) return 'hint.return';
+  return 'hint.panel';
+}
+
 export function currentHint(): string {
-  if (!flag('frag1')) return t('hint.frag1');
-  if (!flag('frag2')) return state.wardenBlocks < 3 ? t('hint.frag2a') : t('hint.frag2b');
-  if (!flag('containerOpen')) return flag('lockHint1') ? t('hint.lock2') : t('hint.lock1');
-  if (!flag('returned')) return t('hint.return');
-  return t('hint.panel');
+  return t(currentHintKey());
 }
 
 /** Where the current goal is on the map (for the minimap marker). */

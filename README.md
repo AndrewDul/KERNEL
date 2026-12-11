@@ -55,3 +55,16 @@ src/
 
 Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the game and publishes it to GitHub Pages.
 In the repository settings, set **Pages → Source** to **GitHub Actions** once.
+
+## Voices
+
+Dialog lines are spoken with free Microsoft Edge neural voices (English and Polish).
+The mp3 files live in `public/voice/` and are made by a script:
+
+```bash
+pip install edge-tts
+python tools/make_voices.py          # only new or changed lines
+python tools/make_voices.py --force  # regenerate everything
+```
+
+Run it again after editing dialog texts in `src/i18n/`. Voice volume is in Settings.

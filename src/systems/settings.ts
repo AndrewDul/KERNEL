@@ -8,10 +8,12 @@ export interface Settings {
   pad: boolean | null;
   /** Minimap in the bottom-right corner. */
   minimap: boolean;
+  /** Volume of spoken dialog, 0 = off. */
+  voice: number;
 }
 
 function load(): Settings {
-  const fallback: Settings = { lang: 'en', sound: true, pad: null, minimap: false };
+  const fallback: Settings = { lang: 'en', sound: true, pad: null, minimap: false, voice: 1 };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return fallback;
@@ -22,6 +24,15 @@ function load(): Settings {
 }
 
 export const settings: Settings = load();
+
+/** Cycle the voice volume: 100% → 50% → off → 100%. */
+export function nextVoiceLevel(): void {
+  settings.voice = settings.voice >= 1 ? 0.5 : settings.voice > 0 ? 0 : 1;
+}
+
+export function voiceLabel(off: string): string {
+  return settings.voice <= 0 ? off : `${Math.round(settings.voice * 100)}%`;
+}
 
 export function saveSettings(): void {
   try {

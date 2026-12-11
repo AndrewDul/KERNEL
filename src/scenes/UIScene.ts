@@ -5,10 +5,11 @@ import { bus } from '../systems/bus';
 import { controls } from '../systems/controls';
 import type { DialogRequest, Line } from '../systems/dialogue';
 import { sfx } from '../systems/audio';
+import { voice } from '../systems/voice';
 import { state, flag, codeDigit, saveGame } from '../systems/state';
 import { currentObjective, objectiveTarget, taskList } from '../systems/quest';
 import type { BinMap } from '../world/map';
-import { settings, saveSettings } from '../systems/settings';
+import { settings, saveSettings, nextVoiceLevel, voiceLabel } from '../systems/settings';
 import { button, hex, label, panelGfx } from './ui';
 
 const SPEAKER_COLOR: Record<string, string> = { mol: NEON.amber, pix: NEON.cyan, warden: '#ff9a5c', system: '#c9b8ff' };
@@ -648,6 +649,7 @@ export class UIScene extends Phaser.Scene {
     this.dlgFull = t(l.key, l.vars ?? {});
     this.dlgShown = 0;
     this.renderDialog();
+    voice.play(l.key, l.vars);
   }
 
   /**
@@ -800,6 +802,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private closeDialogUI(): void {
+    voice.stop();
     this.dlg?.destroy();
     this.dlg = null;
     this.dlgReq = null;
@@ -937,7 +940,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private openSettings(): void {
-    const c = this.openOverlay('settings', t('settings.title'), NEON.amber, 550);
+    const c = this.openOverlay('settings', t('settings.title'), NEON.amber, 620);
     const top = c.getData('top') as number;
     const row = (y: number, name: string, value: string, onClick: () => void): void => {
       c.add(label(this, 60, y - 12, name, 18, '#f3e6ff', true));
@@ -963,7 +966,12 @@ export class UIScene extends Phaser.Scene {
       this.togglePad();
       this.openSettings();
     });
-    c.add(button(this, GAME_W / 2, top + 470, 220, 50, t('settings.back'), NEON.violet, () => this.openPause()).container);
+    row(top + 390, t('settings.voice'), voiceLabel(t('settings.off')), () => {
+      nextVoiceLevel();
+      saveSettings();
+      this.openSettings();
+    });
+    c.add(button(this, GAME_W / 2, top + 540, 220, 50, t('settings.back'), NEON.violet, () => this.openPause()).container);
   }
 
   /** Pix was deleted: the only way on is to start the level again. */

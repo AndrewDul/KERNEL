@@ -209,4 +209,5 @@ export const pl: Record<string, string> = {
   'inv.batteryDesc': 'Gruba stara bateria. Odnawia {n} energii.',
   'world.rack': 'Stary serwer. Na ekranie: „CZAS PRACY: 9999 DNI. PROSZĘ MNIE NIE WYŁĄCZAĆ.” Nikt nigdy nie wyłączył.',
   'world.sign': 'Tabliczka wbita w piasek: „404. STRONY, KTÓREJ SZUKASZ, TU NIE MA.” Niczego innego też nie.',
+  'settings.voice': 'Głos',
 };

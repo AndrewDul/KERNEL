@@ -3,6 +3,7 @@ import { GAME_H, GAME_W, NEON } from '../config';
 import { t } from '../i18n';
 import { makeCanvas } from '../art/canvas';
 import { sfx } from '../systems/audio';
+import { voice } from '../systems/voice';
 import { button, centerDesign, label, panelGfx } from './ui';
 
 /** Location 2, the Outskirts: a short glimpse of the city and the end of chapter 1. */
@@ -130,6 +131,7 @@ export class EndScene extends Phaser.Scene {
         box.setAlpha(1);
         line.setAlpha(1).setColor(color).setText(`${t(sp)}: ${t(key)}`);
         sfx.blip();
+        voice.play(key);
       });
     };
     say('sp.mol', 'endScene.mol', NEON.amber, 2200);

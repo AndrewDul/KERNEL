@@ -9,7 +9,7 @@ import { controls, consumeDash, consumeUse } from '../systems/controls';
 import { ask, say, toast, type Line } from '../systems/dialogue';
 import { bus } from '../systems/bus';
 import { sfx } from '../systems/audio';
-import { currentHint, currentObjective } from '../systems/quest';
+import { currentHintKey, currentObjective } from '../systems/quest';
 import { t } from '../i18n';
 
 interface Interactable {
@@ -837,7 +837,7 @@ export class GameScene extends Phaser.Scene {
       };
       if (pick === 'hint') {
         if (flag('frag2') && !flag('containerOpen')) setFlag('lockHint1');
-        lines = [{ sp: 'mol', key: '__raw', vars: { text: currentHint() } }];
+        lines = [{ sp: 'mol', key: currentHintKey() }];
         if (!flag('containerOpen')) lines.push({ sp: 'mol', key: 'hint.scanner' });
       } else if (pick === 'task') {
         lines = [{ sp: 'mol', key: '__raw', vars: { text: currentObjective() } }];
