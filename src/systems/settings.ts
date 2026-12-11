@@ -6,10 +6,12 @@ export interface Settings {
   sound: boolean;
   /** Show the on-screen joystick and buttons. null = decide by device (touch: on, PC: off). */
   pad: boolean | null;
+  /** Minimap in the bottom-right corner. */
+  minimap: boolean;
 }
 
 function load(): Settings {
-  const fallback: Settings = { lang: 'en', sound: true, pad: null };
+  const fallback: Settings = { lang: 'en', sound: true, pad: null, minimap: false };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return fallback;

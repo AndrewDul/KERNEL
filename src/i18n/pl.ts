@@ -31,7 +31,7 @@ export const pl: Record<string, string> = {
   'hud.use': 'UŻYJ',
   'hud.dash': 'ZRYW',
   'hud.close': 'ZAMKNIJ',
-  'hud.keys': 'WASD/strzałki lub klik myszą ruch · E użyj · Spacja zryw · C kontroler · Esc menu',
+  'hud.keys': 'WASD/strzałki lub klik ruch · dwuklik zryw · E użyj · J misje · M mapa · C kontroler · Esc menu',
 
   'prompt.talk': 'Rozmawiaj',
   'prompt.inspect': 'Obejrzyj',
@@ -172,7 +172,7 @@ export const pl: Record<string, string> = {
 
   // Added: controller, tap to move, extra props
   'settings.pad': 'Kontroler na ekranie',
-  'hud.tapHint': 'Stuknij, gdzie Pix ma iść · stuknij obiekt, by go użyć',
+  'hud.tapHint': 'Stuknij podłogę, by iść · podwójne stuknięcie to zryw · stuknij obiekt, by zobaczyć akcje',
   'world.monitor2': 'Wciąż 99%. Niektóre rzeczy nigdy się nie kończą.',
   'world.printer': 'Stara drukarka budzi się i drukuje jedną kartkę: „HELLO, WORLD”... po czym znowu zasypia.',
   'world.printer2': 'Drukuje kolejną kartkę: „ZACIĘCIE PAPIERU W SEKTORZE 7”. W środku nie ma papieru.',
@@ -197,4 +197,16 @@ export const pl: Record<string, string> = {
   'gameover.quote': '„Nie, mały. Twoja historia nie kończy się w ten sposób.”  (Mól)',
   'gameover.restart': 'ZACZNIJ POZIOM OD NOWA',
   'gameover.menu': 'MENU GŁÓWNE',
+  // Added: selection, items, minimap
+  'hud.newGoal': 'Nowy cel',
+  'toast.got_drink': 'Podniesiono napój energetyczny (Ekwipunek)',
+  'toast.got_battery': 'Podniesiono baterię (Ekwipunek)',
+  'toast.energyFull': 'Energia jest już pełna.',
+  'toast.energyUp': 'Energia odnowiona: {n}/5',
+  'inv.drink': 'Napój energetyczny',
+  'inv.drinkDesc': 'Musujące wolty w puszce. Odnawia {n} energii.',
+  'inv.battery': 'Bateria',
+  'inv.batteryDesc': 'Gruba stara bateria. Odnawia {n} energii.',
+  'world.rack': 'Stary serwer. Na ekranie: „CZAS PRACY: 9999 DNI. PROSZĘ MNIE NIE WYŁĄCZAĆ.” Nikt nigdy nie wyłączył.',
+  'world.sign': 'Tabliczka wbita w piasek: „404. STRONY, KTÓREJ SZUKASZ, TU NIE MA.” Niczego innego też nie.',
 };

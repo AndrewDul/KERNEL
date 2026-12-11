@@ -1,5 +1,6 @@
 import { flag, state } from './state';
 import { t } from '../i18n';
+import { POI } from '../world/map';
 
 /** Number of code fragments found so far (0 to 2). */
 export function fragments(): number {
@@ -43,4 +44,18 @@ export function currentHint(): string {
   if (!flag('containerOpen')) return flag('lockHint1') ? t('hint.lock2') : t('hint.lock1');
   if (!flag('returned')) return t('hint.return');
   return t('hint.panel');
+}
+
+/** Where the current goal is on the map (for the minimap marker). */
+export function objectiveTarget(): { i: number; j: number } {
+  const P = POI;
+  if (!flag('talkedMol') || (flag('hasModule') && !flag('returned'))) return { i: 10, j: 2.5 };
+  if (!flag('frag1')) return { i: P.note.i, j: P.note.j };
+  if (!flag('frag2')) {
+    if (state.carryingBlock || state.wardenBlocks >= 3) return state.wardenBlocks >= 3 ? { i: P.warden.i, j: P.warden.j } : { i: P.plate.i, j: P.plate.j };
+    const next = P.blocks.find((b) => !state.placedBlocks.includes(b.id));
+    return next ? { i: next.i, j: next.j } : { i: P.warden.i, j: P.warden.j };
+  }
+  if (!flag('containerOpen')) return { i: P.lock.i, j: P.lock.j };
+  return { i: P.panel.i, j: P.panel.j + 1 };
 }

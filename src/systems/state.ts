@@ -10,6 +10,8 @@ export interface GameState {
   placedBlocks: string[];
   bits: number;
   collected: string[];
+  /** Inventory items by kind (drink, battery). */
+  items: Record<string, number>;
   energy: number;
   pos: { i: number; j: number };
   checkpoint: { i: number; j: number };
@@ -30,6 +32,7 @@ export function newState(): GameState {
     placedBlocks: [],
     bits: 0,
     collected: [],
+    items: {},
     energy: MAX_ENERGY,
     pos: { ...SPAWN },
     checkpoint: { ...CAVE_DOOR_CHECKPOINT },
@@ -71,6 +74,21 @@ export function loadGame(): boolean {
 
 export function startNewGame(): void {
   state = newState();
+  saveGame();
+}
+
+/**
+ * Start the level again after Pix was deleted. Quest progress resets, but bits and items
+ * already collected stay collected (they can be picked up only once per game).
+ */
+export function restartLevel(): void {
+  const keep = { bits: state.bits, collected: [...state.collected], items: { ...state.items }, vending: flag('vending') };
+  state = newState();
+  state.bits = keep.bits;
+  state.collected = keep.collected;
+  state.items = keep.items;
+  state.introSeen = true;
+  if (keep.vending) state.flags.vending = true;
   saveGame();
 }
 

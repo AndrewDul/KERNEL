@@ -8,6 +8,10 @@ export interface Tile {
   tex?: string;
   /** Cave pieces fade away when Pix is inside the cave. */
   cave?: 'front' | 'roof';
+  /** Which cave the piece belongs to. */
+  caveId?: string;
+  /** Floor zone, tints the sand. */
+  zone?: 'cables' | 'shards';
   floor: string;
 }
 
@@ -25,6 +29,24 @@ export interface BinMap {
   decor: Decor[];
 }
 
+export interface CaveDef {
+  id: string;
+  i0: number;
+  i1: number;
+  j0: number;
+  j1: number;
+  door: { i: number; j: number };
+  /** 'j': carved into the north-east wall, opens towards +j. 'i': north-west wall, opens towards +i. */
+  side: 'i' | 'j';
+}
+
+export interface ItemDef {
+  id: string;
+  kind: 'drink' | 'battery';
+  i: number;
+  j: number;
+}
+
 export interface PropDef {
   id: string;
   tex: string;
@@ -35,12 +57,37 @@ export interface PropDef {
 /** Important places of chapter 1. All coordinates are in tiles. */
 export const POI = {
   spawn: { i: 8.6, j: 2.6 },
-  caveInterior: { i0: 6, i1: 11, j0: 1, j1: 3 },
+  caveInterior: { i0: 6, i1: 13, j0: 1, j1: 3 },
   caveDoor: { i: 9, j: 4 },
+  caves: [
+    { id: 'mol', i0: 6, i1: 13, j0: 1, j1: 3, door: { i: 9, j: 4 }, side: 'j' },
+    { id: 'server', i0: 1, i1: 3, j0: 28, j1: 33, door: { i: 4, j: 30 }, side: 'i' },
+  ] as CaveDef[],
   mol: { i: 10.5, j: 2.4 },
+  /** Mól slowly walks between these spots in his home. */
+  molWalk: [
+    { i: 7.2, j: 2.6 },
+    { i: 8.6, j: 2.05 },
+    { i: 10.4, j: 1.8 },
+    { i: 11.9, j: 2.6 },
+    { i: 9.6, j: 3.2 },
+  ],
   bed: { i: 6, j: 1 },
-  desk: { i: 9, j: 1 },
-  panel: { i: 11, j: 1 },
+  desk: { i: 8, j: 1 },
+  panel: { i: 13, j: 1 },
+  /** Old Server Room: racks along the back wall. */
+  racks: [
+    { i: 1, j: 28 },
+    { i: 1, j: 29 },
+    { i: 1, j: 31 },
+    { i: 1, j: 32 },
+    { i: 1, j: 33 },
+  ],
+  items: [
+    { id: 'drink1', kind: 'drink', i: 2.6, j: 30.4 },
+    { id: 'drink2', kind: 'drink', i: 3.3, j: 32.6 },
+    { id: 'battery1', kind: 'battery', i: 2.4, j: 33.4 },
+  ] as ItemDef[],
   note: { i: 57.5, j: 15.5 },
   brokenBot: { i: 57, j: 18 },
   warden: { i: 17, j: 56 },
@@ -106,11 +153,18 @@ export function inSafeZone(i: number, j: number): boolean {
   return i >= z.i0 && i < z.i1 && j >= z.j0 && j < z.j1;
 }
 
+/** Id of the cave Pix is in (interior or doorway), or null outside. */
+export function caveAt(i: number, j: number): string | null {
+  for (const c of POI.caves) {
+    const inside = i >= c.i0 && i < c.i1 + 1 && j >= c.j0 && j < c.j1 + 1;
+    const door = Math.floor(i) === c.door.i && Math.floor(j) === c.door.j;
+    if (inside || door) return c.id;
+  }
+  return null;
+}
+
 export function inCave(i: number, j: number): boolean {
-  const c = POI.caveInterior;
-  const inside = i >= c.i0 && i < c.i1 + 1 && j >= c.j0 && j < c.j1 + 1;
-  const door = Math.floor(i) === POI.caveDoor.i && Math.floor(j) === POI.caveDoor.j;
-  return inside || door;
+  return caveAt(i, j) !== null;
 }
 
 function inRect(i: number, j: number, i0: number, j0: number, i1: number, j1: number): boolean {
@@ -138,26 +192,35 @@ export function buildMap(): BinMap {
     }
   }
 
-  // Mól's cave, carved into the wall.
-  const c = POI.caveInterior;
-  for (let i = c.i0; i <= c.i1; i++) {
-    for (let j = c.j0; j <= c.j1; j++) set(i, j, { block: null, tex: undefined, floor: 'floor_cave', cave: 'roof' });
+  // Caves carved into the walls: Mól's home and the Old Server Room.
+  for (const c of POI.caves) {
+    const floor = c.id === 'mol' ? 'floor_cave' : 'floor_server';
+    for (let i = c.i0; i <= c.i1; i++) {
+      for (let j = c.j0; j <= c.j1; j++) set(i, j, { block: null, tex: undefined, floor, cave: 'roof', caveId: c.id });
+    }
+    // Wall pieces in front of / beside the cave hide its inside, so they fade away too.
+    const front = { cave: 'front' as const, caveId: c.id, floor };
+    if (c.side === 'j') {
+      for (let i = c.i0; i <= c.i1 + 4; i++) set(i, c.j1 + 1, front);
+      for (let i = c.i1 + 1; i <= c.i1 + 4; i++) for (let j = c.j0; j <= c.j1; j++) set(i, j, front);
+    } else {
+      for (let j = c.j0; j <= c.j1 + 4; j++) set(c.i1 + 1, j, front);
+      for (let j = c.j1 + 1; j <= c.j1 + 4; j++) for (let i = c.i0; i <= c.i1; i++) set(i, j, front);
+    }
+    // The doorway is walkable; its wall piece with an arch is only visual.
+    set(c.door.i, c.door.j, { block: null, tex: c.side === 'j' ? 'wall_door' : 'wall_door_r', ...front });
   }
-  // Wall pieces in front of / to the right of the cave hide its inside, so they fade away too.
-  for (let i = c.i0; i <= 15; i++) set(i, 4, { cave: 'front', floor: 'floor_cave' });
-  for (let i = c.i1 + 1; i <= 15; i++) for (let j = c.j0; j <= c.j1; j++) set(i, j, { cave: 'front', floor: 'floor_cave' });
-  // The doorway is walkable; its wall piece with an arch is only visual.
-  set(POI.caveDoor.i, POI.caveDoor.j, { block: null, tex: 'wall_door', cave: 'front', floor: 'floor_cave' });
+  for (const rk of POI.racks) set(rk.i, rk.j, { block: 'prop' });
   // Furniture.
   set(POI.bed.i, POI.bed.j, { block: 'prop' });
   set(POI.bed.i + 1, POI.bed.j, { block: 'prop' });
   set(POI.desk.i, POI.desk.j, { block: 'prop' });
   set(POI.panel.i, POI.panel.j, { block: 'prop' });
-  set(Math.floor(POI.mol.i), Math.floor(POI.mol.j), { block: 'prop' });
 
   // Reserved open areas (no random heaps).
   const reserved = (i: number, j: number): boolean =>
-    inRect(i, j, 5, 4, 14, 8) || // in front of the cave
+    inRect(i, j, 5, 4, 17, 8) || // in front of Mól's cave
+    inRect(i, j, 5, 27, 9, 35) || // in front of the Old Server Room
     inRect(i, j, 27, 25, 37, 35) || // open sand in the middle
     inRect(i, j, 45, 48, 53, 55) || // container area
     inRect(i, j, 12, 50, 25, 58) || // Forgotten Corner
@@ -236,7 +299,8 @@ export function buildMap(): BinMap {
     if (bits.some((b) => Math.abs(b.i - i - 0.5) + Math.abs(b.j - j - 0.5) < 3)) continue;
     bits.push({ id: `b${bits.length}`, i: i + 0.5, j: j + 0.5 });
   }
-  bits.push({ id: 'bc1', i: 7.5, j: 2.6 }, { id: 'bc2', i: 11.4, j: 3.5 });
+  bits.push({ id: 'bc1', i: 7.5, j: 3.4 }, { id: 'bc2', i: 12.4, j: 3.5 });
+  bits.push({ id: 'bs1', i: 2.5, j: 28.6 }, { id: 'bs2', i: 3.4, j: 29.5 }, { id: 'bs3', i: 2.6, j: 31.7 }, { id: 'bs4', i: 3.5, j: 31.2 }, { id: 'bs5', i: 3.4, j: 33.5 });
 
   // Decorations.
   const decor: Decor[] = [];
@@ -251,7 +315,42 @@ export function buildMap(): BinMap {
     decor.push({ tex: isMonitor ? 'monitor' : 'cable', i: i + 0.5, j: j + 0.5, flat: !isMonitor, inspect: isMonitor ? 'world.monitor' : undefined });
     placed++;
   }
-  decor.push({ tex: 'shelf', i: 7.3, j: 1.0, flat: false });
+  decor.push({ tex: 'shelf', i: 10.3, j: 1.0, flat: false });
+
+  // Zones with their own look: a field of cables and a field of broken screens.
+  for (let i = 5; i < N - 1; i++) for (let j = 5; j < N - 1; j++) {
+    if (inRect(i, j, 30, 5, 46, 16)) tiles[i][j].zone = 'cables';
+    if (inRect(i, j, 26, 44, 40, 56)) tiles[i][j].zone = 'shards';
+  }
+  const freeSpot = (i0: number, j0: number, i1: number, j1: number): { i: number; j: number } | null => {
+    for (let n = 0; n < 40; n++) {
+      const i = i0 + Math.floor(r() * (i1 - i0)), j = j0 + Math.floor(r() * (j1 - j0));
+      if (!tiles[i][j].block) return { i: i + 0.5, j: j + 0.5 };
+    }
+    return null;
+  };
+  for (let k = 0; k < 18; k++) {
+    const p = freeSpot(30, 5, 46, 16);
+    if (p) decor.push({ tex: k % 3 === 0 ? 'puddle' : 'cable', i: p.i, j: p.j, flat: true });
+  }
+  for (let k = 0; k < 16; k++) {
+    const p = freeSpot(26, 44, 40, 56);
+    if (p) decor.push({ tex: k % 4 === 0 ? 'winicon' : 'shards', i: p.i, j: p.j, flat: k % 4 !== 0 });
+  }
+  for (let k = 0; k < 10; k++) {
+    const p = freeSpot(6, 6, N - 3, N - 3);
+    if (p) decor.push({ tex: 'puddle', i: p.i, j: p.j, flat: true });
+  }
+  for (let k = 0; k < 6; k++) {
+    const p = freeSpot(8, 8, N - 4, N - 4);
+    if (p && !reserved(Math.floor(p.i), Math.floor(p.j))) decor.push({ tex: 'sign', i: p.i, j: p.j, inspect: 'world.sign' });
+  }
+  // Cables hanging down the Bin walls (skip the cave fronts).
+  for (let i = 19; i < N - 2; i += 3 + Math.floor(r() * 4)) decor.push({ tex: `wallcable_${i % 2}`, i: i + 0.5, j: 5 });
+  for (let j = 7; j < N - 2; j += 3 + Math.floor(r() * 4)) {
+    if (j >= 26 && j <= 38) continue;
+    decor.push({ tex: `wallcable_${j % 2}`, i: 5, j: j + 0.5 });
+  }
 
   return { tiles, bits, decor };
 }

@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
-import { FONT, GAME_H, GAME_W, MAX_ENERGY, MONO, NEON } from '../config';
+import { FONT, GAME_H, GAME_W, MAP_N, MAX_ENERGY, MONO, NEON } from '../config';
 import { t } from '../i18n';
 import { bus } from '../systems/bus';
 import { controls } from '../systems/controls';
 import type { DialogRequest, Line } from '../systems/dialogue';
 import { sfx } from '../systems/audio';
 import { state, flag, codeDigit, saveGame } from '../systems/state';
-import { currentObjective, taskList } from '../systems/quest';
+import { currentObjective, objectiveTarget, taskList } from '../systems/quest';
+import type { BinMap } from '../world/map';
 import { settings, saveSettings } from '../systems/settings';
 import { button, hex, label, panelGfx } from './ui';
 
@@ -35,10 +36,13 @@ export class UIScene extends Phaser.Scene {
   private energyGfx!: Phaser.GameObjects.Graphics;
   private bitsText!: Phaser.GameObjects.Text;
   private energyLabel!: Phaser.GameObjects.Text;
-  private invText!: Phaser.GameObjects.Text;
-  private missionTitle!: Phaser.GameObjects.Text;
-  private missionText!: Phaser.GameObjects.Text;
-  private missionHint!: Phaser.GameObjects.Text;
+  private lastObjective = '';
+  private actionBar: Phaser.GameObjects.Container | null = null;
+  private selLabel: string | null = null;
+  private lastTap = { t: 0, x: 0, y: 0 };
+  private mini: Phaser.GameObjects.Container | null = null;
+  private miniDyn!: Phaser.GameObjects.Graphics;
+  private miniBox = { x: 0, y: 0, w: 260, h: 146, s: 1.8 };
   private padIcon!: Phaser.GameObjects.Graphics;
   private pad: Phaser.GameObjects.Container | null = null;
   private joyBase!: Phaser.GameObjects.Graphics;
@@ -80,6 +84,7 @@ export class UIScene extends Phaser.Scene {
   private keyJ!: Phaser.Input.Keyboard.Key;
   private keyI!: Phaser.Input.Keyboard.Key;
   private keyC!: Phaser.Input.Keyboard.Key;
+  private keyM!: Phaser.Input.Keyboard.Key;
 
   constructor() {
     super('UI');
@@ -95,6 +100,10 @@ export class UIScene extends Phaser.Scene {
     this.hud = null;
     this.pad = null;
     this.introBox = null;
+    this.actionBar = null;
+    this.selLabel = null;
+    this.mini = null;
+    this.lastObjective = currentObjective();
     this.isTouch = isCoarsePointer();
     this.input.addPointer(2);
 
@@ -111,6 +120,7 @@ export class UIScene extends Phaser.Scene {
     this.keyJ = kb.addKey('J');
     this.keyI = kb.addKey('I');
     this.keyC = kb.addKey('C');
+    this.keyM = kb.addKey('M');
     this.keyNums = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'].map((k) => kb.addKey(k));
 
     this.input.on('pointerdown', this.onPointerDown, this);
@@ -132,6 +142,7 @@ export class UIScene extends Phaser.Scene {
     on('lock:open', () => this.openLock());
     on('intro', () => this.playIntro());
     on('gameover', () => this.openGameOver());
+    on('select', (lbl: string | null) => this.showActionBar(lbl));
     this.refresh();
     if (!state.introSeen) this.playIntro();
   }
@@ -157,6 +168,8 @@ export class UIScene extends Phaser.Scene {
     this.H = this.scale.height;
     this.buildHud();
     this.buildPad();
+    this.buildMinimap();
+    if (this.selLabel) this.showActionBar(this.selLabel);
     this.overlay?.setPosition(this.ox, this.oy);
     this.introBox?.setPosition(this.ox, this.oy);
     this.toasts.forEach((o, k) => o.setPosition(this.W / 2, 168 + k * 30));
@@ -185,37 +198,71 @@ export class UIScene extends Phaser.Scene {
     const c = this.add.container(0, 0).setDepth(10);
     this.hud = c;
     // Energy and bits.
-    c.add(this.tile(14, 36, 230, 50, NEON.cyan, () => this.openInventory()));
+    c.add(this.tile(14, 36, 190, 50, NEON.cyan, () => this.openInventory()));
     this.energyGfx = this.add.graphics();
     this.energyLabel = label(this, 28, 66, '', 11, '#8ee9ff', true);
-    this.bitsText = label(this, 232, 49, '', 20, '#b6ff9e', true).setOrigin(1, 0);
+    this.bitsText = label(this, 194, 49, '', 20, '#b6ff9e', true).setOrigin(1, 0);
     c.add([this.energyGfx, this.energyLabel, this.bitsText]);
-    // Inventory.
-    c.add(this.tile(254, 36, 100, 50, NEON.violet, () => this.openInventory()));
-    const bag = this.add.graphics();
-    bag.lineStyle(2, hex(NEON.violet), 1);
-    bag.strokeRoundedRect(264, 52, 18, 20, 4);
-    bag.strokeRoundedRect(268, 46, 10, 8, 3);
-    this.invText = label(this, 288, 53, '', 13, '#e2d6ff', true);
-    c.add([bag, this.invText]);
-    // Controller toggle and burger menu sit in the top-right corner.
-    const mx = W - 86, cx = W - 176;
-    c.add(this.tile(cx, 36, 80, 50, NEON.cyan, () => this.togglePad()));
+    // Square icon tiles from the right: menu, controller, map, missions, inventory.
+    const tx = (k: number): number => W - 14 - 56 - k * 64;
+    const icon = (k: number, color: string, onClick: () => void): Phaser.GameObjects.Graphics => {
+      c.add(this.tile(tx(k), 36, 56, 50, color, onClick));
+      const g = this.add.graphics();
+      c.add(g);
+      return g;
+    };
+    const cy = 61;
+    // Menu.
+    let g = icon(0, NEON.violet, () => this.openPause());
+    let x = tx(0) + 28;
+    g.fillStyle(hex('#c9b8ff'), 1);
+    for (let k = 0; k < 3; k++) g.fillRoundedRect(x - 13, cy - 10 + k * 8, 26, 4, 2);
+    // Controller.
+    icon(1, NEON.cyan, () => this.togglePad());
     this.padIcon = this.add.graphics();
     c.add(this.padIcon);
-    this.drawPadIcon(cx + 40, 61);
-    c.add(this.tile(mx, 36, 72, 50, NEON.violet, () => this.openPause()));
-    const burger = this.add.graphics();
-    burger.fillStyle(hex('#c9b8ff'), 1);
-    for (let k = 0; k < 3; k++) burger.fillRoundedRect(mx + 22, 50 + k * 9, 28, 4, 2);
-    c.add(burger);
-    // Missions tile.
-    const mw = Math.min(512, W - 28);
-    c.add(this.tile(14, 96, mw, 50, NEON.amber, () => this.openMissions()));
-    this.missionTitle = label(this, 28, 102, '', 11, NEON.amber, true);
-    this.missionText = label(this, 28, 119, '', 15, '#f3e6ff');
-    this.missionHint = label(this, 14 + mw - 14, 104, '', 11, 'rgba(255,179,71,0.85)').setOrigin(1, 0);
-    c.add([this.missionTitle, this.missionText, this.missionHint]);
+    this.drawPadIcon(tx(1) + 28, cy);
+    // Minimap.
+    g = icon(2, NEON.green, () => this.toggleMinimap());
+    x = tx(2) + 28;
+    const mc = settings.minimap ? hex(NEON.green) : 0x5a8a62;
+    g.lineStyle(2, mc, 1);
+    g.fillStyle(mc, settings.minimap ? 0.25 : 0.08);
+    g.beginPath();
+    g.moveTo(x - 15, cy - 9);
+    g.lineTo(x - 5, cy - 13);
+    g.lineTo(x + 5, cy - 9);
+    g.lineTo(x + 15, cy - 13);
+    g.lineTo(x + 15, cy + 9);
+    g.lineTo(x + 5, cy + 13);
+    g.lineTo(x - 5, cy + 9);
+    g.lineTo(x - 15, cy + 13);
+    g.closePath();
+    g.fillPath();
+    g.strokePath();
+    g.lineBetween(x - 5, cy - 13, x - 5, cy + 9);
+    g.lineBetween(x + 5, cy - 9, x + 5, cy + 13);
+    // Missions: a scroll with an exclamation mark.
+    g = icon(3, NEON.amber, () => this.openMissions());
+    x = tx(3) + 28;
+    g.lineStyle(2, hex(NEON.amber), 1);
+    g.fillStyle(hex(NEON.amber), 0.15);
+    g.fillRoundedRect(x - 11, cy - 13, 22, 26, 3);
+    g.strokeRoundedRect(x - 11, cy - 13, 22, 26, 3);
+    g.strokeRoundedRect(x - 14, cy - 15, 28, 5, 2);
+    g.strokeRoundedRect(x - 14, cy + 11, 28, 5, 2);
+    g.fillStyle(hex(NEON.amber), 1);
+    g.fillRect(x - 1.5, cy - 7, 3, 10);
+    g.fillRect(x - 1.5, cy + 5, 3, 3);
+    // Inventory: a bag.
+    g = icon(4, NEON.violet, () => this.openInventory());
+    x = tx(4) + 28;
+    g.lineStyle(2, hex(NEON.violet), 1);
+    g.fillStyle(hex(NEON.violet), 0.15);
+    g.fillRoundedRect(x - 12, cy - 6, 24, 20, 5);
+    g.strokeRoundedRect(x - 12, cy - 6, 24, 20, 5);
+    g.strokeRoundedRect(x - 6, cy - 14, 12, 9, 4);
+    g.lineBetween(x - 12, cy + 2, x + 12, cy + 2);
   }
 
   private drawPadIcon(x: number, y: number): void {
@@ -240,7 +287,8 @@ export class UIScene extends Phaser.Scene {
     sfx.click();
     this.resetJoy();
     this.buildPad();
-    this.drawPadIcon(this.W - 136, 61);
+    this.drawPadIcon(this.W - 14 - 56 - 64 + 28, 61);
+    this.buildMinimap();
     this.placePrompt();
     this.refresh();
   }
@@ -251,18 +299,149 @@ export class UIScene extends Phaser.Scene {
     for (let k = 0; k < MAX_ENERGY; k++) {
       const on = k < state.energy;
       g.fillStyle(on ? hex(NEON.cyan) : 0x163038, 1);
-      g.fillRoundedRect(28 + k * 26, 48, 20, 11, 3);
+      g.fillRoundedRect(28 + k * 22, 48, 17, 11, 3);
     }
     this.energyLabel.setText(t('hud.energy'));
     this.bitsText.setText(`◆ ${state.bits}`);
-    this.invText.setText(t('hud.inventory'));
-    this.missionTitle.setText(`${t('hud.missions')} ▾`);
-    this.missionText.setText(currentObjective());
-    this.missionHint.setText(t('hud.tapList'));
+    // Tell the player when the goal changes (the full list is in the Missions window).
+    const obj = currentObjective();
+    if (obj !== this.lastObjective) {
+      this.lastObjective = obj;
+      this.toast(`${t('hud.newGoal')}: ${obj}`, NEON.amber);
+    }
     this.useLabel?.setText(t('hud.use'));
     this.dashLabel?.setText(t('hud.dash'));
     this.keysHint.setText(this.isTouch ? t('hud.tapHint') : t('hud.keys'));
     this.updatePadVisibility();
+  }
+
+  // ------------------------------------------------------------ action bar
+
+  /** Buttons for the object the player tapped: the action itself and a cancel button. */
+  private showActionBar(lbl: string | null): void {
+    this.actionBar?.destroy();
+    this.actionBar = null;
+    this.selLabel = lbl;
+    if (!lbl) {
+      this.updatePadVisibility();
+      if (this.promptValue) this.setPrompt(this.promptValue);
+      return;
+    }
+    const c = this.add.container(this.W / 2, this.barY()).setDepth(12);
+    const bw = 300;
+    const bg = this.add.graphics();
+    bg.fillStyle(0x080614, 0.9);
+    bg.fillRoundedRect(-bw / 2 - 12, -38, bw + 24, 76, 18);
+    bg.lineStyle(2, hex(NEON.amber), 0.8);
+    bg.strokeRoundedRect(-bw / 2 - 12, -38, bw + 24, 76, 18);
+    c.add(bg);
+    c.add(button(this, -40, 0, 210, 56, lbl, NEON.amber, () => {
+      sfx.click();
+      bus.emit('selectAction');
+    }, 19).container);
+    c.add(button(this, 108, 0, 64, 56, '✕', NEON.violet, () => {
+      sfx.click();
+      bus.emit('selectCancel');
+    }, 22).container);
+    this.actionBar = c;
+    this.promptPill.setVisible(false);
+    this.updatePadVisibility();
+  }
+
+  private barY(): number {
+    if (this.portrait && this.padVisible()) return this.H - 290;
+    // Keep clear of the minimap on narrow screens.
+    if (settings.minimap && this.W < 800) return this.H - 14 - this.miniBox.h - 52;
+    return this.H - 110;
+  }
+
+  // ------------------------------------------------------------- minimap
+
+  private toggleMinimap(): void {
+    settings.minimap = !settings.minimap;
+    saveSettings();
+    sfx.click();
+    this.buildHud();
+    this.buildMinimap();
+    this.placePrompt();
+    this.refresh();
+  }
+
+  /** Small isometric map in the bottom-right corner. Scanners are not shown on purpose. */
+  private buildMinimap(): void {
+    this.mini?.destroy();
+    this.mini = null;
+    const map = this.registry.get('binmap') as BinMap | undefined;
+    if (!settings.minimap || !map) return;
+    const N = MAP_N;
+    const b = this.miniBox;
+    b.s = (b.w - 16) / (2 * N);
+    b.x = this.W - 14 - b.w;
+    b.y = this.H - 14 - b.h;
+    if (this.padVisible()) b.y = this.portrait ? this.H - 340 - b.h : this.H - 240 - b.h;
+    const key = 'minimap_base';
+    if (!this.textures.exists(key)) {
+      const s = b.s;
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(2 * N * s);
+      cv.height = Math.ceil(N * s + 2);
+      const ctx = cv.getContext('2d')!;
+      for (let i = 0; i < N; i++) {
+        for (let j = 0; j < N; j++) {
+          const tile = map.tiles[i][j];
+          let col: string | null = '#2c2040';
+          if (tile.block === 'cliff') col = '#3a1d2a';
+          else if (tile.cave === 'roof') col = tile.caveId === 'mol' ? '#7a5428' : '#1d5a6a';
+          else if (tile.block === 'wall') col = '#6e3f58';
+          else if (tile.block === 'heap' || tile.block === 'tall') col = '#9a6ac8';
+          else if (tile.block === 'prop') col = '#8a7aa8';
+          else if (tile.zone === 'cables') col = '#203a52';
+          else if (tile.zone === 'shards') col = '#43204a';
+          if (!col) continue;
+          const x = (i - j) * s + N * s, y = (i + j) * s * 0.5;
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + s, y + s * 0.5);
+          ctx.lineTo(x, y + s);
+          ctx.lineTo(x - s, y + s * 0.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      this.textures.addCanvas(key, cv);
+    }
+    const c = this.add.container(b.x, b.y).setDepth(9);
+    const bg = panelGfx(this, 0, 0, b.w, b.h, NEON.green, 0.88, 12);
+    const img = this.add.image(8, 12, key).setOrigin(0);
+    this.miniDyn = this.add.graphics();
+    const z = this.add.zone(0, 0, b.w, b.h).setOrigin(0).setInteractive();
+    z.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Stop) => ev.stopPropagation());
+    c.add([bg, img, this.miniDyn, z]);
+    this.mini = c;
+    this.updatePadVisibility();
+  }
+
+  private drawMinimapDynamic(): void {
+    if (!this.mini) return;
+    const b = this.miniBox, s = b.s, N = MAP_N;
+    const at = (i: number, j: number): { x: number; y: number } => ({ x: 8 + (i - j) * s + N * s, y: 12 + (i + j) * s * 0.5 + s * 0.5 });
+    const g = this.miniDyn;
+    g.clear();
+    const now = this.time.now;
+    // Current goal.
+    const o = at(objectiveTarget().i, objectiveTarget().j);
+    const r = 5 + Math.sin(now / 200) * 1.5;
+    g.lineStyle(2, hex(NEON.amber), 1);
+    g.strokeCircle(o.x, o.y, r);
+    g.fillStyle(hex(NEON.amber), 1);
+    g.fillCircle(o.x, o.y, 2);
+    // Pix.
+    const p = at(state.pos.i, state.pos.j);
+    g.fillStyle(hex(NEON.cyan), 0.35);
+    g.fillCircle(p.x, p.y, 6);
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(p.x, p.y, 3);
   }
 
   private toast(text: string, color = '#ffffff'): void {
@@ -337,7 +516,9 @@ export class UIScene extends Phaser.Scene {
   private updatePadVisibility(): void {
     const free = !this.dlg && !this.overlay;
     this.pad?.setVisible(this.padVisible() && free);
-    this.keysHint?.setVisible(free && !(this.isTouch && this.padVisible()));
+    this.mini?.setVisible(free);
+    this.actionBar?.setVisible(free);
+    this.keysHint?.setVisible(free && !this.actionBar && !this.mini && !(this.isTouch && this.padVisible()));
   }
 
   private drawJoy(kx: number, ky: number, active: boolean): void {
@@ -375,7 +556,10 @@ export class UIScene extends Phaser.Scene {
     const game = this.scene.get('Game');
     if (!game || !this.scene.isActive('Game')) return;
     const wp = game.cameras.main.getWorldPoint(p.x, p.y);
-    bus.emit('moveTo', wp.x, wp.y);
+    const now = this.time.now;
+    const double = now - this.lastTap.t < 320 && Math.hypot(p.x - this.lastTap.x, p.y - this.lastTap.y) < 60;
+    this.lastTap = { t: double ? 0 : now, x: p.x, y: p.y };
+    bus.emit('worldTap', wp.x, wp.y, double);
   }
 
   private onPointerMove(p: Phaser.Input.Pointer): void {
@@ -419,9 +603,8 @@ export class UIScene extends Phaser.Scene {
   }
 
   private placePrompt(): void {
-    let y = this.H - 110;
-    if (this.portrait && this.padVisible()) y = this.H - 290;
-    this.promptPill.setPosition(this.W / 2, y);
+    this.promptPill.setPosition(this.W / 2, this.barY());
+    this.actionBar?.setPosition(this.W / 2, this.barY());
   }
 
   private setPrompt(s: string | null): void {
@@ -438,7 +621,7 @@ export class UIScene extends Phaser.Scene {
     this.promptBg.lineStyle(2, hex(NEON.amber), 0.9);
     this.promptBg.strokeRoundedRect(-w / 2, -21, w, 42, 21);
     this.promptPill.setSize(w, 44);
-    this.promptPill.setVisible(!this.dlg && !this.overlay);
+    this.promptPill.setVisible(!this.dlg && !this.overlay && !this.actionBar);
   }
 
   // --------------------------------------------------------------- dialog
@@ -696,7 +879,23 @@ export class UIScene extends Phaser.Scene {
     if (flag('frag2')) rows.push({ name: t('inv.frag2'), desc: t('inv.frag2Desc', { d: codeDigit() }), color: '#ffb347' });
     if (state.carryingBlock) rows.push({ name: t('inv.block'), desc: t('inv.blockDesc'), color: '#7dff6b' });
     if (flag('hasModule') && !flag('escaped')) rows.push({ name: t('inv.module'), desc: t('inv.moduleDesc'), color: '#aaffff' });
-    let y = top + 76;
+    let y = top + 70;
+    // Usable items first, each with a USE button.
+    const usable: { kind: string; gain: number; color: string }[] = [
+      { kind: 'drink', gain: 1, color: '#7dff6b' },
+      { kind: 'battery', gain: 3, color: '#ffb347' },
+    ];
+    for (const u of usable) {
+      const n = state.items[u.kind] ?? 0;
+      if (n <= 0) continue;
+      c.add(this.add.image(78, y + 24, u.kind).setScale(0.9));
+      c.add(label(this, 110, y, `${t(`inv.${u.kind}`)} ×${n}`, 18, u.color, true));
+      const d = label(this, 110, y + 26, t(`inv.${u.kind}Desc`, { n: u.gain }), 14, '#d9ccff');
+      d.setWordWrapWidth(250);
+      c.add(d);
+      c.add(button(this, 430, y + 22, 100, 46, t('hud.use'), u.color, () => this.useItem(u.kind, u.gain), 16).container);
+      y += Math.max(60, 34 + d.height) + 12;
+    }
     for (const r of rows) {
       const n = label(this, 60, y, r.name, 18, r.color, true);
       const d = label(this, 60, y + 26, r.desc, 14, '#d9ccff');
@@ -705,6 +904,21 @@ export class UIScene extends Phaser.Scene {
       y += 34 + d.height + 14;
     }
     this.closeButton(c);
+  }
+
+  private useItem(kind: string, gain: number): void {
+    if ((state.items[kind] ?? 0) <= 0) return;
+    if (state.energy >= MAX_ENERGY) {
+      this.toast(t('toast.energyFull'), '#9fe8ff');
+      return;
+    }
+    state.items[kind] -= 1;
+    state.energy = Math.min(MAX_ENERGY, state.energy + gain);
+    sfx.success();
+    this.toast(t('toast.energyUp', { n: state.energy }), '#7dff6b');
+    saveGame();
+    this.refresh();
+    this.openInventory();
   }
 
   private openPause(): void {
@@ -919,7 +1133,10 @@ export class UIScene extends Phaser.Scene {
       if (JD(this.keyJ)) this.openMissions();
       if (JD(this.keyI)) this.openInventory();
       if (JD(this.keyC)) this.togglePad();
+      if (JD(this.keyM)) this.toggleMinimap();
     }
+
+    this.drawMinimapDynamic();
 
     // Red alarm border while a Scanner is chasing.
     this.alarm.clear();

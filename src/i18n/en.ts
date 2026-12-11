@@ -35,7 +35,7 @@ export const en: Record<string, string> = {
   'hud.use': 'USE',
   'hud.dash': 'DASH',
   'hud.close': 'CLOSE',
-  'hud.keys': 'WASD/Arrows or click to move · E use · Space dash · C controller · Esc menu',
+  'hud.keys': 'WASD/Arrows or click to move · double click dash · E use · J missions · M map · C controller · Esc menu',
 
   // Prompts
   'prompt.talk': 'Talk',
@@ -193,7 +193,7 @@ export const en: Record<string, string> = {
 
   // Added: controller, tap to move, extra props
   'settings.pad': 'On-screen controller',
-  'hud.tapHint': 'Tap where Pix should go · tap an object to use it',
+  'hud.tapHint': 'Tap the floor to walk · double tap to dash · tap an object to see actions',
   'world.monitor2': 'Still 99%. Some things never finish.',
   'world.printer': 'An old printer wakes up, prints a single page: "HELLO, WORLD"... and falls asleep again.',
   'world.printer2': 'It prints another page: "PAPER JAM IN SECTOR 7". There is no paper inside.',
@@ -218,4 +218,16 @@ export const en: Record<string, string> = {
   'gameover.quote': '"No, kid. This is not how your story ends."  (Mól)',
   'gameover.restart': 'RESTART LEVEL',
   'gameover.menu': 'MAIN MENU',
+  // Added: selection, items, minimap
+  'hud.newGoal': 'New goal',
+  'toast.got_drink': 'Energy drink picked up (Inventory)',
+  'toast.got_battery': 'Battery picked up (Inventory)',
+  'toast.energyFull': 'Energy is already full.',
+  'toast.energyUp': 'Energy restored: {n}/5',
+  'inv.drink': 'Energy drink',
+  'inv.drinkDesc': 'Fizzy volts in a can. Restores {n} energy.',
+  'inv.battery': 'Battery',
+  'inv.batteryDesc': 'A fat old battery. Restores {n} energy.',
+  'world.rack': 'An old server. Its screen says: "UPTIME: 9999 DAYS. PLEASE DO NOT TURN ME OFF." Nobody ever did.',
+  'world.sign': 'A sign stuck in the sand: "404. THE PAGE YOU ARE LOOKING FOR IS NOT HERE." Neither is anything else.',
 };

@@ -2,9 +2,9 @@ import Phaser from 'phaser';
 import { MAP_N, MAX_ENERGY, PLAYER_RADIUS, PLAYER_SPEED, WALL_H, HALF_W, HALF_H } from '../config';
 import { ORIGINS, HEIGHTS } from '../art/canvas';
 import { blockDepth, groundDepth, screenDirToMap, toMap, toScreen } from '../iso';
-import { buildMap, inCave, POI, type BinMap } from '../world/map';
+import { buildMap, caveAt, inCave, POI, type BinMap } from '../world/map';
 import { Scanner } from '../world/Scanner';
-import { state, flag, setFlag, saveGame, codeDigit, startNewGame } from '../systems/state';
+import { state, flag, setFlag, saveGame, codeDigit, restartLevel } from '../systems/state';
 import { controls, consumeDash, consumeUse } from '../systems/controls';
 import { ask, say, toast, type Line } from '../systems/dialogue';
 import { bus } from '../systems/bus';
@@ -20,6 +20,8 @@ interface Interactable {
   priority?: number | (() => number);
   prompt: () => string | null;
   action: () => void | Promise<void>;
+  /** The picture of the object: taps on it select the object. */
+  sprite?: Phaser.GameObjects.Image;
 }
 
 export class GameScene extends Phaser.Scene {
@@ -46,8 +48,17 @@ export class GameScene extends Phaser.Scene {
   private invulnT = 0;
   private dead = false;
   private wasInCave = false;
-  private caveImages: Phaser.GameObjects.Image[] = [];
-  private caveAlpha = 1;
+  private caveImages = new Map<string, Phaser.GameObjects.Image[]>();
+  private caveAlpha = new Map<string, number>();
+  private sprites = new Map<string, Phaser.GameObjects.Image>();
+  private selected: Interactable | null = null;
+  private selRing!: Phaser.GameObjects.Image;
+  private selArrow!: Phaser.GameObjects.Image;
+  private molPos = { i: 10.5, j: 2.4 };
+  private molWp = 0;
+  private molWait = 2;
+  private molIt: Interactable | null = null;
+  private motes?: Phaser.GameObjects.Particles.ParticleEmitter;
   private bitImages = new Map<string, Phaser.GameObjects.Image>();
   private blockImages = new Map<string, Phaser.GameObjects.Image>();
   private interactables: Interactable[] = [];
@@ -70,7 +81,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.caveImages = [];
+    this.caveImages.clear();
+    this.caveAlpha.clear();
+    for (const c of POI.caves) {
+      this.caveImages.set(c.id, []);
+      this.caveAlpha.set(c.id, 1);
+    }
+    this.sprites.clear();
+    this.selected = null;
+    this.molPos = { ...POI.mol };
+    this.molWp = 0;
+    this.molWait = 2;
     this.bitImages.clear();
     this.blockImages.clear();
     this.interactables = [];
@@ -93,6 +114,8 @@ export class GameScene extends Phaser.Scene {
     this.buildWorld();
     this.buildActors();
     this.buildInteractables();
+    this.buildAmbience();
+    this.registry.set('binmap', this.map);
 
     const cam = this.cameras.main;
     const minX = -MAP_N * HALF_W - 40;
@@ -110,11 +133,15 @@ export class GameScene extends Phaser.Scene {
 
     bus.on('lock:result', this.onLockResult, this);
     bus.on('settings:changed', this.refreshUI, this);
-    bus.on('moveTo', this.onMoveTo, this);
+    bus.on('worldTap', this.onWorldTap, this);
+    bus.on('selectAction', this.onSelectAction, this);
+    bus.on('selectCancel', this.deselect, this);
     this.events.once('shutdown', () => {
       bus.off('lock:result', this.onLockResult, this);
       bus.off('settings:changed', this.refreshUI, this);
-      bus.off('moveTo', this.onMoveTo, this);
+      bus.off('worldTap', this.onWorldTap, this);
+      bus.off('selectAction', this.onSelectAction, this);
+      bus.off('selectCancel', this.deselect, this);
     });
 
     if (!state.introSeen) {
@@ -150,7 +177,9 @@ export class GameScene extends Phaser.Scene {
           continue;
         }
         if (tile.block === 'wall' && !tile.cave) continue;
-        this.img(tile.floor, c.x, c.y, -1000000);
+        const fl = this.img(tile.floor, c.x, c.y, -1000000);
+        if (tile.zone === 'cables') fl.setTint(0xa8dcff);
+        else if (tile.zone === 'shards') fl.setTint(0xffb8ec);
       }
     }
     // Decorations.
@@ -158,11 +187,19 @@ export class GameScene extends Phaser.Scene {
       const p = toScreen(d.i, d.j);
       if (d.tex === 'shelf') {
         // Shelf hangs on the cave's back wall.
-        this.img('shelf', p.x, p.y - 40, blockDepth(7, 0) + 1);
+        this.img('shelf', p.x, p.y - 40, blockDepth(Math.floor(d.i), 0) + 1);
+        continue;
+      }
+      if (d.tex.startsWith('wallcable')) {
+        // Hangs on the face of the wall block right behind this ground point.
+        const depth = d.j === 5 ? blockDepth(Math.floor(d.i), 4) + 1 : blockDepth(4, Math.floor(d.j)) + 1;
+        this.img(d.tex, p.x, p.y - 8, depth);
         continue;
       }
       const im = this.img(d.tex, p.x, p.y, d.flat ? -900000 : groundDepth(d.i, d.j));
       if (d.tex.startsWith('dust')) im.setAlpha(0.8);
+      if (d.tex === 'puddle') this.tweens.add({ targets: im, alpha: 0.45, duration: 1400 + Math.random() * 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      if (d.inspect) this.sprites.set(`decor${d.i}`, im);
     }
     // Purge wave glow beyond the Edge.
     const glowPos = toScreen(MAP_N + 3, 20);
@@ -182,17 +219,18 @@ export class GameScene extends Phaser.Scene {
           const p = toScreen(i, j);
           im = this.img(tile.tex, p.x, p.y, blockDepth(i, j));
         }
-        if (tile.cave) this.caveImages.push(im);
+        if (tile.cave && tile.caveId) this.caveImages.get(tile.caveId)!.push(im);
       }
     }
-    // Cave roof slabs and the warm light inside.
-    const ci = POI.caveInterior;
-    const lp = toScreen(8.5, 2);
-    this.add.image(lp.x, lp.y, 'cave_glow').setDepth(-899000).setScale(1.2);
-    for (let i = ci.i0; i <= ci.i1; i++) {
-      for (let j = ci.j0; j <= ci.j1; j++) {
-        const p = toScreen(i, j);
-        this.caveImages.push(this.img('roof', p.x, p.y, blockDepth(i, j) + 2000));
+    // Cave roof slabs and the light inside each cave.
+    for (const cv of POI.caves) {
+      const lp = toScreen((cv.i0 + cv.i1 + 1) / 2, (cv.j0 + cv.j1 + 1) / 2);
+      this.add.image(lp.x, lp.y, cv.id === 'mol' ? 'cave_glow' : 'server_glow').setDepth(-899000).setScale(1.3);
+      for (let i = cv.i0; i <= cv.i1; i++) {
+        for (let j = cv.j0; j <= cv.j1; j++) {
+          const p = toScreen(i, j);
+          this.caveImages.get(cv.id)!.push(this.img('roof', p.x, p.y, blockDepth(i, j) + 2000));
+        }
       }
     }
   }
@@ -200,33 +238,52 @@ export class GameScene extends Phaser.Scene {
   private buildActors(): void {
     // Cave furniture.
     const bed = toScreen(POI.bed.i + 0.15, POI.bed.j + 0.05);
-    this.img('bed', bed.x, bed.y, blockDepth(POI.bed.i, POI.bed.j, 2, 1));
+    this.sprites.set('bed', this.img('bed', bed.x, bed.y, blockDepth(POI.bed.i, POI.bed.j, 2, 1)));
     const desk = toScreen(POI.desk.i, POI.desk.j + 0.1);
-    this.img('desk', desk.x, desk.y, blockDepth(POI.desk.i, POI.desk.j));
-    const pn = toScreen(POI.panel.i + 0.2, POI.panel.j + 0.05);
+    this.sprites.set('desk', this.img('desk', desk.x, desk.y, blockDepth(POI.desk.i, POI.desk.j)));
+    const pn = toScreen(POI.panel.i + 0.1, POI.panel.j + 0.1);
     this.panel = this.img(flag('escaped') ? 'panel_on' : 'panel', pn.x, pn.y, blockDepth(POI.panel.i, POI.panel.j));
+    this.sprites.set('panel', this.panel);
 
-    const m = toScreen(POI.mol.i, POI.mol.j);
-    this.mol = this.img('mol_0', m.x, m.y, groundDepth(POI.mol.i, POI.mol.j) + 2);
+    const m = toScreen(this.molPos.i, this.molPos.j);
+    this.mol = this.img('mol_0', m.x, m.y, groundDepth(this.molPos.i, this.molPos.j) + 2);
+    this.sprites.set('mol', this.mol);
+
+    // Old Server Room.
+    POI.racks.forEach((rk, k) => {
+      const p = toScreen(rk.i + 0.075, rk.j + 0.075);
+      const im = this.img(`rack_${k % 2}`, p.x, p.y, blockDepth(rk.i, rk.j));
+      this.sprites.set(`rack${k}`, im);
+    });
+    for (const it of POI.items) {
+      if (state.collected.includes(it.id)) continue;
+      const p = toScreen(it.i, it.j);
+      const im = this.img(it.kind, p.x, p.y, groundDepth(it.i, it.j));
+      this.tweens.add({ targets: im, y: p.y - 5, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.sprites.set(it.id, im);
+    }
     this.time.addEvent({ delay: 380, loop: true, callback: () => this.mol.setTexture(this.mol.texture.key === 'mol_0' ? 'mol_1' : 'mol_0') });
 
     // Edge.
     if (!flag('frag1')) {
       const n = toScreen(POI.note.i, POI.note.j);
       this.note = this.img('note', n.x, n.y, groundDepth(POI.note.i, POI.note.j));
+      this.sprites.set('note', this.note);
       this.tweens.add({ targets: this.note, y: n.y - 4, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
     const bb = toScreen(POI.brokenBot.i + 0.5, POI.brokenBot.j + 0.5);
-    this.img('brokenbot', bb.x, bb.y, blockDepth(POI.brokenBot.i, POI.brokenBot.j));
+    this.sprites.set('brokenbot', this.img('brokenbot', bb.x, bb.y, blockDepth(POI.brokenBot.i, POI.brokenBot.j)));
 
     // Forgotten Corner.
     const pl = toScreen(POI.plate.i, POI.plate.j);
-    this.img('plate', pl.x, pl.y, -899500);
+    this.sprites.set('plate', this.img('plate', pl.x, pl.y, -899500));
     const w = toScreen(POI.warden.i + 0.5, POI.warden.j + 0.5);
     this.warden = this.img('warden', w.x, w.y, blockDepth(POI.warden.i, POI.warden.j));
+    this.sprites.set('warden', this.warden);
     for (const b of POI.blocks) {
       const im = this.img('block', 0, 0, 0);
       this.blockImages.set(b.id, im);
+      this.sprites.set(b.id, im);
       const beam = this.img('beam', 0, 0, 0).setAlpha(0.8);
       this.tweens.add({ targets: beam, alpha: 0.35, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       this.beams.set(b.id, beam);
@@ -236,6 +293,7 @@ export class GameScene extends Phaser.Scene {
     // Container.
     const c = toScreen(POI.container.i, POI.container.j);
     this.container = this.img(flag('containerOpen') ? 'container_open' : 'container', c.x, c.y, blockDepth(POI.container.i, POI.container.j, 2, 1));
+    this.sprites.set('lock', this.container);
 
     // Bits.
     for (const b of this.map.bits) {
@@ -249,9 +307,14 @@ export class GameScene extends Phaser.Scene {
     // Extra interactive props.
     for (const pr of POI.props) {
       const p = toScreen(pr.i + 0.5, pr.j + 0.5);
-      this.propImages.set(pr.id, this.img(pr.tex, p.x, p.y, blockDepth(pr.i, pr.j)));
+      const im = this.img(pr.tex, p.x, p.y, blockDepth(pr.i, pr.j));
+      this.propImages.set(pr.id, im);
+      this.sprites.set(pr.id, im);
     }
     this.marker = this.img('move_marker', 0, 0, -890000).setVisible(false);
+    this.selRing = this.img('select_ring', 0, 0, -889000).setVisible(false);
+    this.selArrow = this.img('select_arrow', 0, 0, 4900000).setVisible(false);
+    this.tweens.add({ targets: this.selRing, scale: 0.85, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: this.marker, scale: 0.75, alpha: 0.5, duration: 500, yoyo: true, repeat: -1 });
 
     // Pix.
@@ -314,13 +377,14 @@ export class GameScene extends Phaser.Scene {
 
   private buildInteractables(): void {
     const list = this.interactables;
-    list.push({ id: 'mol', i: POI.mol.i, j: POI.mol.j, r: 1.7, priority: 2, prompt: () => t('prompt.talk'), action: () => this.talkMol() });
+    this.molIt = { id: 'mol', i: this.molPos.i, j: this.molPos.j, r: 1.7, priority: 2, prompt: () => t('prompt.talk'), action: () => this.talkMol() };
+    list.push(this.molIt);
     list.push({
-      id: 'panel', i: POI.panel.i + 0.5, j: POI.panel.j + 1, r: 1.3, priority: () => (flag('returned') ? 3 : 1), prompt: () => (flag('escaped') ? null : t('prompt.plug')),
+      id: 'panel', i: POI.panel.i + 0.5, j: POI.panel.j + 1.2, r: 1.3, priority: () => (flag('returned') ? 3 : 1), prompt: () => (flag('escaped') ? null : t('prompt.plug')),
       action: () => this.usePanel(),
     });
-    list.push({ id: 'bed', i: 7, j: 2.1, r: 1.0, prompt: () => t('prompt.inspect'), action: () => say([{ sp: 'system', key: 'world.bed' }]) });
-    list.push({ id: 'desk', i: 9.5, j: 1.9, r: 0.75, prompt: () => t('prompt.inspect'), action: () => say([{ sp: 'system', key: 'world.desk' }]) });
+    list.push({ id: 'bed', i: 7, j: 2.1, r: 1.1, prompt: () => t('prompt.inspect'), action: () => say([{ sp: 'system', key: 'world.bed' }]) });
+    list.push({ id: 'desk', i: 8.5, j: 2.0, r: 0.9, prompt: () => t('prompt.inspect'), action: () => say([{ sp: 'system', key: 'world.desk' }]) });
     list.push({
       id: 'note', i: POI.note.i, j: POI.note.j, r: 1.2, prompt: () => (flag('frag1') ? null : t('prompt.pickup')),
       action: async () => {
@@ -369,6 +433,24 @@ export class GameScene extends Phaser.Scene {
     for (const pr of POI.props) {
       list.push({ id: pr.id, i: pr.i + 0.5, j: pr.j + 0.5, r: 1.35, prompt: () => t('prompt.inspect'), action: () => this.pokeProp(pr.id) });
     }
+    for (const it of POI.items) {
+      list.push({
+        id: it.id, i: it.i, j: it.j, r: 1.0, prompt: () => (state.collected.includes(it.id) ? null : t('prompt.pickup')),
+        action: () => {
+          state.collected.push(it.id);
+          state.items[it.kind] = (state.items[it.kind] ?? 0) + 1;
+          sfx.pickup();
+          this.happy();
+          const im = this.sprites.get(it.id);
+          if (im) this.tweens.add({ targets: im, y: im.y - 30, alpha: 0, duration: 300, onComplete: () => im.destroy() });
+          this.sprites.delete(it.id);
+          toast(t(`toast.got_${it.kind}`), '#7dff6b');
+          saveGame();
+          this.refreshUI();
+        },
+      });
+    }
+    list.push({ id: 'rack', i: POI.racks[2].i + 1.5, j: POI.racks[2].j + 0.5, r: 1.2, prompt: () => t('prompt.inspect'), action: () => say([{ sp: 'system', key: 'world.rack' }]) });
     list.push({ id: 'lock', i: POI.lock.i, j: POI.lock.j, r: 1.3, prompt: () => t('prompt.lock'), action: () => this.useLock() });
     for (const d of this.map.decor) {
       if (!d.inspect) continue;
@@ -382,6 +464,28 @@ export class GameScene extends Phaser.Scene {
         },
       });
     }
+    // Link every object to its picture so taps on the picture select it.
+    for (const it of list) {
+      if (it.id === 'rack') it.sprite = this.sprites.get('rack2');
+      else it.sprite = this.sprites.get(it.id);
+    }
+  }
+
+  /** Floating specks in the air and other ambient touches. */
+  private buildAmbience(): void {
+    this.motes = this.add.particles(0, 0, 'mote', {
+      x: { min: -700, max: 700 },
+      y: { min: -400, max: 500 },
+      lifespan: 5000,
+      speedY: { min: -18, max: -6 },
+      speedX: { min: -6, max: 6 },
+      scale: { min: 0.4, max: 1 },
+      alpha: { start: 0.55, end: 0 },
+      tint: [0x00f0ff, 0xff3df2, 0x7dff6b, 0xffb347, 0x9b7bff],
+      frequency: 110,
+      quantity: 1,
+    });
+    this.motes.setDepth(4000000);
   }
 
   private poke(id: string): number {
@@ -470,40 +574,140 @@ export class GameScene extends Phaser.Scene {
     return ti >= 0 && tj >= 0 && ti < MAP_N && tj < MAP_N && this.map.tiles[ti][tj].block === null;
   }
 
-  /** A tap or click on the world: walk there, or walk to the object and use it. */
-  private onMoveTo(wx: number, wy: number): void {
-    if (this.busy || controls.modal) return;
-    // Did the tap hit an object Pix can use? Objects stand above their ground point.
-    let hit: Interactable | null = null;
-    let hd = 58;
+  /** Which object (if any) is under a tap? Only the object's own picture counts. */
+  private pickAt(wx: number, wy: number): Interactable | null {
+    let best: Interactable | null = null;
+    let bestDepth = -Infinity;
     for (const it of this.interactables) {
       if (!it.prompt()) continue;
-      const sp = toScreen(it.i, it.j);
-      const d = Math.min(Math.hypot(sp.x - wx, sp.y - 30 - wy), Math.hypot(sp.x - wx, sp.y - wy));
-      if (d < hd) {
-        hd = d;
-        hit = it;
+      let hit = false;
+      let depth = 0;
+      if (it.sprite && it.sprite.active && it.sprite.visible) {
+        const b = it.sprite.getBounds();
+        // Trim the transparent margins a little so near misses go to the floor.
+        hit = wx > b.x + b.width * 0.12 && wx < b.right - b.width * 0.12 && wy > b.y + b.height * 0.08 && wy < b.bottom - 4;
+        depth = it.sprite.depth;
+      } else {
+        const sp = toScreen(it.i, it.j);
+        hit = Math.hypot(sp.x - wx, sp.y - 20 - wy) < 26;
+        depth = groundDepth(it.i, it.j);
+      }
+      if (hit && depth > bestDepth) {
+        best = it;
+        bestDepth = depth;
       }
     }
-    if (hit && Math.hypot(hit.i - this.pi, hit.j - this.pj) <= hit.r) {
-      const it = hit;
-      this.clearPath();
-      void this.run(() => it.action());
+    return best;
+  }
+
+  /**
+   * A tap or click on the world. The floor means "walk there" (a double tap also dashes).
+   * An object is only selected: the player then picks an action from the bar at the bottom.
+   */
+  private onWorldTap(wx: number, wy: number, double: boolean): void {
+    if (this.busy || controls.modal) return;
+    const hit = this.pickAt(wx, wy);
+    if (hit) {
+      this.select(hit);
       return;
     }
-    const goal = hit ? { i: hit.i, j: hit.j } : toMap(wx, wy);
-    const path = this.findPath(goal, hit ? Math.max(0.6, hit.r - 0.3) : 0);
+    this.deselect();
+    const goal = toMap(wx, wy);
+    const path = this.findPath(goal, 0);
     if (!path) {
       sfx.buzz();
       return;
     }
-    if (!hit && this.free(goal.i, goal.j)) path[path.length - 1] = { i: goal.i, j: goal.j };
+    if (this.free(goal.i, goal.j)) path[path.length - 1] = { i: goal.i, j: goal.j };
     this.path = path;
-    this.pathTarget = hit;
+    this.pathTarget = null;
     this.stuckT = 0;
     const end = path[path.length - 1];
     const mp = toScreen(end.i, end.j);
     this.marker.setPosition(mp.x, mp.y).setVisible(true);
+    if (double) controls.dash = true;
+  }
+
+  private select(it: Interactable): void {
+    this.selected = it;
+    sfx.click();
+    this.placeSelection();
+    bus.emit('select', it.prompt());
+  }
+
+  private deselect(): void {
+    if (!this.selected) return;
+    this.selected = null;
+    this.selRing.setVisible(false);
+    this.selArrow.setVisible(false);
+    bus.emit('select', null);
+  }
+
+  private placeSelection(): void {
+    const it = this.selected;
+    if (!it) return;
+    const g = toScreen(it.i, it.j);
+    this.selRing.setPosition(g.x, g.y).setVisible(true);
+    const top = it.sprite?.active ? it.sprite.getBounds().y : g.y - 60;
+    const bob = Math.sin(this.time.now / 180) * 5;
+    this.selArrow.setPosition(it.sprite?.active ? it.sprite.x : g.x, top - 4 + bob).setVisible(true);
+  }
+
+  /** The player pressed the action button for the selected object. */
+  private onSelectAction(): void {
+    const it = this.selected;
+    if (!it || this.busy || controls.modal) return;
+    this.deselect();
+    if (Math.hypot(it.i - this.pi, it.j - this.pj) <= it.r) {
+      this.clearPath();
+      void this.run(() => it.action());
+      return;
+    }
+    const path = this.findPath({ i: it.i, j: it.j }, Math.max(0.6, it.r - 0.3));
+    if (!path) {
+      sfx.buzz();
+      return;
+    }
+    this.path = path;
+    this.pathTarget = it;
+    this.stuckT = 0;
+    const end = path[path.length - 1];
+    const mp = toScreen(end.i, end.j);
+    this.marker.setPosition(mp.x, mp.y).setVisible(true);
+  }
+
+  /** Mól potters around his home and stops to face Pix when he comes close. */
+  private updateMol(dt: number): void {
+    const near = Math.hypot(this.pi - this.molPos.i, this.pj - this.molPos.j) < 1.9;
+    const talking = this.busy && near;
+    if (!near && !talking) {
+      if (this.molWait > 0) this.molWait -= dt;
+      else {
+        const w = POI.molWalk[this.molWp];
+        const di = w.i - this.molPos.i, dj = w.j - this.molPos.j;
+        const d = Math.hypot(di, dj);
+        if (d < 0.05) {
+          this.molWp = (this.molWp + 1 + Math.floor(Math.random() * 2)) % POI.molWalk.length;
+          this.molWait = 2 + Math.random() * 3;
+        } else {
+          const step = Math.min(d, 0.55 * dt);
+          this.molPos.i += (di / d) * step;
+          this.molPos.j += (dj / d) * step;
+          const sx = di - dj;
+          if (Math.abs(sx) > 0.05) this.mol.setFlipX(sx < 0);
+        }
+      }
+    } else {
+      // Turn towards Pix.
+      const sx = (this.pi - this.molPos.i) - (this.pj - this.molPos.j);
+      this.mol.setFlipX(sx < 0);
+    }
+    const m = toScreen(this.molPos.i, this.molPos.j);
+    this.mol.setPosition(m.x, m.y).setDepth(groundDepth(this.molPos.i, this.molPos.j) + 2);
+    if (this.molIt) {
+      this.molIt.i = this.molPos.i;
+      this.molIt.j = this.molPos.j;
+    }
   }
 
   /** A* over tiles. near > 0 means any free tile within that distance of the goal will do. */
@@ -603,7 +807,6 @@ export class GameScene extends Phaser.Scene {
       saveGame();
       this.refreshUI();
       await this.molQuestions(true);
-      toast(currentObjective(), '#ffb347');
       return;
     }
     if (flag('hasModule') && !flag('returned')) {
@@ -788,9 +991,7 @@ export class GameScene extends Phaser.Scene {
     this.player.setTint(0xff4060);
     this.tweens.add({ targets: this.player, alpha: 0.15, angle: 90, duration: 900 });
     // The level starts over, so a "Continue" from the menu also starts from the beginning.
-    startNewGame();
-    state.introSeen = true;
-    saveGame();
+    restartLevel();
     this.time.delayedCall(1000, () => bus.emit('gameover'));
   }
 
@@ -911,6 +1112,15 @@ export class GameScene extends Phaser.Scene {
     this.placePlayer();
 
     this.updateCave(dt);
+    this.updateMol(dt);
+    if (this.selected) {
+      if (!this.selected.prompt()) this.deselect();
+      else this.placeSelection();
+    }
+    if (this.motes) {
+      const cam = this.cameras.main;
+      this.motes.setPosition(cam.midPoint.x, cam.midPoint.y);
+    }
     this.updateOutline();
     this.collectBits();
     this.updateCheckpoints();
@@ -920,7 +1130,7 @@ export class GameScene extends Phaser.Scene {
     this.invulnT -= dt;
     this.player.setAlpha(this.dead ? this.player.alpha : this.invulnT > 0 && Math.floor(this.invulnT * 12) % 2 === 0 ? 0.35 : 1);
     // Mól patches Pix up whenever he comes home to the cave.
-    const home = inCave(this.pi, this.pj);
+    const home = caveAt(this.pi, this.pj) === 'mol';
     if (home && !this.wasInCave && state.energy < MAX_ENERGY && !this.dead) {
       state.energy = MAX_ENERGY;
       sfx.pickup();
@@ -966,11 +1176,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateCave(dt: number): void {
-    const target = inCave(this.pi, this.pj) ? 0 : 1;
-    if (Math.abs(this.caveAlpha - target) > 0.001) {
-      this.caveAlpha += (target - this.caveAlpha) * Math.min(1, dt * 7);
-      if (Math.abs(this.caveAlpha - target) < 0.01) this.caveAlpha = target;
-      for (const im of this.caveImages) im.setAlpha(this.caveAlpha);
+    const here = caveAt(this.pi, this.pj);
+    for (const c of POI.caves) {
+      const target = here === c.id ? 0 : 1;
+      let a = this.caveAlpha.get(c.id) ?? 1;
+      if (Math.abs(a - target) <= 0.001) continue;
+      a += (target - a) * Math.min(1, dt * 7);
+      if (Math.abs(a - target) < 0.01) a = target;
+      this.caveAlpha.set(c.id, a);
+      for (const im of this.caveImages.get(c.id) ?? []) im.setAlpha(a);
     }
   }
 
@@ -985,7 +1199,7 @@ export class GameScene extends Phaser.Scene {
         if (i < 0 || j < 0 || i >= MAP_N || j >= MAP_N) continue;
         const tile = this.map.tiles[i][j];
         if (!tile.tex || tile.block === 'cliff') continue;
-        if (tile.cave && this.caveAlpha < 0.5) continue;
+        if (tile.cave && tile.caveId && (this.caveAlpha.get(tile.caveId) ?? 1) < 0.5) continue;
         const h = HEIGHTS[tile.tex] ?? 0;
         if (h < 45) continue;
         if (blockDepth(i, j) <= pd) continue;
