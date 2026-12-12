@@ -43,9 +43,10 @@ VOICES = {
 PIX_KEYS = {
     "mol.i2", "mol.i4", "edge.notePix", "pix.wardenThink", "container.pix", "endScene.pix",
     "mol.cats3", "printer.p2", "printer.pixMap", "secret.notePix", "chest.pix", "world.officePix",
+    "file.pix", "file.fixedPix",
 }
-SYSTEM_PREFIXES = ("edge.", "world.", "panel.", "container.", "secret.", "chest.")
-UI_KEYS = {"chest.title", "chest.prompt", "chest.wrong", "calc.binTitle", "calc.hexTitle"}
+SYSTEM_PREFIXES = ("edge.", "world.", "panel.", "container.", "secret.", "chest.", "file.")
+UI_KEYS = {"chest.title", "chest.prompt", "chest.wrong", "calc.binTitle", "calc.hexTitle", "file.qFix"}
 SYSTEM_KEYS = {"warden.off", "warden.ready", "warden.done"}
 
 

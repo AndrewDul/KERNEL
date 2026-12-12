@@ -26,14 +26,20 @@ export interface TaskLine {
 
 /** Full mission list for the Missions panel. */
 export function taskList(): TaskLine[] {
+  // Tasks appear one by one as the story hands them out.
   const list: TaskLine[] = [{ text: t('task.talkMol'), done: flag('talkedMol') }];
-  if (!flag('talkedMol')) return list;
-  list.push({ text: t('task.frag1'), done: flag('frag1') });
-  list.push({ text: t('task.frag2'), done: flag('frag2') });
-  if (!flag('frag2')) list.push({ text: t('task.blocks', { n: state.wardenBlocks }), done: state.wardenBlocks >= 3, sub: true });
-  list.push({ text: t('task.open'), done: flag('containerOpen') });
-  list.push({ text: t('task.return'), done: flag('returned') });
-  list.push({ text: t('task.escape'), done: flag('escaped') });
+  if (flag('talkedMol')) {
+    list.push({ text: t('task.frag1'), done: flag('frag1') });
+    list.push({ text: t('task.frag2'), done: flag('frag2') });
+    if (!flag('frag2') && state.wardenBlocks > 0) list.push({ text: t('task.blocks', { n: state.wardenBlocks }), done: state.wardenBlocks >= 3, sub: true });
+    if ((flag('frag1') && flag('frag2')) || flag('containerOpen')) list.push({ text: t('task.open'), done: flag('containerOpen') });
+    if (flag('containerOpen')) list.push({ text: t('task.return'), done: flag('returned') });
+    if (flag('returned')) list.push({ text: t('task.escape'), done: flag('escaped') });
+  }
+  if (flag('fileFound')) {
+    list.push({ text: t('task.file'), done: true });
+    list.push({ text: t('task.fileFix'), done: flag('fileFixed') });
+  }
   return list;
 }
 
@@ -80,7 +86,7 @@ export function sideTasks(): TaskLine[] {
     list.push({ text: t('side.cats', { n: state.catsHome.length }), done: flag('catsDone') });
     if (state.catsFollow.length) list.push({ text: t('side.catsFollow', { n: state.catsFollow.length }), done: false, sub: true });
   }
-  if (flag('calcMet')) {
+  if (flag('calcTaken')) {
     list.push({ text: t('side.calcBin'), done: flag('calcBin') });
     list.push({ text: t('side.calcHex'), done: flag('calcHex') });
   }

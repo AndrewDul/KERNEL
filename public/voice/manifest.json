@@ -119,7 +119,20 @@
   "calc.later": "44f7951817",
   "calc.rewardBin": "6a07575b2e",
   "calc.rewardHex": "c6f59e05a5",
-  "calc.rightAgain": "3bd9e53e8b"
+  "calc.rightAgain": "3bd9e53e8b",
+  "mol.aFile1": "e766586d83",
+  "mol.aFile2": "ce50b84bad",
+  "mol.aFile3": "67a3b3a086",
+  "file.read1": "381de37c3b",
+  "file.read2": "6d0786f136",
+  "file.read3": "ce2bd2548f",
+  "file.pix": "7088f8cfac",
+  "file.locked": "1cd2f68261",
+  "file.canFix": "384e4ecf44",
+  "file.fixed1": "a0b523fe38",
+  "file.fixed2": "a7d94c293f",
+  "file.fixedPix": "ca486e1664",
+  "file.done": "69d74878f1"
  },
  "pl": {
   "mol.i1": "5930c52d08",
@@ -241,6 +254,19 @@
   "calc.later": "ec3e3698e8",
   "calc.rewardBin": "c2d0583db0",
   "calc.rewardHex": "35b9406473",
-  "calc.rightAgain": "752f1a0ed1"
+  "calc.rightAgain": "752f1a0ed1",
+  "mol.aFile1": "58eb80f961",
+  "mol.aFile2": "5ff7def1b4",
+  "mol.aFile3": "3dd108546f",
+  "file.read1": "4de69cc935",
+  "file.read2": "492b4a7be2",
+  "file.read3": "49aab581db",
+  "file.pix": "c4fe9b60eb",
+  "file.locked": "4b730babda",
+  "file.canFix": "a692a72365",
+  "file.fixed1": "15be3363f0",
+  "file.fixed2": "3b1c3bde7a",
+  "file.fixedPix": "3860339400",
+  "file.done": "a6ddbe4059"
  }
 }

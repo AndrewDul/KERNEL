@@ -8,7 +8,7 @@ import { sfx } from '../systems/audio';
 import { voice } from '../systems/voice';
 import { state, flag, codeDigit, saveGame } from '../systems/state';
 import { currentObjective, objectiveTarget, sideTasks, taskList } from '../systems/quest';
-import { binPos, type BinMap } from '../world/map';
+import { binPos, POI, type BinMap } from '../world/map';
 import { settings, saveSettings, nextVoiceLevel, voiceLabel, musicLabel, changeMusic } from '../systems/settings';
 import { music } from '../systems/music';
 import { button, hex, label, panelGfx } from './ui';
@@ -45,7 +45,7 @@ export class UIScene extends Phaser.Scene {
   private mini: Phaser.GameObjects.Container | null = null;
   private miniDyn!: Phaser.GameObjects.Graphics;
   private miniBox = { x: 0, y: 0, w: 260, h: 146, s: 1.8 };
-  private padIcon!: Phaser.GameObjects.Graphics;
+  private padIcon!: Phaser.GameObjects.Image;
   private pad: Phaser.GameObjects.Container | null = null;
   private joyBase!: Phaser.GameObjects.Graphics;
   private joyKnob!: Phaser.GameObjects.Graphics;
@@ -125,6 +125,10 @@ export class UIScene extends Phaser.Scene {
     this.keyM = kb.addKey('M');
     this.keyNums = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'].map((k) => kb.addKey(k));
 
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      const fn = this.overlay?.getData('scroll') as ((d: number) => void) | undefined;
+      if (fn && Math.abs(dy) > 0) fn(dy > 0 ? 1 : -1);
+    });
     this.input.on('pointerdown', this.onPointerDown, this);
     this.input.on('pointermove', this.onPointerMove, this);
     this.input.on('pointerup', this.onPointerUp, this);
@@ -211,81 +215,22 @@ export class UIScene extends Phaser.Scene {
     this.bitsText = label(this, 194, 49, '', 20, '#b6ff9e', true).setOrigin(1, 0);
     c.add([this.energyGfx, this.energyLabel, this.bitsText]);
     // Square icon tiles from the right: menu, controller, map, missions, inventory.
-    const tx = (k: number): number => W - 14 - 56 - k * 64;
-    const icon = (k: number, color: string, onClick: () => void): Phaser.GameObjects.Graphics => {
-      c.add(this.tile(tx(k), 36, 56, 50, color, onClick));
-      const g = this.add.graphics();
-      c.add(g);
-      return g;
-    };
-    const cy = 61;
-    // Menu.
-    let g = icon(0, NEON.violet, () => this.openPause());
-    let x = tx(0) + 28;
-    g.fillStyle(hex('#c9b8ff'), 1);
-    for (let k = 0; k < 3; k++) g.fillRoundedRect(x - 13, cy - 10 + k * 8, 26, 4, 2);
-    // Controller.
-    icon(1, NEON.cyan, () => this.togglePad());
-    this.padIcon = this.add.graphics();
-    c.add(this.padIcon);
-    this.drawPadIcon(tx(1) + 28, cy);
-    // Minimap.
-    g = icon(2, NEON.green, () => this.toggleMinimap());
-    x = tx(2) + 28;
-    const mc = settings.minimap ? hex(NEON.green) : 0x5a8a62;
-    g.lineStyle(2, mc, 1);
-    g.fillStyle(mc, settings.minimap ? 0.25 : 0.08);
-    g.beginPath();
-    g.moveTo(x - 15, cy - 9);
-    g.lineTo(x - 5, cy - 13);
-    g.lineTo(x + 5, cy - 9);
-    g.lineTo(x + 15, cy - 13);
-    g.lineTo(x + 15, cy + 9);
-    g.lineTo(x + 5, cy + 13);
-    g.lineTo(x - 5, cy + 9);
-    g.lineTo(x - 15, cy + 13);
-    g.closePath();
-    g.fillPath();
-    g.strokePath();
-    g.lineBetween(x - 5, cy - 13, x - 5, cy + 9);
-    g.lineBetween(x + 5, cy - 9, x + 5, cy + 13);
-    // Missions: a scroll with an exclamation mark.
-    g = icon(3, NEON.amber, () => this.openMissions());
-    x = tx(3) + 28;
-    g.lineStyle(2, hex(NEON.amber), 1);
-    g.fillStyle(hex(NEON.amber), 0.15);
-    g.fillRoundedRect(x - 11, cy - 13, 22, 26, 3);
-    g.strokeRoundedRect(x - 11, cy - 13, 22, 26, 3);
-    g.strokeRoundedRect(x - 14, cy - 15, 28, 5, 2);
-    g.strokeRoundedRect(x - 14, cy + 11, 28, 5, 2);
-    g.fillStyle(hex(NEON.amber), 1);
-    g.fillRect(x - 1.5, cy - 7, 3, 10);
-    g.fillRect(x - 1.5, cy + 5, 3, 3);
-    // Inventory: a bag.
-    g = icon(4, NEON.violet, () => this.openInventory());
-    x = tx(4) + 28;
-    g.lineStyle(2, hex(NEON.violet), 1);
-    g.fillStyle(hex(NEON.violet), 0.15);
-    g.fillRoundedRect(x - 12, cy - 6, 24, 20, 5);
-    g.strokeRoundedRect(x - 12, cy - 6, 24, 20, 5);
-    g.strokeRoundedRect(x - 6, cy - 14, 12, 9, 4);
-    g.lineBetween(x - 12, cy + 2, x + 12, cy + 2);
-  }
-
-  private drawPadIcon(x: number, y: number): void {
-    const g = this.padIcon;
-    const on = this.padVisible();
-    g.clear();
-    const col = on ? hex(NEON.cyan) : 0x5a7c88;
-    g.lineStyle(2, col, 1);
-    g.fillStyle(col, on ? 0.25 : 0.08);
-    g.fillRoundedRect(x - 22, y - 11, 44, 22, 10);
-    g.strokeRoundedRect(x - 22, y - 11, 44, 22, 10);
-    g.lineBetween(x - 14, y, x - 6, y);
-    g.lineBetween(x - 10, y - 4, x - 10, y + 4);
-    g.fillStyle(col, 1);
-    g.fillCircle(x + 9, y - 3, 2.5);
-    g.fillCircle(x + 14, y + 3, 2.5);
+    const gap = Math.min(64,(W-215)/5);
+    const actions: [string,string,()=>void][] = [
+      ['menu',NEON.violet,()=>this.openPause()], ['pad',NEON.cyan,()=>this.togglePad()],
+      ['map',NEON.green,()=>this.toggleMinimap()], ['quests',NEON.amber,()=>this.openMissions()],
+      ['bag',NEON.violet,()=>this.openInventory()],
+    ];
+    actions.forEach(([key,color,act],k) => {
+      const x=W-12-gap*(k+.5);
+      c.add(this.tile(x-gap/2+2,36,gap-4,50,color,act));
+      const icon=this.add.image(x,61,'hud-'+key);
+      icon.setScale(Math.min(38/icon.width,36/icon.height));
+      if(key==='pad') { this.padIcon=icon; icon.setAlpha(this.padVisible()?1:.55); }
+      if(key==='map') icon.setAlpha(settings.minimap?1:.62);
+      c.add(icon);
+    });
+    c.add(this.add.image(145,60,'hud-chip').setDisplaySize(25,23));
   }
 
   private togglePad(): void {
@@ -294,7 +239,7 @@ export class UIScene extends Phaser.Scene {
     sfx.click();
     this.resetJoy();
     this.buildPad();
-    this.drawPadIcon(this.W - 14 - 56 - 64 + 28, 61);
+    this.padIcon.setAlpha(this.padVisible()?1:.55);
     this.buildMinimap();
     this.placePrompt();
     this.refresh();
@@ -308,8 +253,8 @@ export class UIScene extends Phaser.Scene {
       g.fillStyle(on ? hex(NEON.cyan) : 0x163038, 1);
       g.fillRoundedRect(28 + k * 22, 48, 17, 11, 3);
     }
-    this.energyLabel.setText(t('hud.energy'));
-    this.bitsText.setText(`◆ ${state.bits}`);
+    this.energyLabel.setText(t('hud.energy')+'  '+state.energy+'/'+MAX_ENERGY);
+    this.bitsText.setText(String(state.bits));
     // Tell the player when the goal changes (the full list is in the Missions window).
     const obj = currentObjective();
     if (obj !== this.lastObjective) {
@@ -398,7 +343,7 @@ export class UIScene extends Phaser.Scene {
           const tile = map.tiles[i][j];
           let col: string | null = '#2c2040';
           if (tile.block === 'cliff') col = '#3a1d2a';
-          else if (tile.cave === 'roof') col = tile.caveId === 'mol' ? '#7a5428' : tile.caveId === 'secret' ? (tile.floor && map.tiles[4][52].block === null ? '#2f6a2a' : '#6e3f58') : '#1d5a6a';
+          else if (tile.cave === 'roof') col = tile.caveId === 'mol' ? '#7a5428' : tile.caveId === 'secret' ? (tile.floor && map.tiles[POI.caves[2].door.i][POI.caves[2].door.j].block === null ? '#2f6a2a' : '#6e3f58') : '#1d5a6a';
           else if (tile.building) col = '#4a6aa8';
           else if (tile.block === 'wall') col = '#6e3f58';
           else if (tile.block === 'heap' || tile.block === 'tall') col = '#9a6ac8';
@@ -837,7 +782,17 @@ export class UIScene extends Phaser.Scene {
     const top = (GAME_H - height) / 2;
     const box = panelGfx(this, 30, top, 480, height, color, 0.95, 18);
     const tt = label(this, GAME_W / 2, top + 22, title, 24, color, true).setOrigin(0.5, 0);
-    c.add([dim, box, tt]);
+    c.add([dim,box]);
+    if (kind === 'missions' || kind === 'inventory') {
+      const shell=this.add.graphics();
+      shell.fillStyle(0x182b36,1).fillRoundedRect(32,top+2,476,48,12);
+      shell.fillStyle(0x354552,1).fillRect(32,top+44,476,5);
+      shell.fillStyle(hex(color),1).fillRect(48,top+48,94,2);
+      const icon=this.add.image(63,top+25,kind==='missions'?'hud-quests':'hud-bag').setDisplaySize(31,31);
+      tt.setOrigin(0,.5).setPosition(91,top+26).setColor('#f0efdd');
+      c.add([shell,icon]);
+    }
+    c.add(tt);
     c.setData('top', top);
     c.setData('height', height);
     this.overlay = c;
@@ -872,78 +827,247 @@ export class UIScene extends Phaser.Scene {
     }).container);
   }
 
+  private misScroll = 0;
+
   private openMissions(): void {
     if (this.dlgReq) return;
-    sfx.click();
-    const c = this.openOverlay('missions', t('missions.title'), NEON.amber, sideTasks().length ? 820 : 560);
-    const top = c.getData('top') as number;
-    c.add(label(this, GAME_W / 2, top + 60, t('missions.chapter'), 15, '#c9b8ff').setOrigin(0.5, 0));
-    let y = top + 104;
-    for (const line of taskList()) {
-      const mark = line.done ? '✓' : '○';
-      const col = line.done ? '#7dff6b' : line.sub ? '#c9b8ff' : '#f3e6ff';
-      const tx = label(this, line.sub ? 86 : 60, y, `${mark}  ${line.text}`, line.sub ? 14 : 17, col, !line.sub);
-      tx.setWordWrapWidth(400);
-      c.add(tx);
-      y += tx.height + 14;
+    if (this.overlayKind !== 'missions') {
+      sfx.click();
+      this.misScroll = 0;
     }
+    const main = taskList();
     const side = sideTasks();
-    if (side.length) {
-      y += 8;
-      c.add(label(this, 60, y, t('missions.side'), 15, NEON.amber, true));
-      y += 30;
-      for (const line of side) {
-        const mark = line.done ? '✓' : '○';
-        const tx = label(this, line.sub ? 86 : 60, y, `${mark}  ${line.text}`, line.sub ? 14 : 16, line.done ? '#7dff6b' : line.sub ? '#c9b8ff' : '#f3e6ff', !line.sub);
-        tx.setWordWrapWidth(400);
-        c.add(tx);
-        y += tx.height + 10;
+    const c = this.openOverlay('missions', t('missions.title'), NEON.amber, 820);
+    const top = c.getData('top') as number;
+    c.add(label(this, GAME_W / 2, top + 58, t('missions.chapter'), 14, '#c9b8ff').setOrigin(0.5, 0));
+    const viewTop = top + 88, viewBot = top + 820 - 80;
+    let y = viewTop - this.misScroll;
+    const visible = (y0: number, h: number): boolean => y0 >= viewTop - 2 && y0 + h <= viewBot;
+    const objectives = [...main,...side].filter(line=>!line.sub);
+    const completed = objectives.filter(line=>line.done).length;
+    const track=this.add.graphics();
+    track.fillStyle(0x263c49,1).fillRoundedRect(54,top+80,430,3,1);
+    if(completed) track.fillStyle(hex(NEON.amber),1).fillRoundedRect(54,top+80,430*completed/objectives.length,3,1);
+    c.add(track);
+    const current = main.find((l) => !l.done && !l.sub);
+    const section = (title: string, color: string): void => {
+      if (!visible(y, 24)) {
+        y += 32;
+        return;
       }
+      const g = this.add.graphics();
+      g.fillStyle(hex(color), 0.9);
+      g.fillRoundedRect(50, y + 4, 4, 16, 2);
+      g.lineStyle(1, hex(color), 0.35);
+      g.lineBetween(64 + title.length * 9, y + 12, 490, y + 12);
+      c.add([g, label(this, 60, y + 2, title, 14, color, true)]);
+      y += 32;
+    };
+    const card = (line: { text: string; done: boolean; sub?: boolean }, color: string, active: boolean): void => {
+      const x = line.sub ? 78 : 50, w = 490 - x;
+      const tx = label(this, x + 40, 0, line.text, line.sub ? 14 : 16, line.done ? '#8fd88a' : line.sub ? '#cdbff0' : '#f6ecff', !line.sub);
+      tx.setWordWrapWidth(w - 54);
+      const h = Math.max(line.sub ? 32 : 42, tx.height + 16);
+      if (!visible(y, h)) {
+        tx.destroy();
+        y += h + 6;
+        return;
+      }
+      tx.setY(y + (h - tx.height) / 2);
+      const g = this.add.graphics();
+      g.fillStyle(hex(active ? color : '#14102a'), active ? 0.18 : 0.75);
+      g.fillRoundedRect(x, y, w, h, 10);
+      g.lineStyle(active ? 2 : 1, hex(line.done ? '#7dff6b' : color), active ? 1 : line.done ? 0.35 : 0.5);
+      g.strokeRoundedRect(x, y, w, h, 10);
+      // Status mark.
+      const cx = x + 20, cy = y + h / 2;
+      if (line.done) {
+        g.fillStyle(hex('#7dff6b'), 0.9);
+        g.fillCircle(cx, cy, 8);
+        g.lineStyle(2, 0x0a1a0a, 1);
+        g.beginPath();
+        g.moveTo(cx - 4, cy);
+        g.lineTo(cx - 1, cy + 3);
+        g.lineTo(cx + 4, cy - 3);
+        g.strokePath();
+      } else {
+        g.lineStyle(2, hex(color), active ? 1 : 0.7);
+        g.strokeCircle(cx, cy, 7);
+        if (active) {
+          g.fillStyle(hex(color), 1);
+          g.fillCircle(cx, cy, 3);
+        }
+      }
+      c.add([g, tx]);
+      y += h + 6;
+    };
+    section(t('missions.main'), NEON.amber);
+    for (const line of main) card(line, NEON.amber, line === current);
+    y += 6;
+    section(t('missions.side'), NEON.cyan);
+    if (!side.length) {
+      c.add(label(this, 60, y, t('missions.none'), 14, '#a99ccc'));
+      y += 30;
     }
+    for (const line of side) card(line, NEON.cyan, false);
+    // Scrolling when the list is longer than the window.
+    const total = y + this.misScroll - viewTop;
+    const maxScroll = Math.max(0, total - (viewBot - viewTop));
+    if (maxScroll > 0) {
+      const th = viewBot - viewTop;
+      const bar = this.add.graphics();
+      bar.fillStyle(hex(NEON.amber), 0.15);
+      bar.fillRoundedRect(496, viewTop, 6, th, 3);
+      const thumbH = Math.max(30, (th * th) / total);
+      const thumbY = viewTop + ((th - thumbH) * this.misScroll) / maxScroll;
+      bar.fillStyle(hex(NEON.amber), 0.9);
+      bar.fillRoundedRect(496, thumbY, 6, thumbH, 3);
+      const track = this.add.zone(486, viewTop, 26, th).setOrigin(0).setInteractive({ useHandCursor: true });
+      track.on('pointerdown', (p: Phaser.Input.Pointer, _x: unknown, _y: unknown, ev: Stop) => {
+        ev.stopPropagation();
+        scroll(p.y - this.oy < thumbY ? -1 : 1);
+      });
+      c.add([bar, track]);
+    }
+    const scroll = (d: number): void => {
+      const n = Math.min(Math.max(0, this.misScroll + d * 120), maxScroll);
+      if (n === this.misScroll) return;
+      this.misScroll = n;
+      this.openMissions();
+    };
+    c.setData('scroll', scroll);
     this.closeButton(c);
   }
 
-  private openInventory(): void {
-    if (this.dlgReq) return;
-    sfx.click();
-    const c = this.openOverlay('inventory', t('inv.title'), NEON.violet, 760);
-    const top = c.getData('top') as number;
-    const rows: { name: string; desc: string; color: string }[] = [];
-    rows.push({ name: `${t('inv.bits')}: ${state.bits}`, desc: t('inv.bitsDesc'), color: '#b6ff9e' });
-    if (flag('frag1')) rows.push({ name: t('inv.frag1'), desc: t('inv.frag1Desc'), color: '#ffe2b3' });
-    if (flag('frag2')) rows.push({ name: t('inv.frag2'), desc: t('inv.frag2Desc', { d: codeDigit() }), color: '#ffb347' });
-    if (state.carryingBlock) rows.push({ name: t('inv.block'), desc: t('inv.blockDesc'), color: '#7dff6b' });
-    if (flag('hasModule') && !flag('escaped')) rows.push({ name: t('inv.module'), desc: t('inv.moduleDesc'), color: '#aaffff' });
-    if (flag('hasPaper') && !flag('gotMap')) rows.push({ name: t('inv.paper'), desc: t('inv.paperDesc'), color: '#efe8ff' });
-    if (flag('gotMap') && !flag('secretOpen')) rows.push({ name: t('inv.map'), desc: t('inv.mapDesc'), color: '#b6ff9e' });
-    if (flag('chestCode') && !flag('chestOpen')) rows.push({ name: t('inv.code'), desc: t('inv.codeDesc', { code: state.chestCode }), color: '#ffe2b3' });
-    for (const junk of ['mug', 'cursor']) {
-      if ((state.items[junk] ?? 0) > 0) rows.push({ name: t(`inv.${junk}`), desc: t(`inv.${junk}Desc`), color: '#ff9ad5' });
-    }
-    let y = top + 70;
-    // Usable items first, each with a USE button.
+  /** Everything Pix carries, as tiles for the inventory grid. */
+  private inventoryEntries(): { id: string; icon: string; tint?: number; name: string; desc: string; color: string; count?: number; gain?: number }[] {
+    const out: { id: string; icon: string; tint?: number; name: string; desc: string; color: string; count?: number; gain?: number }[] = [];
+    out.push({ id: 'bits', icon: 'bit', name: t('inv.bits'), desc: t('inv.bitsDesc'), color: '#b6ff9e', count: state.bits });
     const usable: { kind: string; gain: number; color: string }[] = [
       { kind: 'drink', gain: 1, color: '#7dff6b' },
       { kind: 'battery', gain: 3, color: '#ffb347' },
     ];
     for (const u of usable) {
       const n = state.items[u.kind] ?? 0;
-      if (n <= 0) continue;
-      c.add(this.add.image(78, y + 24, u.kind).setScale(0.9));
-      c.add(label(this, 110, y, `${t(`inv.${u.kind}`)} ×${n}`, 18, u.color, true));
-      const d = label(this, 110, y + 26, t(`inv.${u.kind}Desc`, { n: u.gain }), 14, '#d9ccff');
-      d.setWordWrapWidth(250);
-      c.add(d);
-      c.add(button(this, 430, y + 22, 100, 46, t('hud.use'), u.color, () => this.useItem(u.kind, u.gain), 16).container);
-      y += Math.max(60, 34 + d.height) + 12;
+      if (n > 0) out.push({ id: u.kind, icon: u.kind, name: t(`inv.${u.kind}`), desc: t(`inv.${u.kind}Desc`, { n: u.gain }), color: u.color, count: n, gain: u.gain });
     }
-    for (const r of rows) {
-      const n = label(this, 60, y, r.name, 18, r.color, true);
-      const d = label(this, 60, y + 26, r.desc, 14, '#d9ccff');
-      d.setWordWrapWidth(410);
-      c.add([n, d]);
-      y += 34 + d.height + 14;
+    if (flag('hasModule') && !flag('escaped')) out.push({ id: 'module', icon: 'module', name: t('inv.module'), desc: t('inv.moduleDesc'), color: '#aaffff' });
+    if (state.carryingBlock) out.push({ id: 'block', icon: 'block', name: t('inv.block'), desc: t('inv.blockDesc'), color: '#7dff6b' });
+    if (flag('frag1')) out.push({ id: 'frag1', icon: 'note', name: t('inv.frag1'), desc: t('inv.frag1Desc'), color: '#ffe2b3' });
+    if (flag('frag2')) out.push({ id: 'frag2', icon: 'note', tint: 0xffb347, name: t('inv.frag2'), desc: t('inv.frag2Desc', { d: codeDigit() }), color: '#ffb347' });
+    if (flag('hasPaper') && !flag('gotMap')) out.push({ id: 'paper', icon: 'paper', name: t('inv.paper'), desc: t('inv.paperDesc'), color: '#efe8ff', count: 3 });
+    if (flag('gotMap') && !flag('secretOpen')) out.push({ id: 'map', icon: 'map_printout', name: t('inv.map'), desc: t('inv.mapDesc'), color: '#b6ff9e' });
+    if (flag('chestCode') && !flag('chestOpen')) out.push({ id: 'code', icon: 'code_note', name: t('inv.code'), desc: t('inv.codeDesc', { code: state.chestCode }), color: '#9fe8ff' });
+    for (const junk of ['mug', 'cursor']) {
+      if ((state.items[junk] ?? 0) > 0) out.push({ id: junk, icon: junk, name: t(`inv.${junk}`), desc: t(`inv.${junk}Desc`), color: '#ff9ad5' });
     }
+    return out;
+  }
+
+  private invSel: string | null = null;
+  private invRow = 0;
+
+  /**
+   * Inventory: the selected item's picture and description on top (with a USE button
+   * when it can be used), a scrollable grid of item tiles below.
+   */
+  private openInventory(): void {
+    if (this.dlgReq) return;
+    if (this.overlayKind !== 'inventory') {
+      sfx.click();
+      this.invRow = 0;
+    }
+    const c = this.openOverlay('inventory', t('inv.title'), NEON.violet, 820);
+    const top = c.getData('top') as number;
+    const entries = this.inventoryEntries();
+    if (!entries.some((e) => e.id === this.invSel)) this.invSel = null;
+    const sel = entries.find((e) => e.id === this.invSel) ?? entries[0];
+    this.invSel = sel?.id ?? null;
+
+    // Detail panel.
+    const dx = 50, dy = top + 62, dw = 440, dh = 196;
+    c.add(panelGfx(this, dx, dy, dw, dh, sel ? sel.color : NEON.violet, 0.6, 12));
+    if (sel) {
+      c.add(panelGfx(this, dx + 14, dy + 14, 104, 104, sel.color, 0.9, 12));
+      const big = this.add.image(dx + 66, dy + 66, sel.icon);
+      big.setScale(Math.min(78 / big.width, 78 / big.height, 1.8));
+      if (sel.tint) big.setTint(sel.tint);
+      c.add(big);
+      const nm = label(this, dx + 134, dy + 16, sel.count !== undefined ? `${sel.name}  ×${sel.count}` : sel.name, 19, sel.color, true);
+      nm.setWordWrapWidth(dw - 150);
+      const ds = label(this, dx + 134, dy + 18 + nm.height + 6, sel.desc, 15, '#e3d8ff');
+      ds.setWordWrapWidth(dw - 150);
+      c.add([nm, ds]);
+      if (sel.gain) c.add(button(this, dx + dw - 76, dy + dh - 34, 120, 46, t('hud.use'), sel.color, () => this.useItem(sel.id, sel.gain!), 17).container);
+    } else {
+      const hint = label(this, dx + dw / 2, dy + dh / 2, t('inv.pick'), 16, '#a99ccc').setOrigin(0.5);
+      c.add(hint);
+    }
+
+    // Grid of tiles.
+    c.add(label(this, 56, top + 272, t('inv.items'), 14, NEON.violet, true));
+    c.add(label(this,480,top+272,String(entries.length).padStart(2,'0'),14,'#adc3cd',true).setOrigin(1,0));
+    const cols = 4, size = 92, gap = 12, rowsVisible = 4;
+    const gx = 56, gy = top + 298;
+    const rows = Math.max(1, Math.ceil(entries.length / cols));
+    const maxRow = Math.max(0, rows - rowsVisible);
+    this.invRow = Math.min(Math.max(0, this.invRow), maxRow);
+    for (let r = 0; r < rowsVisible; r++) {
+      for (let k = 0; k < cols; k++) {
+        const x = gx + k * (size + gap), y = gy + r * (size + gap);
+        const e = entries[(r + this.invRow) * cols + k];
+        if (!e) {
+          // Empty slot.
+          const g = this.add.graphics();
+          g.lineStyle(1, hex(NEON.violet), 0.25);
+          g.strokeRoundedRect(x, y, size, size, 10);
+          c.add(g);
+          continue;
+        }
+        const on = e.id === this.invSel;
+        const g = this.add.graphics();
+        g.fillStyle(hex(e.color), on ? 0.28 : 0.1);
+        g.fillRoundedRect(x, y, size, size, 10);
+        g.lineStyle(on ? 3 : 2, hex(e.color), on ? 1 : 0.7);
+        g.strokeRoundedRect(x, y, size, size, 10);
+        const ic = this.add.image(x + size / 2, y + size / 2 - 4, e.icon);
+        ic.setScale(Math.min(62 / ic.width, 62 / ic.height, 1.5));
+        if (e.tint) ic.setTint(e.tint);
+        c.add([g, ic]);
+        if (e.count !== undefined) c.add(label(this, x + size - 8, y + size - 6, `×${e.count}`, 14, '#ffffff', true).setOrigin(1, 1));
+        const z = this.add.zone(x, y, size, size).setOrigin(0).setInteractive({ useHandCursor: true });
+        z.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Stop) => {
+          ev.stopPropagation();
+          sfx.click();
+          this.invSel = e.id;
+          this.openInventory();
+        });
+        c.add(z);
+      }
+    }
+    // Scroll bar (for when Pix carries more than fits).
+    const tx = gx + cols * (size + gap) + 2, th = rowsVisible * (size + gap) - gap;
+    const bar = this.add.graphics();
+    bar.fillStyle(hex(NEON.violet), 0.15);
+    bar.fillRoundedRect(tx, gy, 8, th, 4);
+    const thumbH = Math.max(30, (th * rowsVisible) / Math.max(rows, rowsVisible));
+    const thumbY = gy + (maxRow ? ((th - thumbH) * this.invRow) / maxRow : 0);
+    bar.fillStyle(hex(NEON.violet), maxRow ? 0.9 : 0.35);
+    bar.fillRoundedRect(tx, thumbY, 8, thumbH, 4);
+    c.add(bar);
+    const scroll = (d: number): void => {
+      const n = Math.min(Math.max(0, this.invRow + d), maxRow);
+      if (n === this.invRow) return;
+      this.invRow = n;
+      this.openInventory();
+    };
+    const track = this.add.zone(tx - 10, gy, 28, th).setOrigin(0).setInteractive({ useHandCursor: true });
+    track.on('pointerdown', (p: Phaser.Input.Pointer, _x: unknown, _y: unknown, ev: Stop) => {
+      ev.stopPropagation();
+      scroll(p.y - this.oy < thumbY ? -1 : 1);
+    });
+    c.add(track);
+    c.setData('scroll', scroll);
     this.closeButton(c);
   }
 

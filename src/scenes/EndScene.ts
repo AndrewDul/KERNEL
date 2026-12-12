@@ -110,9 +110,10 @@ export class EndScene extends Phaser.Scene {
     this.scale.on('resize', cover);
     this.events.once('shutdown', () => this.scale.off('resize', cover));
     this.cameras.main.fadeIn(1200, 255, 255, 255);
-    const pix = this.add.image(220, 690, 'pix_0_happy').setOrigin(0.44, 0.87).setScale(1.3);
-    const mol = this.add.image(140, 680, 'mol_0').setOrigin(0.5, 0.87).setScale(1.2);
-    this.time.addEvent({ delay: 380, loop: true, callback: () => mol.setTexture(mol.texture.key === 'mol_0' ? 'mol_1' : 'mol_0') });
+    const pix = this.add.sprite(225, 694, 'pix-idle-up', 0).setOrigin(0.5, 0.9).setScale(0.5);
+    pix.play('pix-idle-up');
+    const mol = this.add.sprite(140, 690, 'mol-idle', 0).setOrigin(0.5, 0.9).setScale(1.05);
+    mol.play('mol-idle');
     this.tweens.add({ targets: pix, y: 684, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
     const loc = label(this, GAME_W / 2, 230, t('endScene.location'), 16, '#c9b8ff', true).setOrigin(0.5).setAlpha(0);

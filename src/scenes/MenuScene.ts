@@ -52,9 +52,9 @@ export class MenuScene extends Phaser.Scene {
       s.setPosition(30 + ((k * 137) % 480), 640 + ((k * 89) % 300));
       this.tweens.add({ targets: s, y: s.y - 10 - (k % 3) * 6, angle: (k % 2 ? 1 : -1) * 20, duration: 1800 + k * 120, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
-    const pix = this.add.image(GAME_W / 2, 600, 'pix_0').setOrigin(0.4, 0.87).setScale(1.6);
-    this.tweens.add({ targets: pix, y: 592, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.time.addEvent({ delay: 2600, loop: true, callback: () => { pix.setTexture('pix_0_blink'); this.time.delayedCall(140, () => pix.setTexture('pix_0')); } });
+    const pix = this.add.sprite(GAME_W / 2, 610, 'pix-idle-down', 0).setOrigin(0.5, 0.9).setScale(0.68);
+    pix.play('pix-idle-down');
+    this.tweens.add({ targets: pix, y: 602, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   private buildMain(): void {

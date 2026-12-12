@@ -12,7 +12,7 @@ export const HALF_H = TILE_H / 2;
 export const MAP_N = 72;
 
 /** Size of the whole tile grid. Rooms inside buildings live beyond the Bin (i >= MAP_N), out of sight. */
-export const WORLD_N = 100;
+export const WORLD_N = 160;
 
 // Height of the Bin wall blocks in pixels.
 export const WALL_H = 150;

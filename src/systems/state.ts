@@ -27,11 +27,11 @@ export interface GameState {
 /** Side quest progress survives a level restart (rewards can be earned only once). */
 const SIDE_FLAGS = [
   'vending', 'printerAsked', 'hasPaper', 'gotMap', 'secretOpen', 'chestCode', 'chestOpen',
-  'calcMet', 'calcBin', 'calcHex', 'catQuest', 'catsDone', 'officeSeen',
+  'calcMet', 'calcTaken', 'calcBin', 'calcHex', 'catQuest', 'catsDone', 'officeSeen', 'fileFound', 'fileFixed',
 ];
 
-export const SPAWN = { i: 8.6, j: 2.6 };
-export const CAVE_DOOR_CHECKPOINT = { i: 9.5, j: 5.6 };
+export const SPAWN = { i: 10.6, j: 4.6 };
+export const CAVE_DOOR_CHECKPOINT = { i: 11.5, j: 10.6 };
 
 export function newState(): GameState {
   return {

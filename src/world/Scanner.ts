@@ -6,6 +6,12 @@ type Mode = 'patrol' | 'pause' | 'chase' | 'search' | 'return' | 'investigate';
 
 export interface ScannerHost {
   blocksView(i: number, j: number): boolean;
+  /** Room for the drone's body here (no wall, junk or furniture). */
+  flyFree(i: number, j: number): boolean;
+  /** Straight flight from a to b touches nothing. */
+  flyLine(a: Pt, b: Pt): boolean;
+  /** A route round obstacles, ending as close to b as the drone can get. */
+  flyRoute(a: Pt, b: Pt): Pt[] | null;
   playerPos(): { i: number; j: number };
   playerHidden(): boolean;
   onSpotted(): void;
@@ -32,8 +38,16 @@ export class Scanner {
   private sprite: Phaser.GameObjects.Image;
   private shadow: Phaser.GameObjects.Image;
   private cone: Phaser.GameObjects.Graphics;
+  /** Light beam from the drone's lens down to the ground. */
+  private beam: Phaser.GameObjects.Graphics;
+  private lastX = 0;
+  private tilt = 0;
   private t = 0;
   private chaseFrom = { i: 0, j: 0 };
+  /** Waypoints round walls and junk towards the current goal. */
+  private route: Pt[] = [];
+  private routeGoal = { i: -99, j: -99 };
+  private routeT = 0;
   private shootCd = 0;
 
   constructor(scene: Phaser.Scene, private host: ScannerHost, private path: Pt[]) {
@@ -42,8 +56,9 @@ export class Scanner {
     this.j = p.j;
     this.wp = 1;
     this.cone = scene.add.graphics().setDepth(-800000);
+    this.beam = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
     this.shadow = scene.add.image(0, 0, 'shadow').setScale(0.8);
-    this.sprite = scene.add.image(0, 0, 'scanner');
+    this.sprite = scene.add.image(0, 0, 'scanner').setScale(0.9);
   }
 
   get speed(): number {
@@ -69,6 +84,7 @@ export class Scanner {
     this.wp = 1;
     this.mode = 'patrol';
     this.lostTimer = 0;
+    this.route = [];
   }
 
   investigate(i: number, j: number): void {
@@ -100,19 +116,54 @@ export class Scanner {
   }
 
   private moveTo(ti: number, tj: number, dt: number): boolean {
-    const di = ti - this.i, dj = tj - this.j;
+    const di0 = ti - this.i, dj0 = tj - this.j;
+    const d0 = Math.hypot(di0, dj0);
+    if (d0 < 0.08) return true;
+    // Fly straight when nothing is in the way, otherwise follow a route round walls and junk.
+    let ni0 = ti, nj0 = tj, final = true;
+    const here = { i: this.i, j: this.j };
+    if (!this.host.flyLine(here, { i: ti, j: tj })) {
+      this.routeT -= dt;
+      if (!this.route.length || this.routeT <= 0 || Math.hypot(ti - this.routeGoal.i, tj - this.routeGoal.j) > 0.7) {
+        this.route = this.host.flyRoute(here, { i: ti, j: tj }) ?? [];
+        this.routeGoal = { i: ti, j: tj };
+        this.routeT = 0.6;
+        if (!this.route.length) return true; // nowhere to go: treat the goal as reached
+      }
+      while (this.route.length && Math.hypot(this.route[0].i - this.i, this.route[0].j - this.j) < 0.15) this.route.shift();
+      while (this.route.length > 1 && this.host.flyLine(here, this.route[1])) this.route.shift();
+      // The route ended as close as the drone can get to a goal inside junk.
+      if (!this.route.length) return true;
+      ni0 = this.route[0].i;
+      nj0 = this.route[0].j;
+      final = false;
+    } else this.route = [];
+    const di = ni0 - this.i, dj = nj0 - this.j;
     const d = Math.hypot(di, dj);
-    if (d < 0.08) return true;
     const step = Math.min(d, this.speed * dt);
-    const ni = this.i + (di / d) * step, nj = this.j + (dj / d) * step;
-    // Never fly into Mól's corner.
-    if (!inSafeZone(ni, nj) || inSafeZone(this.i, this.j)) {
-      this.i = ni;
-      this.j = nj;
+    if (d > 1e-4) {
+      const ni = this.i + (di / d) * step, nj = this.j + (dj / d) * step;
+      // Never fly into Mól's corner, a wall or a heap.
+      const ok = (a: number, b: number): boolean =>
+        (!inSafeZone(a, b) || inSafeZone(this.i, this.j)) && (this.host.flyFree(a, b) || !this.host.flyFree(this.i, this.j));
+      if (ok(ni, nj)) { this.i = ni; this.j = nj; }
+      // Brushing past a corner: slide along it, or settle back to the middle of the tile.
+      else if (ok(ni, this.j)) this.i = ni;
+      else if (ok(this.i, nj)) this.j = nj;
+      else {
+        const ci = Math.floor(this.i) + 0.5, cj = Math.floor(this.j) + 0.5;
+        const dc = Math.hypot(ci - this.i, cj - this.j);
+        if (dc > 1e-3) {
+          const k = Math.min(1, step / dc);
+          this.i += (ci - this.i) * k;
+          this.j += (cj - this.j) * k;
+        }
+        this.routeT = 0;
+      }
+      const want = Math.atan2(dj, di);
+      this.angle += Phaser.Math.Angle.Wrap(want - this.angle) * Math.min(1, dt * 6);
     }
-    const want = Math.atan2(dj, di);
-    this.angle += Phaser.Math.Angle.Wrap(want - this.angle) * Math.min(1, dt * 6);
-    return d - step < 0.08;
+    return final && d - step < 0.08;
   }
 
   update(dt: number): void {
@@ -206,13 +257,25 @@ export class Scanner {
 
   private render(): void {
     const g = toScreen(this.i, this.j);
-    const bob = Math.sin(this.t * 3) * 4;
-    this.shadow.setPosition(g.x, g.y).setDepth(groundDepth(this.i, this.j) + 1);
-    this.sprite.setPosition(g.x, g.y - 62 + bob).setDepth(groundDepth(this.i, this.j) + 6);
-    this.sprite.setTexture(this.mode === 'chase' ? 'scanner_alert' : 'scanner');
+    const alert = this.mode === 'chase';
+    const bob = Math.sin(this.t * 3) * 4 + Math.sin(this.t * 7.3) * 0.8;
+    // Lean into the direction of flight and face where it is going.
+    const vx = g.x - this.lastX;
+    this.lastX = g.x;
+    const lookX = Math.cos(this.angle) - Math.sin(this.angle);
+    this.tilt += (Phaser.Math.Clamp(vx * 0.05, -0.18, 0.18) - this.tilt) * 0.12;
+    const sx = 0.9 * (1 + Math.sin(this.t * 6) * 0.015);
+    this.shadow.setPosition(g.x, g.y).setDepth(groundDepth(this.i, this.j) + 1).setScale(0.8 + bob * 0.01).setAlpha(0.7 - bob * 0.02);
+    const dy = -62 + bob;
+    this.sprite
+      .setPosition(g.x, g.y + dy)
+      .setDepth(groundDepth(this.i, this.j) + 6)
+      .setTexture(alert ? 'scanner_alert' : 'scanner')
+      .setFlipX(lookX > 0.05)
+      .setRotation(this.tilt)
+      .setScale(sx, 0.9);
 
     // Vision cone, cut short wherever junk blocks the view.
-    const alert = this.mode === 'chase';
     const pts: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(g.x, g.y)];
     const n = 14;
     for (let k = 0; k <= n; k++) {
@@ -222,9 +285,39 @@ export class Scanner {
       pts.push(new Phaser.Math.Vector2(s.x, s.y));
     }
     this.cone.clear();
-    this.cone.fillStyle(0xff2846, alert ? 0.3 : 0.17);
+    const scanning = this.mode === 'investigate' || this.mode === 'search';
+    const colour = alert ? 0xff495b : scanning ? 0xffb351 : 0x5fe5e7;
+    // A red safety perimeter matches Mól's recorded warning in both languages.
+    this.cone.fillStyle(0xe54e60, alert ? .23 : .11);
     this.cone.fillPoints(pts, true);
-    this.cone.lineStyle(2, 0xff2846, alert ? 0.8 : 0.45);
+    this.cone.lineStyle(1.5, 0xf16575, alert ? .78 : .46);
     this.cone.strokePoints(pts, true);
+    // A bright scan line sweeping outwards through the cone.
+    const sweep = ((this.t * (alert ? 1.6 : 0.9)) % 1) * this.range;
+    const band: Phaser.Math.Vector2[] = [];
+    for (let k = 0; k <= n; k++) {
+      const a = this.angle - this.halfAngle + (2 * this.halfAngle * k) / n;
+      const len = Math.min(sweep, this.rayLength(a, this.range));
+      const s = toScreen(this.i + Math.cos(a) * len, this.j + Math.sin(a) * len);
+      band.push(new Phaser.Math.Vector2(s.x, s.y));
+    }
+    this.cone.lineStyle(2, colour, (alert ? 0.75 : 0.5) * (1 - sweep / this.range));
+    this.cone.strokePoints(band, false);
+
+    // The beam: a soft red light from the lens down onto the cone.
+    const lx = g.x + (lookX > 0.05 ? 6 : -6), ly = g.y + dy + 8;
+    const near = toScreen(this.i + Math.cos(this.angle) * 0.9, this.j + Math.sin(this.angle) * 0.9);
+    const side = toScreen(this.i + Math.cos(this.angle + 1.2) * 0.45, this.j + Math.sin(this.angle + 1.2) * 0.45);
+    const side2 = toScreen(this.i + Math.cos(this.angle - 1.2) * 0.45, this.j + Math.sin(this.angle - 1.2) * 0.45);
+    this.beam.clear().setDepth(groundDepth(this.i, this.j) + 5);
+    const flick = 0.75 + 0.25 * Math.sin(this.t * 20);
+    const angle=this.angle+Math.sin(this.t*(alert?4:1.8))*this.halfAngle*.94;
+    const distance=this.rayLength(angle,this.range);
+    const spot=toScreen(this.i+Math.cos(angle)*distance,this.j+Math.sin(angle)*distance);
+    this.cone.lineStyle(1,colour,.55).lineBetween(g.x,g.y,spot.x,spot.y);
+    this.cone.fillStyle(colour,.62).fillEllipse(spot.x,spot.y,7,3);
+    this.beam.fillStyle(colour, (alert ? 0.22 : 0.12) * flick);
+    this.beam.fillTriangle(lx, ly, side.x, side.y, near.x, near.y);
+    this.beam.fillTriangle(lx, ly, side2.x, side2.y, near.x, near.y);
   }
 }

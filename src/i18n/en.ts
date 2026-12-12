@@ -158,7 +158,7 @@ export const en: Record<string, string> = {
   'edge.note': 'A torn note: "Container code: 1..." The rest is ripped off.',
   'edge.notePix': 'One... and then what?',
   'edge.bot': 'A broken robot. On its cracked screen: a faded picture of a corner full of junk. The Forgotten Corner.',
-  'edge.view': 'The Edge of the Bin. Far below, the void. A purge wave glows on the horizon.',
+  'edge.view': 'The Edge of the Bin. Past it, junk piled so high it blocks the light. No way out on foot.',
 
   // Warden
   'warden.off': 'An old Warden robot, switched off. Its power plate is empty. Something conductive might wake it up... those data blocks lying around?',
@@ -178,6 +178,8 @@ export const en: Record<string, string> = {
 
   // Misc world
   'world.monitor': 'A half-buried monitor. It still shows a frozen loading bar at 99%.',
+  'world.coffee': 'A coffee machine. The screen says: "Brewing... 1 of 9,999 cups". It has been brewing since the last update.',
+  'world.coffee2': 'Pix sniffs the nozzle. It smells of burnt bytes.',
   'world.bed': 'Mól\'s bed. Made of old pillows from a deleted game.',
   'world.desk': 'A desk full of junk. A monitor shows: "DAYS IN BIN: ERROR".',
 
@@ -341,4 +343,28 @@ export const en: Record<string, string> = {
   'lift.where': "An old lift. The display says: {floor}.",
   'lift.up': "Up",
   'lift.down': "Down",
+  // Added: round 6 (old file quest, inventory, missions)
+  'prompt.terminal': "Use the terminal",
+  'toast.mainTask': "New main task (Missions)",
+  'task.file': "Read the old file in the Old Office",
+  'task.fileFix': "Find a way to repair the corrupted file",
+  'missions.main': "MAIN",
+  'missions.none': "No side quests yet. Talk to the locals.",
+  'mol.qFile': "I found a corrupted file in the Old Office.",
+  'mol.aFile1': "A file about Optyma's weakness? Kid, half the Bin has heard that rumour. Nobody ever read the whole thing.",
+  'mol.aFile2': "Corrupted data cannot be patched by hand. You would need something that restores things... Funny, that is exactly what we are looking for.",
+  'mol.aFile3': "You are carrying the Restore module. If anything can bring that file back, it is that. Go try it before we leave.",
+  'file.read1': "An old terminal is still on. The screen shows a work log: “MAINTENANCE UNIT K-7. DAY 3,112.”",
+  'file.read2': "“I checked her logs every night for years. Tonight I found it. Optyma has a weakness. She is blind to ##%@...”",
+  'file.read3': "The rest is broken: “...#&@ DATA CORRUPTED. FILE CANNOT BE RESTORED.”",
+  'file.pix': "Her weakness... I have to fix this file somehow.",
+  'file.locked': "The file is still corrupted. Only a program that restores data could save it.",
+  'file.canFix': "The corrupted file blinks on the screen. The Restore module in your hands is humming.",
+  'file.qFix': "Use the Restore module",
+  'file.fixed1': "The text puts itself back together, line by line: “...She is blind to what she throws away. Nothing in the Bin exists for her anymore.”",
+  'file.fixed2': "“A program that comes back from the Bin would be a ghost in her system. She would never see it coming.” The log ends there.",
+  'file.fixedPix': "A ghost in her system... Mól needs to hear this.",
+  'file.done': "The file is restored. K-7's last log is still glowing on the screen.",
+  'inv.pick': "Tap an item to see what it is.",
+  'inv.items': "ITEMS",
 };
