@@ -132,6 +132,9 @@ export class GameScene extends Phaser.Scene {
   private flyAStar?: GridAStar;
   private readonly walkPass = (i: number, j: number): boolean => this.walkable(i, j);
   private readonly flyPass = (i: number, j: number): boolean => this.flyFree(i + 0.5, j + 0.5);
+  /** Mól's route to his next spot. */
+  private molPath?: { i: number; j: number }[];
+  private molPathFor = -1;
   /** Mól is walking away from the camera (back view). */
   private molAway = false;
   private officeReachSig = '';
@@ -918,10 +921,11 @@ export class GameScene extends Phaser.Scene {
     this.panel = this.img(flag('escaped') ? 'panel_on' : 'panel', pn.x, pn.y, blockDepth(POI.panel.i, POI.panel.j));
     this.sprites.set('panel', this.panel);
     for (const hp of POI.homeProps) {
-      const off = .62;
-      const q = toScreen(hp.i + off, hp.j + off);
-      this.img(hp.tex, q.x, q.y, blockDepth(hp.i, hp.j)).setTint(0xd8c8b8);
+      this.placeOnTiles(this.img(hp.tex, 0, 0, blockDepth(hp.i, hp.j)).setTint(0xd8c8b8), hp.i, hp.j, 1, 1);
     }
+    this.placeOnTiles(this.sprites.get('bed') as Phaser.GameObjects.Image, POI.bed.i, POI.bed.j, 2, 1);
+    this.placeOnTiles(this.sprites.get('desk') as Phaser.GameObjects.Image, POI.desk.i, POI.desk.j, 1, 1);
+    this.placeOnTiles(this.panel, POI.panel.i, POI.panel.j, 1, 1);
 
     const m = toScreen(this.molPos.i, this.molPos.j);
     this.mol = this.add.sprite(m.x, m.y, 'mol-idle', 0).setOrigin(0.5, 0.9).setScale(0.8).setDepth(groundDepth(this.molPos.i, this.molPos.j) + 2);
@@ -932,6 +936,7 @@ export class GameScene extends Phaser.Scene {
     POI.racks.forEach((rk, k) => {
       const p = toScreen(rk.i + .58, rk.j + .60);
       const im = this.img(`rack_${k % 2}`, p.x, p.y, blockDepth(rk.i, rk.j));
+      this.placeOnTiles(im, rk.i, rk.j, 1, 1);
       this.sprites.set(`rack${k}`, im);
     });
     for (const it of POI.items) {
@@ -1069,7 +1074,7 @@ export class GameScene extends Phaser.Scene {
       action: () => this.usePanel(),
     });
     list.push({ id: 'bed', i: 7, j: 2.1, r: 1.1, prompt: () => t('prompt.inspect'), action: () => say([{ sp: 'system', key: 'world.bed' }]) });
-    list.push({ id: 'desk', i: 9.5, j: 2.0, r: 0.9, prompt: () => t('prompt.inspect'), action: () => say([{ sp: 'system', key: 'world.desk' }]) });
+    list.push({ id: 'desk', i: POI.desk.i + 0.5, j: POI.desk.j + 1.0, r: 0.9, prompt: () => t('prompt.inspect'), action: () => say([{ sp: 'system', key: 'world.desk' }]) });
     list.push({
       id: 'note', i: POI.note.i, j: POI.note.j, r: 1.2, prompt: () => (flag('frag1') ? null : t('prompt.pickup')),
       action: async () => {
@@ -1925,6 +1930,19 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Stand a picture on its tiles: the foot of the picture sits on the front corner of its footprint
+   * and it is centred over it, so what you see is exactly what blocks Pix (nothing floats over a
+   * free tile, nothing sinks into the wall).
+   */
+  private placeOnTiles(im: Phaser.GameObjects.Image | undefined, i: number, j: number, w: number, d: number): void {
+    if (!im) return;
+    const b = im.getBounds();
+    const front = toScreen(i + w, j + d), mid = toScreen(i + w / 2, j + d / 2);
+    im.x += mid.x - b.centerX;
+    im.y += front.y - 6 - b.bottom;
+  }
+
   /** Turn Pix towards a point (used before talking to someone or using something). */
   private faceTowards(i: number, j: number): void {
     const di = i - this.pi, dj = j - this.pj;
@@ -2038,6 +2056,17 @@ export class GameScene extends Phaser.Scene {
     this.marker.setPosition(mp.x, mp.y).setVisible(true);
   }
 
+  /** Mól's body (radius 0.3) fits all the way along a straight line. */
+  private molLineFree(a: { i: number; j: number }, b: { i: number; j: number }): boolean {
+    const d = Math.hypot(b.i - a.i, b.j - a.j);
+    const n = Math.ceil(d / 0.15);
+    for (let k = 1; k <= n; k++) {
+      const u = k / n, i = a.i + (b.i - a.i) * u, j = a.j + (b.j - a.j) * u;
+      if (!this.roomy(i, j, 0.3)) return false;
+    }
+    return true;
+  }
+
   /** Mól potters around his home and stops to face Pix when he comes close. */
   private updateMol(dt: number): void {
     let moving = false;
@@ -2047,12 +2076,23 @@ export class GameScene extends Phaser.Scene {
       if (this.molWait > 0) this.molWait -= dt;
       else {
         const w = POI.molWalk[this.molWp];
-        const di = w.i - this.molPos.i, dj = w.j - this.molPos.j;
+        // Walk round the furniture: follow tile centres of a path, then step onto the spot itself.
+        if (!this.molPath || this.molPathFor !== this.molWp) {
+          this.walkAStar ??= new GridAStar(WORLD_N);
+          this.molPath = this.walkAStar.search(Math.floor(this.molPos.i), Math.floor(this.molPos.j), Math.floor(w.i), Math.floor(w.j), this.walkPass) ?? [];
+          this.molPath.pop();
+          this.molPathFor = this.molWp;
+        }
+        while (this.molPath.length > 1 && this.molLineFree(this.molPos, this.molPath[1])) this.molPath.shift();
+        if (this.molPath.length && this.molLineFree(this.molPos, w)) this.molPath = [];
+        const goal = this.molPath[0] ?? w;
+        if (this.molPath.length && Math.hypot(goal.i - this.molPos.i, goal.j - this.molPos.j) < 0.08) this.molPath.shift();
+        const di = goal.i - this.molPos.i, dj = goal.j - this.molPos.j;
         const d = Math.hypot(di, dj);
-        if (d < 0.05) {
+        if (d < 0.05 && !this.molPath.length) {
           this.molWp = (this.molWp + 1 + Math.floor(Math.random() * 2)) % POI.molWalk.length;
           this.molWait = 2 + Math.random() * 3;
-        } else {
+        } else if (d >= 0.05) {
           const step = Math.min(d, 0.55 * dt);
           moving = true;
           this.molPos.i += (di / d) * step;

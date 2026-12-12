@@ -161,7 +161,7 @@ def mirror(a):
     return a[:, ::-1].copy()
 
 
-def rig(base, leg, arm, sh, hip, feet):
+def rig(base, leg, arm, sh, hip, feet, arms_behind=False):
     body = take(base, ~(leg[0] | leg[1] | arm[0] | arm[1]))
     hole = (arm[0] | arm[1]) & rect(30, 40, 105, 114)
     body = inpaint(body, hole, hole)
@@ -185,10 +185,16 @@ def rig(base, leg, arm, sh, hip, feet):
             lift = 8.0 * max(0.0, sign * c)
             sc = 1 + 0.04 * sign * s * (1 if toward else -1)
             place(cv, legs[k], hip[k], angle=-4 * sign * s, dx=5.0 * sign * s, dy=2.0 * sign * s * (1 if toward else -1) - lift, sx=sc, sy=sc)
+        def draw_arms():
+            for k in (0, 1):
+                sign = 1 if k == 0 else -1
+                place(cv, arms[k], sh[k], angle=-18 * sign * s + tilt, dy=bob - 1.2 * abs(s))
+        # Seen from behind the arms hang at his sides, under the backpack.
+        if arms_behind:
+            draw_arms()
         place(cv, body, feet, angle=tilt, dy=bob)
-        for k in (0, 1):
-            sign = 1 if k == 0 else -1
-            place(cv, arms[k], sh[k], angle=-18 * sign * s + tilt, dy=bob - 1.2 * abs(s))
+        if not arms_behind:
+            draw_arms()
         return tidy(cv)
 
     return frame
@@ -200,7 +206,10 @@ sheet(walk).save(os.path.join(DIR, "mol_walk.png"), optimize=True)
 
 back = mirror(back_view(front))
 mx = lambda p: (CW - 1 - p[0], p[1])
-back_frame = rig(back, [mirror(m) for m in LEG], [mirror(m) for m in ARM], [mx(p) for p in SH], [mx(p) for p in HIP], mx(FEET))
+# The backpack belongs to the body: cut it out of the arm pieces so it never swings with an arm.
+# Only the outer part of each arm swings; the shoulders stay with the torso next to the pack.
+back_arms = [mirror(ARM[0] & rect(0, 0, 44, CH)), mirror(ARM[1] & rect(97, 0, CW, CH))]
+back_frame = rig(back, [mirror(m) for m in LEG], back_arms, [mx(p) for p in SH], [mx(p) for p in HIP], mx(FEET))
 walkup = [back_frame(2 * math.pi * k / 8, False) for k in range(8)]
 sheet(walkup).save(os.path.join(DIR, "mol_walkup.png"), optimize=True)
 print("ok")

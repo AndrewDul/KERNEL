@@ -108,23 +108,24 @@ export const POI = {
   mol: { i: 11.5, j: 3.0 },
   /** Mól slowly walks between these spots in his home. */
   molWalk: [
-    { i: 7.8, j: 2.9 },
-    { i: 10.0, j: 2.4 },
-    { i: 13.0, j: 2.6 },
-    { i: 16.0, j: 3.2 },
-    { i: 15.2, j: 6.4 },
-    { i: 9.2, j: 6.2 },
-    { i: 12.0, j: 4.8 },
+    { i: 8.5, j: 3.6 },
+    { i: 10.5, j: 3.4 },
+    { i: 13.5, j: 3.6 },
+    { i: 17.5, j: 4.6 },
+    { i: 15.5, j: 6.6 },
+    { i: 9.5, j: 6.6 },
+    { i: 12.5, j: 5.2 },
   ],
   bed: { i: 6, j: 1 },
-  desk: { i: 9, j: 1 },
+  desk: { i: 10, j: 1 },
   panel: { i: 17, j: 1 },
   /** More furniture in Mól's home (blocking). */
   homeProps: [
-    { tex: 'circuit_crate', i: 14, j: 2 },
+    // One free tile between pieces along the walls, so no piece stands in front of another.
+    { tex: 'circuit_crate', i: 5, j: 3 },
     { tex: 'rack_0', i: 5, j: 6 },
     { tex: 'rack_1', i: 5, j: 7 },
-    { tex: 'cat_module_nest', i: 18, j: 3 },
+    { tex: 'cat_module_nest', i: 15, j: 1 },
   ],
   /** Old Server Room: racks along the back wall. */
   racks: [
@@ -202,7 +203,7 @@ export const POI = {
     { id: 'printer', tex: 'printer', i: 21, j: 12 },
     { id: 'vending', tex: 'vending', i: 30, j: 17 },
     { id: 'speaker', tex: 'speaker', i: 40, j: 22 },
-    { id: 'hourglass', tex: 'hourglass', i: 11, j: 30 },
+    { id: 'hourglass', tex: 'hourglass', i: 15, j: 34 },
     { id: 'recycle', tex: 'recycle', i: 34, j: 45 },
     { id: 'calc', tex: 'calc', i: 41, j: 47 },
     { id: 'folder', tex: 'folder', i: 26, j: 41 },
