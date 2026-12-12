@@ -16,7 +16,7 @@ export type PixDir = (typeof PIX_DIRS)[number];
 export const PIX_SCALE = 0.42;
 const PIX_ANIMS = {
   idle: { frames: 4, rate: 5, repeat: -1 },
-  walk: { frames: 8, rate: 10, repeat: -1 },
+  walk: { frames: 8, rate: 13, repeat: -1 },
   dash: { frames: 6, rate: 18, repeat: 0 },
   death: { frames: 13, rate: 12, repeat: 0 },
 };

@@ -126,6 +126,8 @@ export class GameScene extends Phaser.Scene {
   private officeBlock = new Set<number>();
   /** Floor right against the lift and the exit door: Pix stops in front of them, never inside them. */
   private fixedBlock = new Set<number>();
+  /** Mól is walking away from the camera (back view). */
+  private molAway = false;
   private officeReachSig = '';
   private lifts: { cabin: Phaser.GameObjects.Image; leaves: Phaser.GameObjects.Image }[] = [];
   private riding = false;
@@ -2049,16 +2051,24 @@ export class GameScene extends Phaser.Scene {
           moving = true;
           this.molPos.i += (di / d) * step;
           this.molPos.j += (dj / d) * step;
-          const sx = di - dj;
-          if (Math.abs(sx) > 0.05) this.mol.setFlipX(sx < 0);
+          // Face where he walks: front sheet looks down-right, back sheet looks up-left.
+          const sx = di - dj, sy = di + dj;
+          this.molAway = sy < -0.05 ? true : sy > 0.05 ? false : this.molAway;
+          if (Math.abs(sx) > 0.05) this.mol.setFlipX(this.molAway ? sx > 0 : sx < 0);
         }
       }
     } else {
       // Turn towards Pix.
+      this.molAway = false;
       const sx = (this.pi - this.molPos.i) - (this.pj - this.molPos.j);
       this.mol.setFlipX(sx < 0);
     }
-    const mk = moving ? 'mol-walk' : 'mol-idle';
+    // Standing still he turns back to the room (the idle pose faces the camera).
+    if (!moving && this.molAway) {
+      this.molAway = false;
+      this.mol.setFlipX(!this.mol.flipX);
+    }
+    const mk = moving ? (this.molAway ? 'mol-walkup' : 'mol-walk') : 'mol-idle';
     if (this.mol.anims.currentAnim?.key !== mk) this.mol.play(mk);
     const m = toScreen(this.molPos.i, this.molPos.j);
     this.mol.setPosition(m.x, m.y).setDepth(groundDepth(this.molPos.i, this.molPos.j) + 2);

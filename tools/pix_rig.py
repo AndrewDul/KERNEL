@@ -144,16 +144,16 @@ class FrontRig:
         cv = Image.new("RGBA", (canvas_w, FS), (0, 0, 0, 0))
         s = math.sin(ph)
         c = math.cos(ph)
-        bob = -2.6 * abs(c) * amp  # body is highest when the legs pass each other
-        sway = 1.6 * s * amp
-        tilt = 2.2 * s * amp
+        bob = -3.6 * abs(c) * amp  # body is highest when the legs pass each other
+        sway = 2.2 * s * amp
+        tilt = 2.6 * s * amp
         toward = 1 if self.d == "down" else -1  # forward foot comes closer to the camera
         for k, sign in ((0, 1), (1, -1)):
             ls = sign * s
-            lift = 7.5 * max(0.0, sign * c) * amp
-            fy = 2.4 * ls * amp * toward - lift
-            sc = 1 + 0.045 * ls * amp * toward
-            place(cv, self.legs[k], self.legpiv[k], angle=-sign * 2.5 * s * amp, dx=sway * 0.3, dy=fy, sx=sc, sy=sc, ox=ox)
+            lift = 12.0 * max(0.0, sign * c) * amp
+            fy = 4.5 * ls * amp * toward - lift
+            sc = 1 + 0.07 * ls * amp * toward
+            place(cv, self.legs[k], self.legpiv[k], angle=-sign * 4.0 * s * amp, dx=sway * 0.3 + 1.5 * sign * s * amp, dy=fy, sx=sc, sy=sc, ox=ox)
         # Body: bob, sway and a small tilt towards the planted leg.
         piv = FEET
         place(cv, self.body, piv, angle=tilt * 0.5 + lean, dx=sway, dy=bob, ox=ox)
@@ -161,9 +161,9 @@ class FrontRig:
             # Arms swing opposite to the leg on the same side.
             asw = -sign * s
             sh = self.shoulder[k]
-            ang = (9 * asw * (1 if k == 0 else -1)) * amp
-            dy = bob - 2.2 * max(0.0, asw * toward) * amp + 1.2 * max(0.0, -asw * toward) * amp
-            sc = 1 + 0.05 * asw * toward * amp
+            ang = (17 * asw * (1 if k == 0 else -1)) * amp
+            dy = bob - 3.5 * max(0.0, asw * toward) * amp + 2.0 * max(0.0, -asw * toward) * amp
+            sc = 1 + 0.08 * asw * toward * amp
             place(cv, self.arms[k], sh, angle=ang + tilt * 0.5 + lean + (flail if k == 0 else -flail), dx=sway, dy=dy, sx=sc, sy=sc, ox=ox)
         return cv
 
@@ -223,15 +223,15 @@ class SideRig:
         layer = shade(self.foot, k, (20, 18, 30)) if far else self.foot
         place(cv, layer, self.footpiv, angle=foot_rot, dx=fx - self.footpiv[0], dy=fy - self.footpiv[1], ox=ox)
 
-    def frame(self, ph, amp=1.0, canvas_w=FS, lean=0.0, ox=0, stride=15.0, flail=0.0):
+    def frame(self, ph, amp=1.0, canvas_w=FS, lean=0.0, ox=0, stride=21.0, flail=0.0):
         cv = Image.new("RGBA", (canvas_w, FS), (0, 0, 0, 0))
         s, c = math.sin(ph), math.cos(ph)
-        bob = -2.8 * abs(c) * amp
+        bob = -3.8 * abs(c) * amp
         hip = (self.hip[0] + lean * 0.4, self.hip[1] + bob)
         feet = []
         for sign in (1, -1):
             ls = sign * s
-            lift = 9.0 * max(0.0, sign * c) * amp
+            lift = 13.0 * max(0.0, sign * c) * amp
             fx = self.footpiv[0] + stride * ls * amp
             fy = self.footpiv[1] - lift
             rot = (-14 * sign * c if sign * c > 0 else 10 * ls) * amp * 0.8
@@ -239,21 +239,21 @@ class SideRig:
         # Far limbs (behind the body) first: leg 1 and the far arm.
         arm_far = -(-1) * s  # far arm swings with leg 0
         self.leg(cv, (hip[0] - 2, hip[1]), feet[1][:2], feet[1][2], True, ox)
-        place(cv, shade(self.arm, 0.5, (20, 18, 30)), self.shoulder, angle=-28 * arm_far * amp + lean - 4 + flail * 0.8,
+        place(cv, shade(self.arm, 0.5, (20, 18, 30)), self.shoulder, angle=-40 * arm_far * amp + lean - 4 + flail * 0.8,
               dx=-3 + lean * 0.3, dy=bob - 1, ox=ox)
         self.leg(cv, hip, feet[0][:2], feet[0][2], False, ox)
         place(cv, self.body, FEET, angle=lean, dx=0, dy=bob, ox=ox)
         arm_near = -s  # near arm swings against near leg (leg 0)
         # Soft shadow of the near arm on the torso.
         sh = Image.new("RGBA", cv.size, (0, 0, 0, 0))
-        place(sh, self.arm, self.shoulder, angle=-30 * arm_near * amp + lean - flail, dx=lean * 0.3 + 3, dy=bob + 1, ox=ox)
+        place(sh, self.arm, self.shoulder, angle=-42 * arm_near * amp + lean - flail, dx=lean * 0.3 + 3, dy=bob + 1, ox=ox)
         al = sh.split()[3].filter(ImageFilter.GaussianBlur(3))
         body_al = cv.split()[3]
         al = Image.fromarray((np.asarray(al, np.float32) * np.asarray(body_al, np.float32) / 255 * 0.45).astype(np.uint8))
         shadow = Image.new("RGBA", cv.size, (10, 6, 20, 0))
         shadow.putalpha(al)
         cv.alpha_composite(shadow)
-        place(cv, self.arm, self.shoulder, angle=-30 * arm_near * amp + lean - flail, dx=lean * 0.3, dy=bob, ox=ox)
+        place(cv, self.arm, self.shoulder, angle=-42 * arm_near * amp + lean - flail, dx=lean * 0.3, dy=bob, ox=ox)
         return cv
 
 
@@ -385,7 +385,7 @@ def main():
             if d in front:
                 f = front[d].frame(ph, amp=1.6)
             else:
-                f = side.frame(ph, amp=1.45, lean=13, stride=19)
+                f = side.frame(ph, amp=1.35, lean=13, stride=24)
                 f = speed_lines(f, 0.4 + 0.6 * math.sin(math.pi * (i + 1) / 7), i, left=True)
                 if d == "left":
                     f = mirror(f)

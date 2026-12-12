@@ -134,7 +134,8 @@ export const WORLD_PACK: Record<string, [string, number, number]> = {
 
 /** Animated NPC sheets: key -> [file, frame w, frame h, frames, fps]. Feet sit at origin (0.5, 0.9) for Mól, (0.5, 0.75) for cats. */
 export const NPC_SHEETS: Record<string, [string, number, number, number, number]> = {
-  'mol-walk': ['mol_walk.png', 130, 140, 8, 7],
+  'mol-walk': ['mol_walk.png', 130, 140, 8, 8],
+  'mol-walkup': ['mol_walkup.png', 130, 140, 8, 8],
   'mol-idle': ['mol_idle.png', 130, 140, 4, 3],
   'cat-walk': ['cat_walk.png', 80, 76, 6, 12],
   'cat-idle': ['cat_idle.png', 80, 76, 6, 4],
