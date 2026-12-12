@@ -48,9 +48,17 @@ export class Scanner {
   private route: Pt[] = [];
   private routeGoal = { i: -99, j: -99 };
   private routeT = 0;
+  /** Cached answer to "can I fly straight to the goal?", refreshed a few times a second. */
+  private lineOk = false;
+  private lineT = 0;
+  private lineGoal = { i: -99, j: -99 };
+  /** Reused points for the vision cone (no new objects every frame). */
+  private conePts: Phaser.Math.Vector2[] = Array.from({ length: 16 }, () => new Phaser.Math.Vector2());
+  private rayLens = new Float32Array(15);
+  private bandPts: Phaser.Math.Vector2[] = Array.from({ length: 15 }, () => new Phaser.Math.Vector2());
   private shootCd = 0;
 
-  constructor(scene: Phaser.Scene, private host: ScannerHost, private path: Pt[]) {
+  constructor(private scene: Phaser.Scene, private host: ScannerHost, private path: Pt[]) {
     const p = path[0];
     this.i = p.i;
     this.j = p.j;
@@ -122,12 +130,21 @@ export class Scanner {
     // Fly straight when nothing is in the way, otherwise follow a route round walls and junk.
     let ni0 = ti, nj0 = tj, final = true;
     const here = { i: this.i, j: this.j };
-    if (!this.host.flyLine(here, { i: ti, j: tj })) {
+    this.lineT -= dt;
+    if (this.lineT <= 0 || Math.hypot(ti - this.lineGoal.i, tj - this.lineGoal.j) > 0.5) {
+      this.lineOk = this.host.flyLine(here, { i: ti, j: tj });
+      this.lineGoal = { i: ti, j: tj };
+      this.lineT = 0.12 + Math.random() * 0.08;
+    }
+    if (!this.lineOk) {
       this.routeT -= dt;
-      if (!this.route.length || this.routeT <= 0 || Math.hypot(ti - this.routeGoal.i, tj - this.routeGoal.j) > 0.7) {
+      // Replan only when the goal moved (a chase), never on a fixed timer for a fixed goal; the
+      // short random delay keeps the four drones from planning in the same frame.
+      const moved = Math.hypot(ti - this.routeGoal.i, tj - this.routeGoal.j) > 0.7;
+      if (!this.route.length || (moved && this.routeT <= 0) || this.routeT < -5) {
         this.route = this.host.flyRoute(here, { i: ti, j: tj }) ?? [];
         this.routeGoal = { i: ti, j: tj };
-        this.routeT = 0.6;
+        this.routeT = 0.5 + Math.random() * 0.4;
         if (!this.route.length) return true; // nowhere to go: treat the goal as reached
       }
       while (this.route.length && Math.hypot(this.route[0].i - this.i, this.route[0].j - this.j) < 0.15) this.route.shift();
@@ -158,7 +175,8 @@ export class Scanner {
           this.i += (ci - this.i) * k;
           this.j += (cj - this.j) * k;
         }
-        this.routeT = 0;
+        this.routeT = Math.min(this.routeT, -5);
+        this.lineT = 0;
       }
       const want = Math.atan2(dj, di);
       this.angle += Phaser.Math.Angle.Wrap(want - this.angle) * Math.min(1, dt * 6);
@@ -276,13 +294,21 @@ export class Scanner {
       .setScale(sx, 0.9);
 
     // Vision cone, cut short wherever junk blocks the view.
-    const pts: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(g.x, g.y)];
+    // Far off screen there is nothing to draw: skip the cone and the beam.
+    const view = this.scene.cameras.main.worldView;
+    const onScreen = g.x > view.x - 420 && g.x < view.right + 420 && g.y > view.y - 320 && g.y < view.bottom + 320;
+    this.cone.setVisible(onScreen);
+    this.beam.setVisible(onScreen);
+    if (!onScreen) return;
+    const pts = this.conePts;
+    pts[0].set(g.x, g.y);
     const n = 14;
+    const lens = this.rayLens;
     for (let k = 0; k <= n; k++) {
       const a = this.angle - this.halfAngle + (2 * this.halfAngle * k) / n;
-      const len = this.rayLength(a, this.range);
+      const len = (lens[k] = this.rayLength(a, this.range));
       const s = toScreen(this.i + Math.cos(a) * len, this.j + Math.sin(a) * len);
-      pts.push(new Phaser.Math.Vector2(s.x, s.y));
+      pts[k + 1].set(s.x, s.y);
     }
     this.cone.clear();
     const scanning = this.mode === 'investigate' || this.mode === 'search';
@@ -294,12 +320,12 @@ export class Scanner {
     this.cone.strokePoints(pts, true);
     // A bright scan line sweeping outwards through the cone.
     const sweep = ((this.t * (alert ? 1.6 : 0.9)) % 1) * this.range;
-    const band: Phaser.Math.Vector2[] = [];
+    const band = this.bandPts;
     for (let k = 0; k <= n; k++) {
       const a = this.angle - this.halfAngle + (2 * this.halfAngle * k) / n;
-      const len = Math.min(sweep, this.rayLength(a, this.range));
+      const len = Math.min(sweep, lens[k]);
       const s = toScreen(this.i + Math.cos(a) * len, this.j + Math.sin(a) * len);
-      band.push(new Phaser.Math.Vector2(s.x, s.y));
+      band[k].set(s.x, s.y);
     }
     this.cone.lineStyle(2, colour, (alert ? 0.75 : 0.5) * (1 - sweep / this.range));
     this.cone.strokePoints(band, false);

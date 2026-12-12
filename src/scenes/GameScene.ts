@@ -7,6 +7,7 @@ import { BUILDING_ART, HEAP_ART, WALL_HU, WALL_STYLE } from '../art/wallArt';
 import { fixtures } from '../art/foundry';
 import { FIXTURES3D } from '../art/fixtures3d';
 import { Scanner } from '../world/Scanner';
+import { GridAStar } from '../world/astar';
 import { state, flag, setFlag, saveGame, codeDigit, restartLevel } from '../systems/state';
 import { controls, consumeDash, consumeUse } from '../systems/controls';
 import { ask, say, toast, keypad, type Line } from '../systems/dialogue';
@@ -126,6 +127,11 @@ export class GameScene extends Phaser.Scene {
   private officeBlock = new Set<number>();
   /** Floor right against the lift and the exit door: Pix stops in front of them, never inside them. */
   private fixedBlock = new Set<number>();
+  /** Reusable path searches (no garbage, binary heap). */
+  private walkAStar?: GridAStar;
+  private flyAStar?: GridAStar;
+  private readonly walkPass = (i: number, j: number): boolean => this.walkable(i, j);
+  private readonly flyPass = (i: number, j: number): boolean => this.flyFree(i + 0.5, j + 0.5);
   /** Mól is walking away from the camera (back view). */
   private molAway = false;
   private officeReachSig = '';
@@ -2100,51 +2106,8 @@ export class GameScene extends Phaser.Scene {
     }
     if (gi < 0) return null;
     if (gi === si && gj === sj) return [{ i: gi + 0.5, j: gj + 0.5 }];
-    const idx = (i: number, j: number): number => i * N + j;
-    const g = new Float32Array(N * N).fill(Infinity);
-    const from = new Int32Array(N * N).fill(-1);
-    const closed = new Uint8Array(N * N);
-    const open: number[] = [idx(si, sj)];
-    g[idx(si, sj)] = 0;
-    const h = (i: number, j: number): number => Math.hypot(i - gi, j - gj);
-    let iter = 0;
-    while (open.length && iter++ < 6000) {
-      let bk = 0, bf = Infinity;
-      for (let k = 0; k < open.length; k++) {
-        const n = open[k];
-        const f = g[n] + h(Math.floor(n / N), n % N);
-        if (f < bf) {
-          bf = f;
-          bk = k;
-        }
-      }
-      const cur = open.splice(bk, 1)[0];
-      const ci = Math.floor(cur / N), cj = cur % N;
-      if (ci === gi && cj === gj) {
-        const out: { i: number; j: number }[] = [];
-        for (let n = cur; n !== idx(si, sj); n = from[n]) out.push({ i: Math.floor(n / N) + 0.5, j: (n % N) + 0.5 });
-        return out.reverse();
-      }
-      closed[cur] = 1;
-      for (let di = -1; di <= 1; di++) {
-        for (let dj = -1; dj <= 1; dj++) {
-          if (!di && !dj) continue;
-          const ni = ci + di, nj = cj + dj;
-          if (!this.walkable(ni, nj)) continue;
-          // No cutting corners past junk.
-          if (di && dj && (!this.walkable(ci + di, cj) || !this.walkable(ci, cj + dj))) continue;
-          const n = idx(ni, nj);
-          if (closed[n]) continue;
-          const ng = g[cur] + (di && dj ? 1.414 : 1);
-          if (ng < g[n]) {
-            if (g[n] === Infinity) open.push(n);
-            g[n] = ng;
-            from[n] = cur;
-          }
-        }
-      }
-    }
-    return null;
+    this.walkAStar ??= new GridAStar(N);
+    return this.walkAStar.search(si, sj, gi, gj, this.walkPass);
   }
 
   private lineFree(a: { i: number; j: number }, b: { i: number; j: number }): boolean {
@@ -2413,11 +2376,8 @@ export class GameScene extends Phaser.Scene {
 
   /** Room for a Scanner's body (radius 0.4) at (i, j). */
   private flyFree(i: number, j: number): boolean {
-    const r = 0.4;
-    for (const [a, b] of [[-r, -r], [r, -r], [-r, r], [r, r], [0, 0]]) {
-      if (!this.flyTile(Math.floor(i + a), Math.floor(j + b))) return false;
-    }
-    return true;
+    const i0 = Math.floor(i - 0.4), i1 = Math.floor(i + 0.4), j0 = Math.floor(j - 0.4), j1 = Math.floor(j + 0.4);
+    return this.flyTile(i0, j0) && this.flyTile(i1, j0) && this.flyTile(i0, j1) && this.flyTile(i1, j1);
   }
 
   /** Can a Scanner fly straight from a to b without touching anything? */
@@ -2444,47 +2404,8 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (gi < 0) return null;
-    const idx = (i: number, j: number): number => i * N + j;
-    const g = new Float32Array(N * N).fill(Infinity);
-    const from = new Int32Array(N * N).fill(-1);
-    const closed = new Uint8Array(N * N);
-    const open: number[] = [idx(si, sj)];
-    g[idx(si, sj)] = 0;
-    let iter = 0;
-    while (open.length && iter++ < 5000) {
-      let bk = 0, bf = Infinity;
-      for (let k = 0; k < open.length; k++) {
-        const n = open[k];
-        const f = g[n] + Math.hypot(Math.floor(n / N) - gi, (n % N) - gj);
-        if (f < bf) { bf = f; bk = k; }
-      }
-      const cur = open.splice(bk, 1)[0];
-      const ci = Math.floor(cur / N), cj = cur % N;
-      if (ci === gi && cj === gj) {
-        const out: { i: number; j: number }[] = [];
-        for (let n = cur; n !== idx(si, sj) && n >= 0; n = from[n]) out.push({ i: Math.floor(n / N) + 0.5, j: (n % N) + 0.5 });
-        return out.reverse();
-      }
-      closed[cur] = 1;
-      for (let di = -1; di <= 1; di++) {
-        for (let dj = -1; dj <= 1; dj++) {
-          if (!di && !dj) continue;
-          const ni = ci + di, nj = cj + dj;
-          if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
-          if (!this.flyFree(ni + 0.5, nj + 0.5)) continue;
-          if (di && dj && (!this.flyFree(ci + di + 0.5, cj + 0.5) || !this.flyFree(ci + 0.5, cj + dj + 0.5))) continue;
-          const n = idx(ni, nj);
-          if (closed[n]) continue;
-          const ng = g[cur] + (di && dj ? 1.414 : 1);
-          if (ng < g[n]) {
-            if (g[n] === Infinity) open.push(n);
-            g[n] = ng;
-            from[n] = cur;
-          }
-        }
-      }
-    }
-    return null;
+    this.flyAStar ??= new GridAStar(N);
+    return this.flyAStar.search(si, sj, gi, gj, this.flyPass, 6000);
   }
 
   private blocksView(i: number, j: number): boolean {
