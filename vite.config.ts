@@ -1,10 +1,13 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
-// Relative base so the build works on GitHub Pages under /<repo>/.
 export default defineConfig({
-  base: './',
-  build: {
-    target: 'es2020',
-    chunkSizeWarningLimit: 2000,
+  // GitHub Pages udostępnia projekt z podścieżki /KERNEL/.
+  base: '/KERNEL/',
+  server: { port: 5173, strictPort: true },
+  preview: { port: 4173, strictPort: true },
+  build: { target: 'es2022' },
+  test: {
+    environment: 'node',
+    include: ['tests/**/*.test.ts'],
   },
 });

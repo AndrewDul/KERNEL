@@ -1,36 +1,46 @@
-import Phaser from 'phaser';
-import { GAME_H, GAME_W } from './config';
-import { BootScene } from './scenes/BootScene';
-import { MenuScene } from './scenes/MenuScene';
-import { GameScene } from './scenes/GameScene';
-import { UIScene } from './scenes/UIScene';
-import { EndScene } from './scenes/EndScene';
-import { initMusic } from './systems/music';
-import { HEIGHTS, ORIGINS } from './art/canvas';
+import './style.css';
+import { startEngine } from './engine.js';
+import { describeError, reportRows, type EngineReport, type StartupState } from './status.js';
 
-// The game fills the whole browser window. 540 x 960 is the smallest area that is
-// always visible; wider or taller screens simply show more of the world (EXPAND).
-const game = new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  width: GAME_W,
-  height: GAME_H,
-  backgroundColor: '#07040f',
-  scale: {
-    mode: Phaser.Scale.EXPAND,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-  },
-  render: {
-    antialias: true,
-    roundPixels: false,
-  },
-  input: {
-    activePointers: 3,
-  },
-  scene: [BootScene, MenuScene, GameScene, UIScene, EndScene],
-});
+function requireElement<T extends Element>(selector: string, type: new () => T): T {
+  const element = document.querySelector(selector);
+  if (!(element instanceof type)) {
+    throw new Error(`Brak elementu ${selector} w index.html.`);
+  }
+  return element;
+}
 
-initMusic();
+const canvas = requireElement('#render-canvas', HTMLCanvasElement);
+const status = requireElement('#status', HTMLElement);
+const details = requireElement('#details', HTMLElement);
 
-// Handy for debugging in the browser console.
-Object.assign(window, { game, ORIGINS, HEIGHTS });
+function setStatus(state: StartupState, text: string): void {
+  status.dataset['state'] = state;
+  status.textContent = text;
+}
+
+function showReport(report: EngineReport): void {
+  setStatus('ready', 'Babylon.js działa.');
+  details.replaceChildren(
+    ...reportRows(report).flatMap(([label, value]) => {
+      const term = document.createElement('dt');
+      const description = document.createElement('dd');
+      term.textContent = label;
+      description.textContent = value;
+      return [term, description];
+    }),
+  );
+}
+
+function showError(error: unknown): void {
+  console.error(error);
+  details.replaceChildren();
+  setStatus('error', `Błąd uruchomienia: ${describeError(error)}`);
+}
+
+try {
+  const dispose = startEngine(canvas, { onReport: showReport, onError: showError });
+  import.meta.hot?.dispose(dispose);
+} catch (error) {
+  showError(error);
+}
