@@ -1,0 +1,270 @@
+import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture.js';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
+import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
+import type { Node } from '@babylonjs/core/node.js';
+import type { Atmosphere } from './atmosphere.js';
+import { isInside, isInsideCave, type Cave } from './layout.js';
+import { MeshMerger } from './meshMerger.js';
+import { NavGrid } from './navGrid.js';
+import { SurfacePlugin } from './surfaceMaterial.js';
+import { SurfaceMap } from './surfaceMap.js';
+import { floorHalfDepth, planeOffset, type ViewArea } from './view.js';
+
+interface GltfExtras {
+  role?: string;
+  group_id?: string;
+}
+
+/** Odczytuje extras węzła glTF. Siatka z kilkoma materiałami ma je na węźle nadrzędnym. */
+function extrasOf(node: Node): GltfExtras {
+  const metadata = node.metadata as { gltf?: { extras?: GltfExtras } } | null | undefined;
+  const extras = metadata?.gltf?.extras;
+  if (extras !== undefined) {
+    return extras;
+  }
+  return node.parent === null ? {} : extrasOf(node.parent);
+}
+
+/** Czas zanikania dachu i elementów zasłaniających wnętrze, w sekundach. */
+const FADE_TIME = 0.45;
+/** Zapas w metrach poza kadrem. Przy ruchu kamery lista obiektów zmienia się rzadziej. */
+const CULL_MARGIN = 5;
+const CULL_STEP = 2;
+/** Poziomy odbić: posadzka i platforma. */
+export const PLATEAU_HEIGHT = 2.4;
+
+interface StaticMesh {
+  mesh: AbstractMesh;
+  center: Vector3;
+  radius: number;
+}
+
+interface CaveState {
+  cave: Cave;
+  meshes: AbstractMesh[];
+  inside: boolean;
+  open: number;
+}
+
+/** Widoczna mapa: kopie elementów w kadrze, odsłanianie jaskiń i wysokość powierzchni. */
+export class BinWorld {
+  /** Siatki mapy w kadrze z zapasem. Z tej listy korzystają odbicia i cienie. */
+  readonly inView: AbstractMesh[] = [];
+  readonly materials: PBRMaterial[] = [];
+  readonly surface = new SurfaceMap({
+    minX: -64,
+    minZ: -64,
+    size: 128,
+    cells: 640,
+  });
+  readonly spill: BaseTexture;
+  readonly #container: AssetContainer;
+  readonly #caves: CaveState[];
+  readonly #static: StaticMesh[] = [];
+  #culled: ViewArea | undefined;
+  #atmosphere: Atmosphere | undefined;
+
+  constructor(
+    container: AssetContainer,
+    copies: ReadonlyMap<string, Float32Array>,
+    caves: readonly Cave[],
+  ) {
+    this.#container = container;
+    this.#caves = caves.map((cave) => ({
+      cave,
+      meshes: [],
+      inside: false,
+      open: 0,
+    }));
+    let spill: BaseTexture | null = null;
+    for (const material of container.materials) {
+      if (!(material instanceof PBRMaterial)) {
+        continue;
+      }
+      this.materials.push(material);
+      const isDeck = material.name === 'Deck';
+      if (isDeck) {
+        spill = material.emissiveTexture;
+        material.emissiveTexture = null;
+      }
+      // Wtyczka rejestruje się w materiale sama.
+      new SurfacePlugin(material, isDeck ? 'wet-floor' : 'map', () => this.#atmosphere);
+    }
+    if (spill === null) {
+      throw new Error('Materiał Deck nie zawiera mapy poświaty.');
+    }
+    this.spill = spill;
+
+    const merger = new MeshMerger();
+    const merged = new Set<AbstractMesh>();
+    for (const node of container.getNodes()) {
+      const all = copies.get(node.name);
+      if (all === undefined) {
+        continue;
+      }
+      const group = extrasOf(node).group_id ?? '';
+      const parts = [node, ...node.getChildMeshes()].filter(
+        (part): part is Mesh => part instanceof Mesh && part.getTotalVertices() > 0,
+      );
+      // Sklejone kopie to kilkanaście razy mniej wywołań rysowania niż osobne instancje.
+      for (const part of parts) {
+        merger.add(part, all, group);
+        merged.add(part);
+      }
+    }
+
+    for (const mesh of container.meshes) {
+      if (mesh.getTotalVertices() === 0 || merged.has(mesh)) {
+        continue;
+      }
+      mesh.computeWorldMatrix(true);
+      const { group_id: group, role } = extrasOf(mesh);
+      if (role !== 'CABLE') {
+        this.surface.addMesh(mesh);
+      }
+      merger.add(mesh, new Float32Array(mesh.getWorldMatrix().asArray()), group ?? '');
+      merged.add(mesh);
+    }
+
+    const scene = container.scene;
+    for (const { mesh, group } of merger.build(scene)) {
+      scene.removeMesh(mesh);
+      container.meshes.push(mesh);
+      const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+      this.#static.push({ mesh, center: centerWorld.clone(), radius: radiusWorld });
+      this.#caves.find(({ cave }) => cave.groups.has(group))?.meshes.push(mesh);
+    }
+    for (const mesh of merged) {
+      mesh.dispose(true);
+    }
+    for (const mesh of container.meshes) {
+      mesh.isPickable = false;
+      mesh.receiveShadows = true;
+      mesh.computeWorldMatrix(true);
+      mesh.freezeWorldMatrix();
+      mesh.doNotSyncBoundingInfo = true;
+    }
+  }
+
+  get meshes(): AbstractMesh[] {
+    return this.#static.map(({ mesh }) => mesh);
+  }
+
+  /** Dodaje mapę do sceny. Od tej chwili materiały korzystają ze stanu otoczenia. */
+  show(atmosphere: Atmosphere): void {
+    this.#atmosphere = atmosphere;
+    for (const [index, { cave }] of this.#caves.entries()) {
+      const rooms = {
+        minX: Math.min(...cave.rooms.map((room) => room.minX)),
+        minZ: Math.min(...cave.rooms.map((room) => room.minZ)),
+        maxX: Math.max(...cave.rooms.map((room) => room.maxX)),
+        maxZ: Math.max(...cave.rooms.map((room) => room.maxZ)),
+      };
+      // Korytarz to strefa, która nie pokrywa się z żadnym pokojem.
+      const hall = cave.areas.find(
+        (area) => !isInside(rooms, (area.minX + area.maxX) / 2, (area.minZ + area.maxZ) / 2, 0),
+      );
+      for (const [offset, area] of [rooms, hall ?? rooms].entries()) {
+        atmosphere.caveAreas.set(
+          [area.minX, area.minZ, area.maxX, area.maxZ],
+          (index * 2 + offset) * 4,
+        );
+      }
+    }
+    this.#container.addAllToScene();
+  }
+
+  /** Numer odsłoniętej jaskini, w której leży punkt, albo undefined. */
+  isOpenInterior(x: number, z: number): boolean {
+    return this.#caves.some(({ cave, inside }) => inside && isInsideCave(cave, x, z, 0));
+  }
+
+  update(x: number, z: number, elapsed: number, view: ViewArea): void {
+    for (const [index, state] of this.#caves.entries()) {
+      // Różne progi wejścia i wyjścia zapobiegają migotaniu na granicy.
+      state.inside = isInsideCave(state.cave, x, z, state.inside ? 0.6 : 0.1);
+      const wanted = state.inside ? 1 : 0;
+      if (state.open === wanted) {
+        continue;
+      }
+      const step = elapsed / FADE_TIME;
+      state.open =
+        wanted > state.open ? Math.min(1, state.open + step) : Math.max(0, state.open - step);
+      const eased = state.open * state.open * (3 - 2 * state.open);
+      for (const mesh of state.meshes) {
+        mesh.visibility = 1 - eased;
+        mesh.setEnabled(state.open < 1);
+      }
+      this.#atmosphere?.caveOpen.set([eased], index);
+      this.#culled = undefined;
+    }
+    this.#cull(view);
+  }
+
+  #cull(view: ViewArea): void {
+    const last = this.#culled;
+    if (
+      last !== undefined &&
+      Math.abs(view.x - last.x) < CULL_STEP &&
+      Math.abs(view.z - last.z) < CULL_STEP &&
+      Math.abs(view.halfHeight - last.halfHeight) < 1 &&
+      Math.abs(view.halfWidth - last.halfWidth) < 1
+    ) {
+      return;
+    }
+    this.#culled = { ...view };
+    const halfWidth = view.halfWidth + CULL_MARGIN;
+    const halfDepth = floorHalfDepth(view) + CULL_MARGIN;
+    const isVisible = (x: number, y: number, z: number, radius: number): boolean => {
+      const { right, up } = planeOffset(view, x, y, z);
+      // W odbiciu przedmiot o wysokości y widać tak, jakby był na wysokości −y.
+      const mirrored = up - Math.max(0, y) * 2 * Math.SQRT2;
+      return (
+        Math.abs(right) < halfWidth + radius &&
+        mirrored < halfDepth + radius * 2 &&
+        up > -halfDepth - radius * 2
+      );
+    };
+
+    this.inView.length = 0;
+    for (const { mesh, center, radius } of this.#static) {
+      if (mesh.isEnabled() && isVisible(center.x, center.y, center.z, radius)) {
+        this.inView.push(mesh);
+      }
+    }
+  }
+}
+
+/** Buduje siatkę ruchu z pliku The_Bin_Collision.glb. */
+export function createNavGrid(container: AssetContainer, size: number): NavGrid {
+  const walk: number[] = [];
+  const solid: number[] = [];
+  const point = new Vector3();
+  for (const mesh of container.meshes) {
+    const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
+    const indices = mesh.getIndices();
+    if (positions === null || indices === null) {
+      continue;
+    }
+    const matrix = mesh.computeWorldMatrix(true);
+    const target = mesh.name.startsWith('COL_Walk') ? walk : solid;
+    for (const index of indices) {
+      Vector3.TransformCoordinatesFromFloatsToRef(
+        positions[index * 3] ?? 0,
+        positions[index * 3 + 1] ?? 0,
+        positions[index * 3 + 2] ?? 0,
+        matrix,
+        point,
+      );
+      target.push(point.x, point.y, point.z);
+    }
+  }
+  return new NavGrid(
+    { walk: new Float32Array(walk), solid: new Float32Array(solid) },
+    { minX: -size / 2, minZ: -size / 2, sizeX: size, sizeZ: size, cell: 0.1 },
+  );
+}

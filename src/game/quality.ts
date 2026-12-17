@@ -1,0 +1,171 @@
+export type QualityName = 'high' | 'medium' | 'low';
+
+export interface Quality {
+  name: QualityName;
+  label: string;
+  map: 'The_Bin.glb' | 'The_Bin_Lite.glb';
+  /** Największa gęstość pikseli, w której gra rysuje obraz. */
+  pixelRatio: number;
+  msaa: number;
+  ambientOcclusion: boolean;
+  /** Rozmiar odbicia względem obrazu i odstęp między jego odświeżeniami w klatkach. */
+  mirrorRatio: number;
+  mirrorEvery: number;
+  shadowSize: number;
+  /** Co ile klatek odświeżają się cienie. Wypadają między klatkami z odbiciami. */
+  shadowEvery: number;
+  /** Cienie rzuca także mapa, a nie tylko postacie. */
+  mapShadows: boolean;
+  bloomScale: number;
+  drops: number;
+  splashes: number;
+  localLights: number;
+  /** Płynność, poniżej której gra zmniejsza rozdzielczość obrazu. */
+  targetFps: number;
+}
+
+export const QUALITY: Readonly<Record<QualityName, Quality>> = {
+  high: {
+    name: 'high',
+    label: 'Wysoka',
+    map: 'The_Bin.glb',
+    pixelRatio: 1.5,
+    msaa: 4,
+    ambientOcclusion: true,
+    mirrorRatio: 0.6,
+    mirrorEvery: 2,
+    shadowSize: 2048,
+    shadowEvery: 2,
+    mapShadows: true,
+    bloomScale: 0.5,
+    drops: 1500,
+    splashes: 700,
+    localLights: 2,
+    targetFps: 60,
+  },
+  medium: {
+    name: 'medium',
+    label: 'Średnia',
+    map: 'The_Bin_Lite.glb',
+    pixelRatio: 1.25,
+    msaa: 2,
+    ambientOcclusion: true,
+    mirrorRatio: 0.45,
+    mirrorEvery: 2,
+    shadowSize: 1024,
+    shadowEvery: 2,
+    mapShadows: false,
+    bloomScale: 0.5,
+    drops: 900,
+    splashes: 350,
+    localLights: 2,
+    targetFps: 60,
+  },
+  low: {
+    name: 'low',
+    label: 'Niska',
+    map: 'The_Bin_Lite.glb',
+    pixelRatio: 1.25,
+    msaa: 1,
+    ambientOcclusion: false,
+    mirrorRatio: 0.3,
+    mirrorEvery: 2,
+    shadowSize: 1024,
+    shadowEvery: 2,
+    mapShadows: false,
+    bloomScale: 0.25,
+    drops: 450,
+    splashes: 150,
+    localLights: 1,
+    targetFps: 30,
+  },
+};
+
+const STORAGE_KEY = 'kernel-3d-quality';
+
+function isQualityName(value: string | null): value is QualityName {
+  return value !== null && value in QUALITY;
+}
+
+/** Komputer dostaje pełną mapę, a telefon i tablet wariant lekki. Wybór gracza ma pierwszeństwo. */
+export function chooseQuality(saved: string | null, isTouchDevice: boolean): Quality {
+  if (isQualityName(saved)) {
+    return QUALITY[saved];
+  }
+  return isTouchDevice ? QUALITY.low : QUALITY.high;
+}
+
+export function loadQuality(): Quality {
+  let saved: string | null = null;
+  try {
+    saved = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    // Tryb prywatny może blokować zapis. Zostaje wybór automatyczny.
+  }
+  return chooseQuality(saved, window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+}
+
+export function saveQuality(name: QualityName): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, name);
+  } catch {
+    // Bez zapisu wybór działa do zamknięcia strony.
+  }
+}
+
+/**
+ * Pilnuje płynności: gdy klatki są stale za długie, zmniejsza rozdzielczość obrazu,
+ * a gdy jest zapas, wraca krok po kroku do pełnej.
+ */
+export class ResolutionGovernor {
+  static readonly STEPS = [1, 0.85, 0.72, 0.6] as const;
+  #step = 0;
+  #time = 0;
+  #frames = 0;
+  #calmTime = 0;
+  #wasSlow = false;
+  /** Po nieudanym powrocie do wyższej rozdzielczości następna próba czeka dłużej. */
+  #patience = 8;
+
+  constructor(private readonly targetFps: number) {}
+
+  get scale(): number {
+    return ResolutionGovernor.STEPS[this.#step] ?? 1;
+  }
+
+  /** Zwraca true, gdy skala się zmieniła. */
+  update(elapsed: number): boolean {
+    // Pojedyncze długie przerwy (ukryta karta, wczytywanie) nie świadczą o wydajności.
+    if (elapsed > 0.25) {
+      return false;
+    }
+    this.#time += elapsed;
+    this.#frames++;
+    if (this.#time < 1.5) {
+      return false;
+    }
+    const fps = this.#frames / this.#time;
+    const window = this.#time;
+    this.#time = 0;
+    this.#frames = 0;
+    const isSlow = fps < this.targetFps * 0.87;
+    // Pojedyncze zacięcie nie wystarcza. Dopiero drugi wolny pomiar z rzędu zmniejsza obraz.
+    const isStillSlow = isSlow && this.#wasSlow;
+    this.#wasSlow = isSlow;
+    if (isStillSlow && this.#step < ResolutionGovernor.STEPS.length - 1) {
+      if (this.#calmTime > 0 && this.#calmTime < 6) {
+        this.#patience = Math.min(120, this.#patience * 2);
+      }
+      this.#calmTime = 0;
+      this.#step++;
+      return true;
+    }
+    this.#calmTime = fps >= this.targetFps * 0.97 ? this.#calmTime + window : 0;
+    if (this.#step > 0 && this.#calmTime > this.#patience) {
+      this.#calmTime = 0.001;
+      this.#step--;
+      return true;
+    }
+    return false;
+  }
+}

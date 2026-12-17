@@ -1,0 +1,92 @@
+{
+  "space": "glTF right-handed metres, Root local",
+  "sockets": {
+    "Lock_Target": {
+      "parent": "Door_L",
+      "lockedPosition": [
+        -1.002,
+        1.46,
+        2.983
+      ]
+    },
+    "Interact_Code": [
+      -0.985,
+      0,
+      5.35
+    ],
+    "Module_Socket": [
+      0.836,
+      0.734,
+      -2.11
+    ],
+    "Interact_Module": [
+      0.52,
+      0.1,
+      -1.1
+    ],
+    "Module_Mount": {
+      "asset": "Restore_Module",
+      "local": [
+        0,
+        0,
+        0
+      ]
+    },
+    "Pickup_Grip": {
+      "asset": "Restore_Module",
+      "local": [
+        0,
+        0.194,
+        0.024
+      ]
+    }
+  },
+  "hinges": {
+    "Door_L": {
+      "pivot": [
+        -1.33,
+        1.45,
+        2.94
+      ],
+      "rotationYDeg": -110
+    },
+    "Door_R": {
+      "pivot": [
+        1.33,
+        1.45,
+        2.94
+      ],
+      "rotationYDeg": 110
+    }
+  },
+  "cutaway": {
+    "fadeSeconds": 0.38,
+    "always": [
+      "Roof",
+      "Lights_Roof",
+      "Header"
+    ],
+    "whenCameraLeft": [
+      "Wall_L",
+      "Posts_L",
+      "Light_Cages_L",
+      "Lights_L"
+    ],
+    "whenCameraRight": [
+      "Wall_R",
+      "Posts_R",
+      "Light_Cages_R",
+      "Lights_R"
+    ],
+    "whenCameraBehind": [
+      "Rear_Header",
+      "Wall_Back"
+    ],
+    "ifOccluding": [
+      "Door_L",
+      "Door_R",
+      "Hinges_L",
+      "Hinges_R"
+    ]
+  }
+}

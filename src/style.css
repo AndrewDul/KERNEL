@@ -8,8 +8,13 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #10131a;
+  overscroll-behavior: none;
+  background: #05070f;
   color: #e8ebf2;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 #render-canvas {
@@ -18,37 +23,88 @@ body {
   display: block;
   width: 100%;
   height: 100%;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.panel {
-  position: relative;
-  box-sizing: border-box;
-  max-width: 40rem;
-  max-height: 100%;
-  overflow: auto;
-  padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
-    max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+#overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  background: #05070f;
+  text-align: center;
 }
 
-#status[data-state='ready'] {
-  color: #6fe3b4;
+#overlay h1 {
+  margin: 0;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+}
+
+#status {
+  margin: 0;
 }
 
 #status[data-state='error'] {
   color: #ff9a8f;
 }
 
-dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.35rem 1rem;
+#progress {
+  width: min(18rem, 70vw);
+  accent-color: #45e0ff;
 }
 
-dt {
-  color: #9aa3b5;
-}
-
-dd {
+#help {
+  position: fixed;
+  left: max(1rem, env(safe-area-inset-left));
+  bottom: max(1rem, env(safe-area-inset-bottom));
   margin: 0;
-  overflow-wrap: anywhere;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.5rem;
+  background: rgb(5 7 15 / 65%);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+#settings {
+  position: fixed;
+  top: max(0.75rem, env(safe-area-inset-top));
+  right: max(0.75rem, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.5rem;
+  background: rgb(5 7 15 / 65%);
+  font-size: 0.85rem;
+}
+
+#settings select {
+  padding: 0.2rem 0.3rem;
+  border: 1px solid rgb(69 224 255 / 35%);
+  border-radius: 0.35rem;
+  background: #0b1120;
+  color: inherit;
+  font: inherit;
+}
+
+.for-touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .for-mouse {
+    display: none;
+  }
+
+  .for-touch {
+    display: inline;
+  }
 }

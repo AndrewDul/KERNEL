@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@types/node": "24.19.5",
     "babylonjs-gltf2interface": "9.40.0",
     "eslint": "10.17.0",
     "typescript": "6.0.3",

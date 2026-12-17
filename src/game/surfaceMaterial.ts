@@ -1,0 +1,253 @@
+import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase.js';
+import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines.js';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
+import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer.js';
+import type { SubMesh } from '@babylonjs/core/Meshes/subMesh.js';
+import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
+import type { Scene } from '@babylonjs/core/scene.js';
+import { FOG_COLOR, type Atmosphere } from './atmosphere.js';
+
+export type SurfaceKind = 'map' | 'wet-floor' | 'character';
+
+const DEFINITIONS = `
+uniform vec4 kScene;      // czas, deszcz, szerokość kadru w metrach, promień odsłonięcia Pixa
+uniform vec3 kFocus;
+uniform vec3 kHero;
+uniform vec4 kCaveAreas[6];
+uniform vec4 kCaveOpen;
+uniform sampler2D kSpillMap;
+uniform sampler2D kSurfaceMap;
+#ifdef KERNEL_WET
+uniform sampler2D kMirrorLow;
+uniform sampler2D kMirrorHigh;
+uniform mat4 kMirrorLowMatrix;
+uniform mat4 kMirrorHighMatrix;
+#endif
+
+float kHash(vec2 p){ return fract(sin(dot(p, vec2(37.7, 16.3))) * 14337.93); }
+
+float kNoise(vec2 p){
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(kHash(i), kHash(i + vec2(1.0, 0.0)), f.x),
+             mix(kHash(i + vec2(0.0, 1.0)), kHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+vec3 kSpillAt(vec2 xz){ return pow(texture2D(kSpillMap, xz / 128.0 + 0.5).rgb, vec3(0.72)) * 1.35; }
+
+float kWalkable(vec2 xz){ return texture2D(kSurfaceMap, (xz + 64.0) / 128.0).g; }
+
+bool kInside(vec2 p, vec4 area, float margin){
+  return all(greaterThan(p, area.xy - margin)) && all(lessThan(p, area.zw + margin));
+}
+
+/** Jaka część powierzchni zostaje widoczna: 1 cała, 0 nic. */
+float kVisible(vec3 p){
+  float visible = visibility;
+#ifdef KERNEL_MAP
+  // Miejsce podłogi zasłonięte przez ten punkt, bo kamera patrzy wzdłuż (-1, -1, -1).
+  vec2 behind = p.xz - p.y;
+  if (p.y > 1.0) {
+    // Zostają ściany w głębi pokoju, a przy krawędziach bliższych kamerze znika wszystko.
+    for (int i = 0; i < 6; i++) {
+      float open = i < 2 ? kCaveOpen.x : (i < 4 ? kCaveOpen.y : kCaveOpen.z);
+      if (open > 0.0 && kInside(behind, kCaveAreas[i], 0.2)
+          && !(p.y < 3.8 && kInside(p.xz + 0.25, kCaveAreas[i], 0.2))) {
+        visible = min(visible, 1.0 - open);
+      }
+    }
+    // Wysokie ściany kosza po stronie kamery rozstępują się wokół Pixa.
+    if (max(p.x, p.z) > 61.8) {
+      vec2 offset = behind - (kHero.xz - kHero.y);
+      vec2 onScreen = vec2(offset.x - offset.y, (offset.x + offset.y) * 0.57735) * 0.70711;
+      float wall = smoothstep(kScene.w, kScene.w * 1.6, length(onScreen));
+      // Ściana znika tylko tam, gdzie widać za nią podłogę: posadzkę albo platformę 2,4 m.
+      // Pod hałdami podłogi nie ma, więc bez tego warunku widać by było pustkę.
+      float floorBehind = max(kWalkable(behind), kWalkable(behind + 2.4));
+      visible = min(visible, max(wall, 1.0 - floorBehind));
+    }
+  }
+#endif
+  return visible;
+}
+
+#ifdef KERNEL_WET
+vec2 kRipple(vec2 p){
+  vec2 cell = floor(p);
+  float seed = kHash(cell);
+  float age = fract(0.86 * kScene.x + seed * 146.0);
+  vec2 delta = fract(p) - 0.5 + 0.28 * (vec2(seed, kHash(cell.yx + 19.0)) - 0.5);
+  float d = length(delta);
+  float edge = d - age * 0.33;
+  return delta / (d + 0.001) * sin(edge * 113.0) * exp(-33.0 * abs(edge)) * (1.0 - age);
+}
+#endif
+`;
+
+const DISCARD = `
+float kShown = kVisible(vPositionW);
+if (kShown < 0.999) {
+  float kDither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  if (kShown <= kDither) { discard; }
+}
+`;
+
+/** Krople na mokrej podłodze marszczą normalną, więc zniekształcają odbicia neonów. */
+const RIPPLES = `
+#ifdef KERNEL_WET
+// Pod dachem jest sucho: mapa wysokości widzi tam coś powyżej podłogi.
+float kExposed = step(texture2D(kSurfaceMap, (vPositionW.xz + 64.0) / 128.0).r, vPositionW.y + 0.7);
+// Z daleka kręgi byłyby mniejsze od piksela i tylko by migotały.
+float kDrizzle = kScene.y * kExposed * clamp(1.5 - kScene.z / 30.0, 0.0, 1.0);
+vec2 kRing = vec2(0.0);
+if (kDrizzle > 0.0) {
+  kRing = (kRipple(vPositionW.xz * 1.52) + kRipple(vPositionW.zx * 2.32 + 18.16) * 0.68) * kDrizzle;
+}
+vec2 kSlope = normalW.xz * 0.075 + kRing * 0.012;
+normalW = normalize(normalW + vec3(kRing.x, 0.0, kRing.y) * 0.1);
+#endif
+`;
+
+const LIGHT = `
+vec3 kSpill = kSpillAt(vPositionW.xz);
+#ifdef KERNEL_WET
+  vec4 kAt = vPositionW.y > 1.2
+    ? kMirrorHighMatrix * vec4(vPositionW.x, 2.418, vPositionW.z, 1.0)
+    : kMirrorLowMatrix * vec4(vPositionW.x, 0.018, vPositionW.z, 1.0);
+  vec2 kUv = kAt.xy / kAt.w * 0.5 + 0.5 + kSlope * vec2(1.0, 1.96) * clamp(15.0 / kScene.z, 0.24, 1.6);
+  vec2 kBlur = vec2(0.0009, 0.003 + roughness * 0.009);
+  float kLod = roughness * 2.2;
+  vec3 kMirror;
+  if (vPositionW.y > 1.2) {
+    kMirror = textureLod(kMirrorHigh, kUv, kLod).rgb * 0.36
+      + (textureLod(kMirrorHigh, kUv + kBlur, kLod).rgb + textureLod(kMirrorHigh, kUv - kBlur, kLod).rgb) * 0.22
+      + (textureLod(kMirrorHigh, kUv + 2.0 * kBlur, kLod).rgb + textureLod(kMirrorHigh, kUv - 2.0 * kBlur, kLod).rgb) * 0.1;
+  } else {
+    kMirror = textureLod(kMirrorLow, kUv, kLod).rgb * 0.36
+      + (textureLod(kMirrorLow, kUv + kBlur, kLod).rgb + textureLod(kMirrorLow, kUv - kBlur, kLod).rgb) * 0.22
+      + (textureLod(kMirrorLow, kUv + 2.0 * kBlur, kLod).rgb + textureLod(kMirrorLow, kUv - 2.0 * kBlur, kLod).rgb) * 0.1;
+  }
+  float kOcclusion = aoOut.ambientOcclusionColor.r;
+  float kWet = clamp(1.17 - roughness * 1.75, 0.06, 0.97) * kOcclusion * mix(0.6, 1.0, kExposed);
+  // Cień ma tylko jedno światło, a aggShadow jest średnią ze wszystkich.
+  float kLit = clamp(aggShadow * numLights - numLights + 1.0, 0.0, 1.0);
+  vec3 kPlate = pow(max(albedoOpacityOut.surfaceAlbedo, vec3(0.0)), vec3(0.4545));
+  float kMist = 0.2 + 1.0 * kNoise(vPositionW.xz * 0.11) + 0.5 * kNoise(vPositionW.zx * 0.31 + 7.0);
+  finalIrradiance = kPlate * vec3(0.088, 0.118, 0.172) * kMist * (0.78 + 0.26 * kOcclusion) * mix(0.42, 1.0, kLit);
+  finalDiffuse *= 0.35;
+  finalRadianceScaled = kWet * vec3(0.73, 0.72, 0.82) * kMirror * 1.5;
+  finalRadianceScaled += vec3(0.28, 0.45, 0.66) * max(0.0, kRing.x + kRing.y) * 0.4 * kWet;
+  finalEmissive = kSpill * (0.55 + 0.6 * kPlate) * 0.95;
+#else
+  // Poświata neonów przy ziemi oświetla stojące obok przedmioty i postacie.
+  float kNear = exp(-max(vPositionW.y - 0.3, 0.0) * 0.22);
+  finalEmissive += (surfaceAlbedo + colorSpecularEnvironmentReflectance) * kSpill * kNear * KERNEL_SPILL;
+#endif
+`;
+
+const FINISH = `
+float kRim = max(abs(vPositionW.x), abs(vPositionW.z));
+float kDrift = kNoise(vPositionW.xz * 0.07 + vec2(kScene.x * 0.05, -kScene.x * 0.03));
+float kFog = 1.0 - exp(-max(2.6 - vPositionW.y, 0.0) * 0.03 * (0.4 + 1.2 * kDrift));
+// Za murami mgła gęstnieje, żeby zabudowa łagodnie ginęła w oddali.
+kFog = mix(kFog, 0.82, smoothstep(66.0, 112.0, kRim));
+finalColor.rgb = mix(finalColor.rgb, KERNEL_FOG + kSpillAt(vPositionW.xz) * 0.12 * step(kRim, 62.0), kFog);
+// Głębia względem punktu obserwacji, potrzebna do okluzji otoczenia.
+finalColor.a = dot(vPositionW - kFocus, vec3(-0.57735));
+`;
+
+/** Dodaje do materiału PBR z paczki mokrą podłogę, odsłanianie, poświatę neonów i mgłę. */
+export class SurfacePlugin extends MaterialPluginBase {
+  constructor(
+    material: PBRMaterial,
+    private readonly kind: SurfaceKind,
+    private readonly atmosphere: () => Atmosphere | undefined,
+  ) {
+    // Reguła nie rozpoznaje PBRMaterial jako pochodnej Material.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
+    super(material, 'KernelSurface', 200, { KERNEL_WET: false, KERNEL_MAP: false }, true, true);
+  }
+
+  override getClassName(): string {
+    return 'SurfacePlugin';
+  }
+
+  override isCompatible(): boolean {
+    return true;
+  }
+
+  override prepareDefines(defines: MaterialDefines): void {
+    defines['KERNEL_WET'] = this.kind === 'wet-floor';
+    defines['KERNEL_MAP'] = this.kind !== 'character';
+  }
+
+  override isReadyForSubMesh(): boolean {
+    const state = this.atmosphere();
+    return state !== undefined && state.spill.isReady() && state.surface.isReady();
+  }
+
+  override getSamplers(samplers: string[]): void {
+    samplers.push('kSpillMap', 'kSurfaceMap');
+    if (this.kind === 'wet-floor') {
+      samplers.push('kMirrorLow', 'kMirrorHigh');
+    }
+  }
+
+  override getUniforms(): { externalUniforms: string[] } {
+    return {
+      externalUniforms: [
+        'kScene',
+        'kFocus',
+        'kHero',
+        'kCaveAreas',
+        'kCaveOpen',
+        'kMirrorLowMatrix',
+        'kMirrorHighMatrix',
+      ],
+    };
+  }
+
+  override bindForSubMesh(
+    _buffer: UniformBuffer,
+    _scene: Scene,
+    _engine: AbstractEngine,
+    subMesh: SubMesh,
+  ): void {
+    const effect = subMesh.effect;
+    const state = this.atmosphere();
+    if (effect === null || state === undefined) {
+      return;
+    }
+    effect.setFloat4('kScene', state.time, state.rain, state.viewWidth, state.heroRadius);
+    effect.setVector3('kFocus', state.focus);
+    effect.setVector3('kHero', state.hero);
+    effect.setFloatArray4('kCaveAreas', state.caveAreas);
+    effect.setFloatArray4('kCaveOpen', state.caveOpen);
+    effect.setTexture('kSpillMap', state.spill);
+    effect.setTexture('kSurfaceMap', state.surface);
+    if (this.kind === 'wet-floor') {
+      effect.setTexture('kMirrorLow', state.mirrors[0]);
+      effect.setTexture('kMirrorHigh', state.mirrors[1]);
+      effect.setMatrix('kMirrorLowMatrix', state.mirrorMatrices[0]);
+      effect.setMatrix('kMirrorHighMatrix', state.mirrorMatrices[1]);
+    }
+  }
+
+  override getCustomCode(shaderType: string): Record<string, string> | null {
+    if (shaderType !== 'fragment') {
+      return null;
+    }
+    const constants = `
+#define KERNEL_FOG vec3(${FOG_COLOR.join(', ')})
+#define KERNEL_SPILL ${this.kind === 'character' ? '0.9' : '2.2'}
+`;
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: constants + DEFINITIONS,
+      CUSTOM_FRAGMENT_MAIN_BEGIN: DISCARD,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: RIPPLES,
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: LIGHT,
+      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: FINISH,
+    };
+  }
+}

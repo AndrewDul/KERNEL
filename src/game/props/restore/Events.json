@@ -1,0 +1,131 @@
+{
+  "fps": 24,
+  "timeUnit": "seconds",
+  "start": "LOCKED",
+  "successSequence": [
+    "CODE_ACCEPTED",
+    "UNLOCK",
+    "DOORS_OPEN",
+    "OPEN"
+  ],
+  "failureSequence": [
+    "CODE_DENIED",
+    "LOCKED"
+  ],
+  "clips": {
+    "LOCKED": {
+      "duration": 0.5,
+      "loop": false,
+      "hold": true
+    },
+    "CODE_DENIED": {
+      "duration": 0.75,
+      "loop": false,
+      "hold": false
+    },
+    "CODE_ACCEPTED": {
+      "duration": 0.16666666666666666,
+      "loop": false,
+      "hold": false
+    },
+    "UNLOCK": {
+      "duration": 0.5,
+      "loop": false,
+      "hold": false
+    },
+    "DOORS_OPEN": {
+      "duration": 1.8333333333333333,
+      "loop": false,
+      "hold": false
+    },
+    "OPEN": {
+      "duration": 0.5,
+      "loop": false,
+      "hold": true
+    }
+  },
+  "events": [
+    {
+      "event": "GREEN_OPEN_PADLOCK",
+      "frame": 0,
+      "sequenceTime": 0.0,
+      "clip": "CODE_ACCEPTED",
+      "localTime": 0.0
+    },
+    {
+      "event": "HANDLES_START",
+      "frame": 4,
+      "sequenceTime": 0.16666666666666666,
+      "clip": "UNLOCK",
+      "localTime": 0.0
+    },
+    {
+      "event": "RODS_START",
+      "frame": 7,
+      "sequenceTime": 0.2916666666666667,
+      "clip": "UNLOCK",
+      "localTime": 0.125
+    },
+    {
+      "event": "BOLTS_RETRACT",
+      "frame": 8,
+      "sequenceTime": 0.3333333333333333,
+      "clip": "UNLOCK",
+      "localTime": 0.16666666666666666
+    },
+    {
+      "event": "UNLOCKED",
+      "frame": 16,
+      "sequenceTime": 0.6666666666666666,
+      "clip": "DOORS_OPEN",
+      "localTime": 0.0
+    },
+    {
+      "event": "LEFT_LEAF_START",
+      "frame": 16,
+      "sequenceTime": 0.6666666666666666,
+      "clip": "DOORS_OPEN",
+      "localTime": 0.0
+    },
+    {
+      "event": "RIGHT_LEAF_START",
+      "frame": 19,
+      "sequenceTime": 0.7916666666666666,
+      "clip": "DOORS_OPEN",
+      "localTime": 0.125
+    },
+    {
+      "event": "LAMPS_ON",
+      "frame": 20,
+      "sequenceTime": 0.8333333333333334,
+      "clip": "DOORS_OPEN",
+      "localTime": 0.16666666666666666
+    },
+    {
+      "event": "LEFT_LEAF_STOP",
+      "frame": 57,
+      "sequenceTime": 2.375,
+      "clip": "DOORS_OPEN",
+      "localTime": 1.7083333333333333
+    },
+    {
+      "event": "FULL_OPEN",
+      "frame": 60,
+      "sequenceTime": 2.5,
+      "clip": "DOORS_OPEN",
+      "localTime": 1.8333333333333333
+    },
+    {
+      "event": "DISABLE_ENTRY_BLOCKER",
+      "frame": 60,
+      "sequenceTime": 2.5,
+      "clip": "DOORS_OPEN",
+      "localTime": 1.8333333333333333
+    }
+  ],
+  "deniedFlashMinima": [
+    0.125,
+    0.375,
+    0.625
+  ]
+}

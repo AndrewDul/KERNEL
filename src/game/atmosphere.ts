@@ -1,0 +1,35 @@
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture.js';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+
+/** Kolor mgły w przestrzeni liniowej. */
+export const FOG_COLOR: readonly [number, number, number] = [0.022, 0.034, 0.075];
+
+/**
+ * Stan wspólny dla wszystkich materiałów mapy i postaci, aktualizowany raz na klatkę.
+ * Shadery czytają stąd odsłonięcie jaskiń, deszcz, mgłę i odbicia.
+ */
+export class Atmosphere {
+  time = 0;
+  /** Siła deszczu od 0 do 1. */
+  rain = 1;
+  /** Punkt, na który patrzy kamera. Względem niego liczona jest głębia. */
+  readonly focus = new Vector3();
+  /** Punkt, wokół którego przednie ściany kosza stają się przejrzyste (tułów Pixa). */
+  readonly hero = new Vector3();
+  heroRadius = 5;
+  viewWidth = 10;
+  /** Po dwa prostokąty na jaskinię (pokoje i korytarz): minX, minZ, maxX, maxZ. */
+  readonly caveAreas = new Float32Array(24);
+  /** Odsłonięcie jaskiń od 0 (zamknięta) do 1 (otwarta). */
+  readonly caveOpen = new Float32Array(4);
+  readonly mirrorMatrices = [Matrix.Identity(), Matrix.Identity()] as const;
+
+  constructor(
+    /** Barwna poświata neonów zapisana w paczce mapy. */
+    readonly spill: BaseTexture,
+    /** Wysokość najwyższej powierzchni widzianej z góry. */
+    readonly surface: BaseTexture,
+    /** Odbicia na poziomach 0 m i 2,4 m. */
+    readonly mirrors: readonly [BaseTexture, BaseTexture],
+  ) {}
+}

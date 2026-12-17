@@ -1,0 +1,129 @@
+import {
+  createWalker,
+  shortestAngle,
+  stepWalker,
+  type Gait,
+  type Vec2,
+  type Walker,
+} from '../movement.js';
+import type { NavGrid } from '../navGrid.js';
+import { Navigator } from '../navigator.js';
+import type { Pathfinder } from '../pathfinder.js';
+
+/** Krok symulacji. Długie klatki są dzielone, żeby postać nie przeskoczyła ściany. */
+const LONGEST_STEP = 1 / 30;
+/** Poniżej tego kąta postać rusza bez wcześniejszego obrotu w miejscu. */
+const ALIGNED = 0.35;
+/** Co ile metrów trasa jest sprawdzana, czy nie opuszcza dozwolonego obszaru. */
+const PROBE = 0.2;
+
+/** Postać NPC, która chodzi po wyznaczonym obszarze tymi samymi zasadami co Pix. */
+export class Stroller {
+  readonly walker: Walker;
+  readonly gait: Gait;
+  readonly #grid: NavGrid;
+  readonly #pathfinder: Pathfinder;
+  readonly #navigator: Navigator;
+  readonly #isAllowed: (x: number, z: number) => boolean;
+  #isTurning = false;
+
+  constructor(
+    grid: NavGrid,
+    pathfinder: Pathfinder,
+    start: Vec2 & { yaw: number },
+    gait: Gait,
+    isAllowed: (x: number, z: number) => boolean,
+  ) {
+    this.#grid = grid;
+    this.#pathfinder = pathfinder;
+    this.#navigator = new Navigator(pathfinder);
+    this.#isAllowed = isAllowed;
+    this.gait = { ...gait };
+    this.walker = createWalker(grid, start.x, start.z, start.yaw);
+  }
+
+  get isMoving(): boolean {
+    return this.#navigator.isActive;
+  }
+
+  get isTurning(): boolean {
+    return this.#isTurning;
+  }
+
+  get speed(): number {
+    return Math.hypot(this.walker.velocityX, this.walker.velocityZ);
+  }
+
+  /** Rusza do miejsca, jeśli cała droga leży w dozwolonym obszarze. */
+  goTo(target: Vec2): boolean {
+    if (!this.#isAllowed(target.x, target.z)) {
+      return false;
+    }
+    const route = this.#pathfinder.find(this.walker, target);
+    if (route?.exact !== true || !this.#staysInside(route.points)) {
+      return false;
+    }
+    this.#navigator.follow(route);
+    this.#isTurning = true;
+    return true;
+  }
+
+  stop(): void {
+    this.#navigator.cancel();
+    this.#isTurning = false;
+  }
+
+  update(elapsed: number): void {
+    const steps = Math.max(1, Math.ceil(Math.min(elapsed, 0.1) / LONGEST_STEP));
+    const dt = Math.min(elapsed, 0.1) / steps;
+    if (dt <= 0) {
+      return;
+    }
+    for (let i = 0; i < steps; i++) {
+      if (this.#turnFirst(dt)) {
+        continue;
+      }
+      const direction = this.#navigator.steer(this.walker, dt);
+      stepWalker(this.walker, direction, this.#grid, this.#pathfinder.obstacles, dt, this.gait);
+    }
+  }
+
+  /** Przed wyruszeniem postać obraca się w miejscu w stronę pierwszego odcinka trasy. */
+  #turnFirst(dt: number): boolean {
+    const next = this.#navigator.next;
+    if (!this.#isTurning || next === undefined) {
+      this.#isTurning = false;
+      return false;
+    }
+    const { walker, gait } = this;
+    const wanted = Math.atan2(next.x - walker.x, next.z - walker.z);
+    const angle = shortestAngle(walker.yaw, wanted);
+    if (Math.abs(angle) < ALIGNED) {
+      this.#isTurning = false;
+      return false;
+    }
+    const limit = gait.maxTurn * 0.7 * dt;
+    walker.yaw += Math.max(-limit, Math.min(limit, angle));
+    walker.velocityX = 0;
+    walker.velocityZ = 0;
+    return true;
+  }
+
+  #staysInside(points: readonly Vec2[]): boolean {
+    let from: Vec2 = this.walker;
+    for (const to of points) {
+      const length = Math.hypot(to.x - from.x, to.z - from.z);
+      const count = Math.ceil(length / PROBE);
+      for (let i = 1; i <= count; i++) {
+        const share = i / count;
+        if (
+          !this.#isAllowed(from.x + (to.x - from.x) * share, from.z + (to.z - from.z) * share)
+        ) {
+          return false;
+        }
+      }
+      from = to;
+    }
+    return true;
+  }
+}

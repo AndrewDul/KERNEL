@@ -4,16 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="icon" href="data:," />
-    <title>KERNEL 3D: strona kontrolna</title>
+    <title>KERNEL 3D</title>
   </head>
   <body>
     <canvas id="render-canvas"></canvas>
-    <main class="panel">
-      <h1>KERNEL 3D</h1>
-      <p id="status" role="status" data-state="starting">Uruchamianie Babylon.js…</p>
-      <dl id="details"></dl>
+    <main id="overlay">
+      <h1>KERNEL</h1>
+      <p id="status" role="status">Wczytywanie The Bin…</p>
+      <progress id="progress" max="1" value="0" aria-label="Postęp wczytywania"></progress>
     </main>
-    <noscript>Ta strona wymaga JavaScript.</noscript>
+    <p id="help" hidden>
+      <span class="for-mouse">Kliknij lub przytrzymaj: ruch · WASD: ruch · kółko: zoom</span>
+      <span class="for-touch">Dotknij lub przytrzymaj: ruch · dwa palce: zoom</span>
+    </p>
+    <label id="settings" hidden>
+      Jakość
+      <select id="quality"></select>
+    </label>
+    <noscript>Ta gra wymaga JavaScript.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
