@@ -11,9 +11,10 @@ import type { NavGrid } from '../src/game/navGrid.js';
 import { Navigator } from '../src/game/navigator.js';
 import { Pathfinder } from '../src/game/pathfinder.js';
 import { batchLinks } from '../src/game/glbBatch.js';
-import { PIX_START } from '../src/game/start.js';
 import { createNavGrid } from '../src/game/world.js';
 
+/** Otwarta przestrzeń między podjazdem a wejściem do C02. */
+const OPEN_GROUND = { x: 24, z: -1 } as const;
 const MODELS = new URL('../public/assets/models/', import.meta.url);
 
 /** Postać stojąca na otwartej przestrzeni niedaleko startu Pixa. */
@@ -54,12 +55,12 @@ function walkTo(walker: Walker, points: [number, number][]): void {
 }
 
 describe('ruch po The Bin', () => {
-  it('Pix startuje na wolnej podłodze', () => {
-    expect(grid.clearance(PIX_START.x, PIX_START.z)).toBeGreaterThan(1);
+  it('na otwartej przestrzeni jest wolna podłoga', () => {
+    expect(grid.clearance(OPEN_GROUND.x, OPEN_GROUND.z)).toBeGreaterThan(1);
   });
 
   it('Pix wchodzi podjazdem na platformę 2,4 m', () => {
-    const walker = createWalker(grid, PIX_START.x, PIX_START.z, 0);
+    const walker = createWalker(grid, OPEN_GROUND.x, OPEN_GROUND.z, 0);
     walkTo(walker, [
       [91, 55.3],
       [96.5, 48],
@@ -136,7 +137,7 @@ describe('trasa po wskazaniu celu', () => {
   it('prowadzi kolejno przez wszystkie dziewięć pokoi i z powrotem', () => {
     const rooms = readCaves(layout).flatMap((cave) => cave.rooms);
     expect(rooms).toHaveLength(9);
-    const walker = createWalker(grid, PIX_START.x, PIX_START.z, 0);
+    const walker = createWalker(grid, OPEN_GROUND.x, OPEN_GROUND.z, 0);
     for (const room of rooms) {
       // Środek pokoju z niewielkim przesunięciem, bo w samym środku może stać ściana.
       const x = (room.minX + room.maxX) / 2;
@@ -144,14 +145,14 @@ describe('trasa po wskazaniu celu', () => {
       expect(navigate(walker, pathfinder, x, z), `pokój ${room.name}`).toBe(true);
       expect(Math.hypot(walker.x - x, walker.z - z)).toBeLessThan(0.1);
     }
-    expect(navigate(walker, pathfinder, PIX_START.x, PIX_START.z)).toBe(true);
+    expect(navigate(walker, pathfinder, OPEN_GROUND.x, OPEN_GROUND.z)).toBe(true);
   }, 60_000);
 
   it('wchodzi podjazdem na platformę i schodzi z niej', () => {
-    const walker = createWalker(grid, PIX_START.x, PIX_START.z, 0);
+    const walker = createWalker(grid, OPEN_GROUND.x, OPEN_GROUND.z, 0);
     expect(navigate(walker, pathfinder, 44.3, -32.5)).toBe(true);
     expect(walker.y).toBeCloseTo(2.4, 2);
-    expect(navigate(walker, pathfinder, PIX_START.x, PIX_START.z)).toBe(true);
+    expect(navigate(walker, pathfinder, OPEN_GROUND.x, OPEN_GROUND.z)).toBe(true);
     expect(walker.y).toBeLessThan(0.3);
   });
 
@@ -161,7 +162,7 @@ describe('trasa po wskazaniu celu', () => {
   });
 
   it('dla niedostępnego punktu wybiera najbliższe osiągalne miejsce', () => {
-    const walker = createWalker(grid, PIX_START.x, PIX_START.z, 0);
+    const walker = createWalker(grid, OPEN_GROUND.x, OPEN_GROUND.z, 0);
     // Ściana za jaskinią C02.
     const route = pathfinder.find(walker, { x: 62, z: 0 });
     const goal = route?.points.at(-1);
@@ -173,12 +174,12 @@ describe('trasa po wskazaniu celu', () => {
 
   it('zmiana celu w drodze działa od razu', () => {
     const navigator = new Navigator(pathfinder);
-    const walker = createWalker(grid, PIX_START.x, PIX_START.z, 0);
+    const walker = createWalker(grid, OPEN_GROUND.x, OPEN_GROUND.z, 0);
     navigator.goTo(walker, { x: 10, z: -1 });
     for (let i = 0; i < 60; i++) {
       stepWalker(walker, navigator.steer(walker, 1 / 60), grid, [BYSTANDER], 1 / 60);
     }
-    expect(walker.x).toBeLessThan(PIX_START.x - 0.5);
+    expect(walker.x).toBeLessThan(OPEN_GROUND.x - 0.5);
     navigator.goTo(walker, { x: walker.x, z: 12 });
     expect(navigator.steer(walker, 1 / 60).z).toBeGreaterThan(0.5);
   });

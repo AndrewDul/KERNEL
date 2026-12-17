@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { clampToWorld, clampZoom, farthestZoom, ZOOM } from '../src/game/cameraRig.js';
+import {
+  clampToWorld,
+  clampZoom,
+  farthestZoom,
+  leadFor,
+  LOOK_AHEAD,
+  ZOOM,
+} from '../src/game/cameraRig.js';
+import { GAME_SCALE } from '../src/game/gameScale.js';
 import { FixedStep } from '../src/game/fixedStep.js';
 import { keyboardDirection, PointerGestures, type Point } from '../src/game/input.js';
 import { Interactions } from '../src/game/interactions.js';
-import { screenToWorld, shortestAngle } from '../src/game/movement.js';
+import { RUN_SPEED, screenToWorld, shortestAngle, WALK_SPEED } from '../src/game/movement.js';
 import { chooseQuality, ResolutionGovernor } from '../src/game/quality.js';
 import { screenToPlane } from '../src/game/view.js';
 
@@ -86,6 +94,42 @@ describe('granice kamery', () => {
   it('w środku mapy kamera patrzy dokładnie na Pixa', () => {
     const focus = clampToWorld(new Vector3(24, 0.5, -1), ZOOM.start, 16 / 9);
     expect([focus.x, focus.z]).toEqual([24, -1]);
+  });
+});
+
+describe('kamera wyprzedzająca ruch', () => {
+  it('stojący Pix jest w środku kadru', () => {
+    expect(leadFor({ x: 0, z: 0 })).toEqual({ x: 0, z: 0 });
+    expect(leadFor({ x: 0.05, z: -0.05 })).toEqual({ x: 0, z: 0 });
+  });
+
+  it('marsz przesuwa kadr o 10%, a bieg o 15% w stronę ruchu na ekranie', () => {
+    // Ruch wzdłuż (+1, 0, −1) to czyste przesunięcie w prawo ekranu.
+    const right = leadFor({ x: WALK_SPEED * Math.SQRT1_2, z: -WALK_SPEED * Math.SQRT1_2 });
+    expect(right.x).toBeCloseTo(LOOK_AHEAD.walk);
+    expect(right.z).toBeCloseTo(0);
+    // Ruch wzdłuż (−1, 0, −1) oddala od kamery, czyli prowadzi w górę ekranu.
+    const up = leadFor({ x: -RUN_SPEED * Math.SQRT1_2, z: -RUN_SPEED * Math.SQRT1_2 });
+    expect(up.x).toBeCloseTo(0);
+    expect(up.z).toBeCloseTo(LOOK_AHEAD.run);
+  });
+
+  it('zmiana kierunku zmienia tylko kierunek przesunięcia, nie jego długość', () => {
+    for (let angle = 0; angle < 2 * Math.PI; angle += 0.3) {
+      const lead = leadFor({
+        x: Math.cos(angle) * WALK_SPEED,
+        z: Math.sin(angle) * WALK_SPEED,
+      });
+      expect(Math.hypot(lead.x, lead.z)).toBeCloseTo(LOOK_AHEAD.walk);
+    }
+  });
+
+  it('na starcie Pix zajmuje około 12–16% wysokości ekranu', () => {
+    // Pionowa sylwetka w rzucie izometrycznym jest skrócona o cos(35,26°).
+    const height = 0.91 * GAME_SCALE.pix * Math.sqrt(2 / 3);
+    const share = height / ZOOM.start;
+    expect(share).toBeGreaterThan(0.11);
+    expect(share).toBeLessThan(0.16);
   });
 });
 
@@ -172,4 +216,29 @@ it('kliknięcie w pobliżu wybiera najbliższy obiekt interaktywny', () => {
   expect(() => {
     interactions.add(item('a', 4));
   }).toThrow();
+});
+
+it('kliknięcie trafia w to, co widać w kadrze, a przyciski akcji pokazują to, co jest blisko', () => {
+  const interactions = new Interactions();
+  const performed: string[] = [];
+  let isUsable = true;
+  interactions.add({
+    id: 'lampka',
+    kind: 'other',
+    x: 0,
+    y: 1,
+    z: 0,
+    pickRadius: 0.3,
+    reach: 1,
+    label: () => (isUsable ? 'prompt.lampOn' : undefined),
+    perform: () => performed.push('lampka'),
+  });
+  // Promień widzenia przez lampkę na wysokości 1 m trafia w podłogę metr za nią.
+  expect(interactions.pick({ x: -1, y: 0, z: -1 })?.id).toBe('lampka');
+  expect(interactions.pick({ x: 0, y: 0, z: 0 })).toBeUndefined();
+  expect(interactions.nearby({ x: 0.8, z: 0 }).map(({ id }) => id)).toEqual(['lampka']);
+  expect(interactions.nearby({ x: 2, z: 0 })).toEqual([]);
+  isUsable = false;
+  expect(interactions.nearby({ x: 0.8, z: 0 })).toEqual([]);
+  expect(interactions.pick({ x: -1, y: 0, z: -1 })).toBeUndefined();
 });

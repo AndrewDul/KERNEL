@@ -1,3 +1,4 @@
+import type { TextKey } from '../i18n/index.js';
 import type { Vec2 } from './movement.js';
 
 export type InteractionKind =
@@ -7,13 +8,26 @@ export type InteractionKind =
 export interface Interactable extends Vec2 {
   id: string;
   kind: InteractionKind;
+  /** Wysokość środka obiektu. Obiekt z wysokością klika się tam, gdzie widać go w kadrze. */
+  y?: number;
   /** Promień klikalnego obszaru w metrach. */
   pickRadius: number;
   /** Dokładny kształt klikalnego obszaru, gdy koło nie wystarcza. */
   contains?: (point: Vec2) => boolean;
   /** Miejsce, w którym Pix staje, i kierunek, w którym patrzy. Bez niego akcja rusza od razu. */
   approach?: Vec2 & { yaw: number };
+  /** Nazwa akcji na przycisku. Undefined oznacza, że teraz nie da się jej wykonać. */
+  label?: () => TextKey | undefined;
+  /** Z tej odległości w metrach gra pokazuje przycisk akcji. Bez niej obiekt tylko się klika. */
+  reach?: number;
+  /** Pix rusza w stronę obiektu albo z tego rezygnuje. Mól zatrzymuje się wtedy i czeka. */
+  onSelect?: (isSelected: boolean) => void;
   perform: () => void;
+}
+
+/** Wskazane miejsce. Wysokość pozwala sprawdzić, co widać pod kursorem nad podłogą. */
+export interface PickPoint extends Vec2 {
+  y?: number;
 }
 
 /** Spis obiektów interaktywnych. */
@@ -31,12 +45,19 @@ export class Interactions {
     this.#items.delete(id);
   }
 
-  /** Najbliższy obiekt, w którego obszar trafia wskazany punkt podłogi. */
-  pick(point: Vec2): Interactable | undefined {
+  get(id: string): Interactable | undefined {
+    return this.#items.get(id);
+  }
+
+  /** Najbliższy obiekt, w którego obszar trafia wskazany punkt. */
+  pick(point: PickPoint): Interactable | undefined {
     let best: Interactable | undefined;
     let bestDistance = Infinity;
     for (const item of this.#items.values()) {
-      const distance = Math.hypot(item.x - point.x, item.z - point.z);
+      if (!isAvailable(item)) {
+        continue;
+      }
+      const distance = distanceFromView(item, point);
       if (distance < bestDistance && (item.contains?.(point) ?? distance <= item.pickRadius)) {
         best = item;
         bestDistance = distance;
@@ -44,4 +65,41 @@ export class Interactions {
     }
     return best;
   }
+
+  /** Obiekty z przyciskiem akcji w zasięgu Pixa, od najbliższego. */
+  nearby(pix: Vec2): Interactable[] {
+    return [...this.#items.values()]
+      .map((item) => ({ item, distance: distanceTo(item, pix) }))
+      .filter(
+        ({ item, distance }) =>
+          item.reach !== undefined && distance <= item.reach && isAvailable(item),
+      )
+      .sort((a, b) => a.distance - b.distance)
+      .map(({ item }) => item);
+  }
+}
+
+function isAvailable(item: Interactable): boolean {
+  return item.label === undefined || item.label() !== undefined;
+}
+
+function distanceTo(item: Interactable, pix: Vec2): number {
+  const spot = item.approach ?? item;
+  return Math.min(
+    Math.hypot(item.x - pix.x, item.z - pix.z),
+    Math.hypot(spot.x - pix.x, spot.z - pix.z),
+  );
+}
+
+/** Odległość obiektu od promienia widzenia, który biegnie przez wskazany punkt. */
+function distanceFromView(item: Interactable, point: PickPoint): number {
+  const dx = item.x - point.x;
+  const dz = item.z - point.z;
+  if (item.y === undefined || point.y === undefined) {
+    return Math.hypot(dx, dz);
+  }
+  // Kamera patrzy wzdłuż (−1, −1, −1), więc przesunięcie po tej osi nic nie zmienia w kadrze.
+  const dy = item.y - point.y;
+  const along = (dx + dy + dz) / 3;
+  return Math.hypot(dx - along, dy - along, dz - along);
 }

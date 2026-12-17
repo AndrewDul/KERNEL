@@ -6,15 +6,20 @@ const STANCE_SHARE = 0.5;
 
 /** Wymiary kroku zależne od długości nóg postaci, w metrach. */
 export interface StepShape {
-  /** Największa droga ciała nad stojącą stopą. */
+  /** Największa droga ciała nad stojącą stopą. Ta i następna wartość dotyczą modelu w skali 1. */
   longestStance: number;
   /** Wysokość uniesienia stopy. */
   lift: number;
-  /** Lekkie ugięcie kolan w marszu. Bez niego wyprostowana noga nie sięga do końca kroku. */
+  /**
+   * Lekkie ugięcie kolan w marszu. Bez niego wyprostowana noga nie sięga do końca kroku.
+   * Obniża ciało wewnątrz węzła postaci, więc skala modelu działa na nie sama.
+   */
   crouch: number;
 }
 
 export const PIX_STEP: StepShape = { longestStance: 0.22, lift: 0.055, crouch: 0.022 };
+/** W biegu krok jest dłuższy, a między podporami obie stopy są chwilę w powietrzu. */
+export const PIX_RUN_STEP: StepShape = { longestStance: 0.27, lift: 0.1, crouch: 0.03 };
 
 interface Leg {
   thigh: TransformNode;
@@ -49,10 +54,14 @@ export type FloorHeight = (x: number, z: number) => number;
  */
 export class Legs {
   readonly #legs: Leg[];
-  readonly #shape: StepShape;
+  /** Skala modelu (GAME_SCALE). Krok w świecie jest tyle razy dłuższy i wyższy. */
+  readonly #size: number;
+  /** Można podmienić, gdy postać zmienia chód w bieg. */
+  shape: StepShape;
 
-  constructor(find: (name: string) => TransformNode, shape: StepShape = PIX_STEP) {
-    this.#shape = shape;
+  constructor(find: (name: string) => TransformNode, shape: StepShape = PIX_STEP, size = 1) {
+    this.shape = shape;
+    this.#size = size;
     this.#legs = (['L', 'R'] as const).map((side) => ({
       thigh: find(`Thigh_${side}`),
       knee: find(`Knee_${side}`),
@@ -68,7 +77,7 @@ export class Legs {
 
   /** O ile metrów obniżyć ciało w tej klatce. */
   crouch(weight: number): number {
-    return this.#shape.crouch * weight;
+    return this.shape.crouch * weight;
   }
 
   /** Zapomina miejsca stóp, na przykład gdy postać wraca do kadru w innym miejscu. */
@@ -86,13 +95,14 @@ export class Legs {
     }
     const speed = Math.hypot(stride.velocityX, stride.velocityZ);
     const perCycle = speed / stride.rate;
-    const share = Math.min(STANCE_SHARE, this.#shape.longestStance / Math.max(perCycle, 0.001));
+    const longest = this.shape.longestStance * this.#size;
+    const share = Math.min(STANCE_SHARE, longest / Math.max(perCycle, 0.001));
     // Ciało przebywa w czasie podporu drogę perCycle * share, więc stopa ląduje
     // o połowę tej drogi przed biodrem.
     const ahead = (share / stride.rate) * 0.5;
     const reach = new Vector3(stride.velocityX * ahead, 0, stride.velocityZ * ahead);
     for (const leg of this.#legs) {
-      solveLeg(leg, stride, reach, share, this.#shape.lift, floorHeight);
+      solveLeg(leg, stride, reach, share, this.shape.lift * this.#size, floorHeight);
     }
   }
 }
@@ -146,33 +156,56 @@ function solveLeg(
 
 /** Przesuwa stopę o `shift`, zginając biodro i kolano, i zachowuje jej ustawienie. */
 function bend(leg: Leg, shift: Vector3): void {
-  const hip = leg.thigh.getAbsolutePosition().clone();
-  const knee = leg.knee.getAbsolutePosition().clone();
-  const ankle = leg.ankle.getAbsolutePosition().clone();
-  const footRotation = leg.ankle.absoluteRotationQuaternion.clone();
+  const ankle = leg.ankle.getAbsolutePosition();
+  // Kolano zostaje w płaszczyźnie, w której zgina je klip.
+  const pole = leg.knee.getAbsolutePosition().subtract(leg.thigh.getAbsolutePosition());
+  bendLimb(leg, ankle.add(shift), leg.ankle.absoluteRotationQuaternion.clone(), pole);
+}
+
+/** Dwa odcinki ręki albo nogi: staw górny, środkowy i końcowy. */
+export interface Limb {
+  thigh: TransformNode;
+  knee: TransformNode;
+  ankle: TransformNode;
+}
+
+/**
+ * Zgina kończynę tak, żeby jej koniec znalazł się w `target` z obrotem `rotation`. Staw
+ * środkowy odchyla się w stronę `pole`. Gdy cel jest za daleko, kończyna tylko się prostuje.
+ */
+export function bendLimb(
+  limb: Limb,
+  target: Vector3,
+  rotation: Quaternion,
+  pole: Vector3,
+): void {
+  const hip = limb.thigh.getAbsolutePosition().clone();
+  const knee = limb.knee.getAbsolutePosition().clone();
+  const ankle = limb.ankle.getAbsolutePosition();
   const upper = Vector3.Distance(hip, knee);
   const lower = Vector3.Distance(knee, ankle);
-  const toTarget = ankle.add(shift).subtractInPlace(hip);
-  const length = Math.min(toTarget.length(), (upper + lower) * 0.998);
+  const toTarget = target.subtract(hip);
+  const length = Math.max(
+    Math.abs(upper - lower) + 0.001,
+    Math.min(toTarget.length(), (upper + lower) * 0.998),
+  );
   toTarget.normalize();
 
-  // Kolano zostaje w płaszczyźnie, w której zgina je klip.
-  const pole = knee.subtract(hip);
-  pole.subtractInPlace(toTarget.scale(Vector3.Dot(pole, toTarget)));
-  if (pole.lengthSquared() < 1e-8) {
+  const aside = pole.subtract(toTarget.scale(Vector3.Dot(pole, toTarget)));
+  if (aside.lengthSquared() < 1e-8) {
     return;
   }
-  pole.normalize();
+  aside.normalize();
   const along = (upper * upper - lower * lower + length * length) / (2 * length);
-  const aside = Math.sqrt(Math.max(0, upper * upper - along * along));
-  const newKnee = hip.add(toTarget.scale(along)).addInPlace(pole.scale(aside));
+  const out = Math.sqrt(Math.max(0, upper * upper - along * along));
+  const newKnee = hip.add(toTarget.scale(along)).addInPlace(aside.scale(out));
   const newAnkle = hip.add(toTarget.scale(length));
 
-  rotateTowards(leg.thigh, knee.subtract(hip), newKnee.subtract(hip));
-  const movedKnee = leg.knee.getAbsolutePosition().clone();
-  const movedAnkle = leg.ankle.getAbsolutePosition().clone();
-  rotateTowards(leg.knee, movedAnkle.subtract(movedKnee), newAnkle.subtract(movedKnee));
-  setWorldRotation(leg.ankle, footRotation);
+  rotateTowards(limb.thigh, knee.subtract(hip), newKnee.subtract(hip));
+  const movedKnee = limb.knee.getAbsolutePosition().clone();
+  const movedAnkle = limb.ankle.getAbsolutePosition().clone();
+  rotateTowards(limb.knee, movedAnkle.subtract(movedKnee), newAnkle.subtract(movedKnee));
+  setWorldRotation(limb.ankle, rotation);
 }
 
 function rotateTowards(node: TransformNode, from: Vector3, to: Vector3): void {
@@ -181,12 +214,12 @@ function rotateTowards(node: TransformNode, from: Vector3, to: Vector3): void {
   setWorldRotation(node, turn.multiply(node.absoluteRotationQuaternion));
 }
 
-function setWorldRotation(node: TransformNode, rotation: Quaternion): void {
+/** Ustawia obrót węzła w świecie i od razu odświeża wszystko, co od niego zależy. */
+export function setWorldRotation(node: TransformNode, rotation: Quaternion): void {
   const parent = node.parent as TransformNode;
   node.rotationQuaternion = Quaternion.Inverse(parent.absoluteRotationQuaternion)
     .multiply(rotation)
     .normalize();
-  // Dzieci korzystają z tej macierzy jeszcze w tej samej klatce.
   updateMatrices(node);
 }
 

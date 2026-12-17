@@ -2,7 +2,6 @@ export type QualityName = 'high' | 'medium' | 'low';
 
 export interface Quality {
   name: QualityName;
-  label: string;
   map: 'The_Bin.glb' | 'The_Bin_Lite.glb';
   /** Największa gęstość pikseli, w której gra rysuje obraz. */
   pixelRatio: number;
@@ -27,7 +26,6 @@ export interface Quality {
 export const QUALITY: Readonly<Record<QualityName, Quality>> = {
   high: {
     name: 'high',
-    label: 'Wysoka',
     map: 'The_Bin.glb',
     pixelRatio: 1.5,
     msaa: 4,
@@ -45,7 +43,6 @@ export const QUALITY: Readonly<Record<QualityName, Quality>> = {
   },
   medium: {
     name: 'medium',
-    label: 'Średnia',
     map: 'The_Bin_Lite.glb',
     pixelRatio: 1.25,
     msaa: 2,
@@ -63,7 +60,6 @@ export const QUALITY: Readonly<Record<QualityName, Quality>> = {
   },
   low: {
     name: 'low',
-    label: 'Niska',
     map: 'The_Bin_Lite.glb',
     pixelRatio: 1.25,
     msaa: 1,

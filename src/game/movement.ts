@@ -1,3 +1,4 @@
+import { GAME_SCALE } from './gameScale.js';
 import type { NavGrid } from './navGrid.js';
 
 export interface Vec2 {
@@ -21,7 +22,10 @@ export interface Obstacle extends Vec2 {
 
 /** Prędkość Pixa w m/s. Dobrana do długości jego nóg, żeby stopy się nie ślizgały. */
 export const WALK_SPEED = 1.7;
-export const PIX_RADIUS = 0.32;
+/** Bieg włączany klawiszem Ctrl albo przyciskiem na ekranie. */
+export const RUN_SPEED = 3.3;
+/** Promień kolizji Pixa: 0,32 m w modelu w skali 1. */
+export const PIX_RADIUS = 0.32 * GAME_SCALE.pix;
 
 /** Sposób poruszania się postaci. */
 export interface Gait {
@@ -40,6 +44,8 @@ export const PIX_GAIT: Gait = {
   turnRate: 12,
   maxTurn: 9,
 };
+
+export const PIX_RUN_GAIT: Gait = { ...PIX_GAIT, speed: RUN_SPEED, acceleration: 13 };
 
 /** Dopuszczalne wejście w przeszkodę wynikające z dokładności siatki. */
 const TOLERANCE = 0.04;

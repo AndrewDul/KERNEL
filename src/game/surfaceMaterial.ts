@@ -9,6 +9,13 @@ import { FOG_COLOR, type Atmosphere } from './atmosphere.js';
 
 export type SurfaceKind = 'map' | 'wet-floor' | 'character';
 
+/**
+ * Podłoga w pomieszczeniach jaskiń, w tym w domu Móla. Na zewnątrz wszystko zostaje mokre.
+ * `reflection` to część siły odbić z zewnątrz (0,3 znaczy o 70% słabiej), `roughness` dodaje
+ * matowości, a `diffuse` decyduje, ile własnej tekstury podłogi widać.
+ */
+export const INDOOR_FLOOR = { reflection: 0.3, roughness: 0.3, diffuse: 0.62, top: 1 } as const;
+
 const DEFINITIONS = `
 uniform vec4 kScene;      // czas, deszcz, szerokość kadru w metrach, promień odsłonięcia Pixa
 uniform vec3 kFocus;
@@ -73,6 +80,20 @@ float kVisible(vec3 p){
 }
 
 #ifdef KERNEL_WET
+/**
+ * Czy punkt podłogi leży w pomieszczeniu jaskini: 1 w środku, 0 na zewnątrz, z łagodnym
+ * przejściem w wejściu. Zależy tylko od miejsca, a nie od tego, gdzie stoi Pix.
+ */
+float kIndoor(vec2 p){
+  float inside = 0.0;
+  for (int i = 0; i < 6; i++) {
+    vec4 area = kCaveAreas[i];
+    vec2 depth = min(p - area.xy, area.zw - p);
+    inside = max(inside, smoothstep(-0.3, 0.6, min(depth.x, depth.y)));
+  }
+  return inside;
+}
+
 vec2 kRipple(vec2 p){
   vec2 cell = floor(p);
   float seed = kHash(cell);
@@ -97,7 +118,9 @@ if (kShown < 0.999) {
 const RIPPLES = `
 #ifdef KERNEL_WET
 // Pod dachem jest sucho: mapa wysokości widzi tam coś powyżej podłogi.
-float kExposed = step(texture2D(kSurfaceMap, (vPositionW.xz + 64.0) / 128.0).r, vPositionW.y + 0.7);
+float kInRoom = vPositionW.y < KERNEL_ROOM_TOP ? kIndoor(vPositionW.xz) : 0.0;
+float kExposed = step(texture2D(kSurfaceMap, (vPositionW.xz + 64.0) / 128.0).r, vPositionW.y + 0.7)
+  * (1.0 - kInRoom);
 // Z daleka kręgi byłyby mniejsze od piksela i tylko by migotały.
 float kDrizzle = kScene.y * kExposed * clamp(1.5 - kScene.z / 30.0, 0.0, 1.0);
 vec2 kRing = vec2(0.0);
@@ -116,8 +139,10 @@ vec3 kSpill = kSpillAt(vPositionW.xz);
     ? kMirrorHighMatrix * vec4(vPositionW.x, 2.418, vPositionW.z, 1.0)
     : kMirrorLowMatrix * vec4(vPositionW.x, 0.018, vPositionW.z, 1.0);
   vec2 kUv = kAt.xy / kAt.w * 0.5 + 0.5 + kSlope * vec2(1.0, 1.96) * clamp(15.0 / kScene.z, 0.24, 1.6);
-  vec2 kBlur = vec2(0.0009, 0.003 + roughness * 0.009);
-  float kLod = roughness * 2.2;
+  // W pomieszczeniach podłoga jest bardziej matowa: odbicia są rozmyte i słabsze.
+  float kRough = min(1.0, roughness + KERNEL_ROOM_ROUGHNESS * kInRoom);
+  vec2 kBlur = vec2(0.0009, 0.003 + kRough * 0.009);
+  float kLod = kRough * 2.2;
   vec3 kMirror;
   if (vPositionW.y > 1.2) {
     kMirror = textureLod(kMirrorHigh, kUv, kLod).rgb * 0.36
@@ -129,13 +154,15 @@ vec3 kSpill = kSpillAt(vPositionW.xz);
       + (textureLod(kMirrorLow, kUv + 2.0 * kBlur, kLod).rgb + textureLod(kMirrorLow, kUv - 2.0 * kBlur, kLod).rgb) * 0.1;
   }
   float kOcclusion = aoOut.ambientOcclusionColor.r;
-  float kWet = clamp(1.17 - roughness * 1.75, 0.06, 0.97) * kOcclusion * mix(0.6, 1.0, kExposed);
+  float kWet = clamp(1.17 - roughness * 1.75, 0.06, 0.97) * kOcclusion * mix(0.6, 1.0, kExposed)
+    * mix(1.0, KERNEL_ROOM_REFLECTION, kInRoom);
   // Cień ma tylko jedno światło, a aggShadow jest średnią ze wszystkich.
   float kLit = clamp(aggShadow * numLights - numLights + 1.0, 0.0, 1.0);
   vec3 kPlate = pow(max(albedoOpacityOut.surfaceAlbedo, vec3(0.0)), vec3(0.4545));
   float kMist = 0.2 + 1.0 * kNoise(vPositionW.xz * 0.11) + 0.5 * kNoise(vPositionW.zx * 0.31 + 7.0);
   finalIrradiance = kPlate * vec3(0.088, 0.118, 0.172) * kMist * (0.78 + 0.26 * kOcclusion) * mix(0.42, 1.0, kLit);
-  finalDiffuse *= 0.35;
+  // Sucha podłoga w pomieszczeniach pokazuje więcej własnej tekstury.
+  finalDiffuse *= mix(0.35, KERNEL_ROOM_DIFFUSE, kInRoom);
   finalRadianceScaled = kWet * vec3(0.73, 0.72, 0.82) * kMirror * 1.5;
   finalRadianceScaled += vec3(0.28, 0.45, 0.66) * max(0.0, kRing.x + kRing.y) * 0.4 * kWet;
   finalEmissive = kSpill * (0.55 + 0.6 * kPlate) * 0.95;
@@ -241,6 +268,10 @@ export class SurfacePlugin extends MaterialPluginBase {
     const constants = `
 #define KERNEL_FOG vec3(${FOG_COLOR.join(', ')})
 #define KERNEL_SPILL ${this.kind === 'character' ? '0.9' : '2.2'}
+#define KERNEL_ROOM_REFLECTION ${INDOOR_FLOOR.reflection.toFixed(3)}
+#define KERNEL_ROOM_ROUGHNESS ${INDOOR_FLOOR.roughness.toFixed(3)}
+#define KERNEL_ROOM_DIFFUSE ${INDOOR_FLOOR.diffuse.toFixed(3)}
+#define KERNEL_ROOM_TOP ${INDOOR_FLOOR.top.toFixed(3)}
 `;
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: constants + DEFINITIONS,

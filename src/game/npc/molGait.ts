@@ -1,11 +1,15 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+import { BodyPoser, createBodyPose, isNeutral } from '../animation/bodyPose.js';
 import { Legs, updateMatrices, type FloorHeight, type StepShape } from '../legs.js';
 import { requireNode } from '../models.js';
 
 /** Krótkie nogi Móla: droga ciała nad stopą, uniesienie stopy i ugięcie kolan w metrach. */
 const STEP: StepShape = { longestStance: 0.1, lift: 0.03, crouch: 0.026 };
-/** Droga w metrach na dwa kroki. Tempo kroków wynika z prędkości, więc stopy się nie ślizgają. */
+/**
+ * Droga na dwa kroki w modelu w skali 1. Tempo kroków wynika z prędkości i skali Móla,
+ * więc stopy się nie ślizgają.
+ */
 const STRIDE = 0.2;
 const BLEND_RATE = 7;
 
@@ -37,15 +41,22 @@ export class MolGait {
   readonly #elbows: readonly [Joint, Joint];
   readonly #legJoints: Joint[];
   readonly #legs: Legs;
+  readonly #poser: BodyPoser;
+  /** Ułożenie nakładane na chód i odpoczynek podczas pracy przy biurku. */
+  readonly pose = createBodyPose();
+  #isPosed = false;
   #phase = 0;
   #weight = 0;
   #rate = 1;
   #time = 0;
   #look = 0;
   #turn = 0;
+  readonly #size: number;
 
-  constructor(root: TransformNode, nodes: ReadonlyMap<string, TransformNode>) {
+  /** `size` to skala modelu ustawiona na `root`. */
+  constructor(root: TransformNode, nodes: ReadonlyMap<string, TransformNode>, size = 1) {
     this.#root = root;
+    this.#size = size;
     updateMatrices(root);
     const facing = Quaternion.Inverse(root.absoluteRotationQuaternion);
     const joint = (name: string): Joint => {
@@ -82,16 +93,20 @@ export class MolGait {
       sole.setAbsolutePosition(under);
       soles.set(`Socket_Foot_${side}`, sole);
     }
-    this.#legs = new Legs((name) => soles.get(name) ?? requireNode(nodes, name), STEP);
+    this.#legs = new Legs((name) => soles.get(name) ?? requireNode(nodes, name), STEP, size);
+    this.#poser = new BodyPoser(root, nodes, (metres) => {
+      this.#cog.position.y -= metres;
+    });
   }
 
   /** `turning` to prędkość obrotu w rad/s. Przy obrocie w miejscu Mól też przestępuje. */
   advance(dt: number, speed: number, turning: number): void {
     this.#time += dt;
-    const pace = Math.max(speed, Math.min(0.16, Math.abs(turning) * 0.1));
-    const wanted = Math.min(1, pace / 0.12);
+    const size = this.#size;
+    const pace = Math.max(speed, Math.min(0.16 * size, Math.abs(turning) * 0.1 * size));
+    const wanted = Math.min(1, pace / (0.12 * size));
     this.#weight += (wanted - this.#weight) * (1 - Math.exp(-BLEND_RATE * dt));
-    this.#rate = Math.max(0.9, pace / STRIDE);
+    this.#rate = Math.max(0.9, pace / (STRIDE * size));
     this.#phase = (this.#phase + dt * this.#rate) % 1;
     this.#turn += (turning - this.#turn) * (1 - Math.exp(-6 * dt));
     // Rozglądanie: suma dwóch powolnych fal nie powtarza się w zauważalnym rytmie.
@@ -106,6 +121,10 @@ export class MolGait {
 
   /** Zapisuje pozę. Wywoływać po ustawieniu położenia modelu w tej klatce. */
   apply(velocityX: number, velocityZ: number, floorAt: FloorHeight): void {
+    if (this.#isPosed) {
+      this.#poser.restore();
+      this.#isPosed = false;
+    }
     const w = this.#weight;
     const step = this.#phase * 2 * Math.PI;
     const breath = Math.sin(this.#time * 1.7);
@@ -149,6 +168,10 @@ export class MolGait {
       },
       floorAt,
     );
+    if (!isNeutral(this.pose)) {
+      this.#poser.apply(this.pose);
+      this.#isPosed = true;
+    }
   }
 }
 

@@ -39,6 +39,10 @@ export function keyboardDirection(pressed: ReadonlySet<string>): ScreenDirection
   return length === 0 ? { x: 0, y: 0 } : { x: x / length, y: y / length };
 }
 
+/** Bieg trwa, dopóki klawisz jest wciśnięty. Krótsze naciśnięcie włącza albo wyłącza go na stałe. */
+const RUN_KEYS = new Set(['ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight']);
+const TAP_TIME = 250;
+
 export interface Point {
   x: number;
   y: number;
@@ -163,6 +167,10 @@ export class GameInput {
   readonly #pressed = new Set<string>();
   readonly #listeners = new AbortController();
   readonly #gestures: PointerGestures;
+  /** Bieg włączony na stałe przyciskiem albo krótkim naciśnięciem klawisza. */
+  isRunLocked = false;
+  #isActive = true;
+  #runPressedAt = 0;
 
   constructor(canvas: HTMLCanvasElement, actions: PointerActions) {
     this.#gestures = new PointerGestures(actions);
@@ -172,6 +180,23 @@ export class GameInput {
 
   get direction(): ScreenDirection {
     return keyboardDirection(this.#pressed);
+  }
+
+  get isRunning(): boolean {
+    return this.isRunLocked || this.#isRunHeld;
+  }
+
+  get #isRunHeld(): boolean {
+    return [...RUN_KEYS].some((code) => this.#pressed.has(code));
+  }
+
+  /** Nieaktywne sterowanie pomija klawisze i dotyk, na przykład w menu. */
+  set isActive(isActive: boolean) {
+    if (this.#isActive !== isActive) {
+      this.#isActive = isActive;
+      this.#pressed.clear();
+      this.#gestures.reset();
+    }
   }
 
   get held(): Point | undefined {
@@ -196,17 +221,46 @@ export class GameInput {
       'keydown',
       (event) => {
         // Strzałki w rozwijanej liście jakości wybierają pozycję, a nie kierunek ruchu.
-        if (event.target instanceof HTMLSelectElement) {
+        if (!this.#isActive || event.target instanceof HTMLSelectElement) {
           return;
         }
-        if (KEYS.has(event.code) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (RUN_KEYS.has(event.code)) {
+          if (!event.repeat) {
+            this.#runPressedAt = event.timeStamp;
+          }
+          this.#pressed.add(event.code);
+        } else if (KEYS.has(event.code) && !event.metaKey && !event.altKey) {
+          // Z wciśniętym Ctrl Pix biegnie, więc skróty przeglądarki z WASD nie działają w grze.
           this.#pressed.add(event.code);
           event.preventDefault();
         }
       },
       { signal },
     );
-    window.addEventListener('keyup', (event) => this.#pressed.delete(event.code), { signal });
+    window.addEventListener(
+      'keyup',
+      (event) => {
+        const wasPressed = this.#pressed.delete(event.code);
+        if (
+          wasPressed &&
+          RUN_KEYS.has(event.code) &&
+          event.timeStamp - this.#runPressedAt < TAP_TIME
+        ) {
+          this.isRunLocked = !this.isRunLocked;
+        }
+      },
+      { signal },
+    );
+    // Ctrl+W zamyka kartę i strona nie może tego wyłączyć. Przeglądarka najpierw jednak zapyta.
+    window.addEventListener(
+      'beforeunload',
+      (event) => {
+        if (this.#isActive && this.#isRunHeld) {
+          event.preventDefault();
+        }
+      },
+      { signal },
+    );
     window.addEventListener(
       'blur',
       () => {
@@ -236,7 +290,7 @@ export class GameInput {
     canvas.addEventListener(
       'pointerdown',
       (event) => {
-        if (event.pointerType !== 'touch' && event.button !== 0) {
+        if (!this.#isActive || (event.pointerType !== 'touch' && event.button !== 0)) {
           return;
         }
         if (document.activeElement instanceof HTMLElement) {

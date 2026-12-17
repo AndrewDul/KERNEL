@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { en } from '../src/i18n/en.js';
+import { chooseLanguage } from '../src/i18n/index.js';
+import { pl } from '../src/i18n/pl.js';
+import {
+  catsMissing,
+  codeDigit,
+  currentHint,
+  currentObjective,
+  inventory,
+  mainTasks,
+  sideTasks,
+} from '../src/game/story/quests.js';
+import { newStory, parseStory } from '../src/game/story/state.js';
+import { Trail } from '../src/game/story/trail.js';
+
+const placeholders = (text: string): string[] => (text.match(/\{\w+\}/g) ?? []).sort();
+
+describe('teksty gry', () => {
+  it('polska i angielska wersja mają te same klucze i te same wstawki', () => {
+    expect(Object.keys(pl).sort()).toEqual(Object.keys(en).sort());
+    for (const [key, text] of Object.entries(en)) {
+      expect(placeholders(pl[key as keyof typeof en]), key).toEqual(placeholders(text));
+      expect(text.trim(), key).not.toBe('');
+    }
+  });
+
+  it('wybór gracza ma pierwszeństwo przed językiem przeglądarki', () => {
+    expect(chooseLanguage('en', 'pl-PL')).toBe('en');
+    expect(chooseLanguage(null, 'pl-PL')).toBe('pl');
+    expect(chooseLanguage('xx', 'de-DE')).toBe('en');
+  });
+});
+
+describe('misje', () => {
+  it('cel prowadzi gracza przez cały rozdział', () => {
+    const story = newStory(() => 0.5);
+    const goal = (): string | undefined => currentObjective(story).goal;
+    expect(goal()).toBe('mol');
+    story.talkedMol = true;
+    expect(goal()).toBe('note');
+    expect(currentHint(story)).toBe('hint.frag1');
+    story.frag1 = true;
+    expect(goal()).toBe('block');
+    story.carriedBlock = 1;
+    expect(goal()).toBe('plate');
+    story.carriedBlock = null;
+    story.blocksPlaced = [0, 1, 2];
+    expect(goal()).toBe('guardian');
+    expect(currentHint(story)).toBe('hint.frag2b');
+    story.frag2 = true;
+    expect(goal()).toBe('container');
+    expect(currentHint(story)).toBe('hint.lock1');
+    story.knowsLock = true;
+    expect(currentHint(story)).toBe('hint.lock2');
+    story.containerOpen = true;
+    expect(goal()).toBe('module');
+    story.hasModule = true;
+    expect(goal()).toBe('mol');
+    story.returned = true;
+    expect(goal()).toBeUndefined();
+    expect(mainTasks(story).every(({ isDone }) => isDone)).toBe(true);
+  });
+
+  it('kod ma dwie cyfry, a drugą zna robot', () => {
+    for (const random of [0, 0.5, 0.999]) {
+      const story = newStory(() => random);
+      expect(story.code).toBe(10 + codeDigit(story));
+      expect(codeDigit(story)).toBeGreaterThanOrEqual(0);
+      expect(codeDigit(story)).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it('zadania poboczne i ekwipunek pokazują to, co gracz już ma', () => {
+    const story = newStory();
+    expect(sideTasks(story)).toEqual([]);
+    expect(inventory(story)).toEqual([]);
+    story.catQuest = true;
+    story.catsHome = ['CAT_01', 'CAT_04'];
+    story.batteries = 3;
+    story.fileFound = true;
+    expect(catsMissing(story)).toBe(4);
+    expect(sideTasks(story).map(({ key }) => key)).toEqual([
+      'side.cats',
+      'task.file',
+      'task.fileFix',
+    ]);
+    expect(inventory(story)).toMatchObject([{ key: 'inv.battery', count: 3 }]);
+  });
+});
+
+describe('zapis gry', () => {
+  it('odczytuje własny zapis i pomija uszkodzony', () => {
+    const story = newStory();
+    story.pix = { x: 1, z: 2, yaw: 0 };
+    expect(parseStory(JSON.stringify(story))).toEqual(story);
+    expect(parseStory(null)).toBeUndefined();
+    expect(parseStory('{')).toBeUndefined();
+    expect(parseStory(JSON.stringify({ ...story, code: 99 }))).toBeUndefined();
+    expect(parseStory(JSON.stringify({ ...story, catsHome: 2 }))).toBeUndefined();
+    expect(parseStory(JSON.stringify({ ...story, pix: { x: 'a' } }))).toBeUndefined();
+  });
+});
+
+describe('koty idące za Pixem', () => {
+  it('trzymają odstęp wzdłuż przebytej drogi', () => {
+    const trail = new Trail();
+    const pix = { x: 0, z: 0 };
+    trail.reset(pix);
+    for (let i = 0; i < 100; i++) {
+      pix.x += 0.1;
+      trail.record(pix);
+    }
+    for (let i = 0; i < 10; i++) {
+      pix.z += 0.1;
+      trail.record(pix);
+    }
+    const near = trail.behind(pix, 0.5);
+    expect(near.x).toBeCloseTo(10, 1);
+    expect(near.z).toBeCloseTo(0.5, 1);
+    const far = trail.behind(pix, 2);
+    // Droga jest zapisywana co 20 cm, więc kot lekko ścina zakręt.
+    expect(Math.abs(far.x - 9)).toBeLessThan(0.1);
+    expect(far.z).toBeCloseTo(0, 1);
+  });
+});

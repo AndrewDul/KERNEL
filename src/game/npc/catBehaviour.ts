@@ -1,4 +1,4 @@
-import type { CatConfig } from '../population.config.js';
+import { CAT_MOTION, type CatConfig, type Territory } from '../population.config.js';
 import type { Vec2 } from '../movement.js';
 import { between, type Random } from '../random.js';
 import type { Stroller } from './stroller.js';
@@ -23,18 +23,30 @@ const SHORTEST_WALK = 1;
  * ze stania, a przed ruszeniem zawsze najpierw wstaje.
  */
 export class CatBehaviour {
+  /** Bieżący obszar spacerów. Po zmianie kot sam przejdzie do nowego. */
+  territory: Territory;
   readonly #config: CatConfig;
   readonly #random: Random;
   readonly #stroller: Stroller;
   #activity: CatActivity = 'idle';
   #timer: number;
-  #lastRest: CatActivity | undefined;
+  /** Dwa odpoczynki nigdy nie następują po sobie, więc między nimi kot zawsze się przejdzie. */
+  #hasRested = false;
 
   constructor(config: CatConfig, random: Random, stroller: Stroller) {
     this.#config = config;
     this.#random = random;
     this.#stroller = stroller;
-    this.#timer = between(random, config.idleTime);
+    this.territory = config.home;
+    this.#timer = 0;
+    if (config.start === 'walk' || config.start === 'run') {
+      this.#goSomewhere(config.start === 'run');
+    } else {
+      this.#hasRested = config.start !== 'idle';
+      this.#start(config.start);
+      // Koty zaczynają w różnych momentach swoich zajęć.
+      this.#timer *= 0.3 + 0.7 * random();
+    }
   }
 
   get activity(): CatActivity {
@@ -70,17 +82,16 @@ export class CatBehaviour {
   }
 
   #chooseNext(): void {
-    const roll = this.#random();
-    // Dwa razy z rzędu tak samo nie odpoczywa, więc między odpoczynkami zawsze się przejdzie.
-    if (roll < 0.2 && this.#lastRest === undefined) {
-      this.#lastRest = 'sit';
-      this.#start('sitDown');
-    } else if (roll < 0.36 && this.#lastRest === undefined) {
-      this.#lastRest = 'sleep';
-      this.#start('lieDown');
-    } else {
-      this.#goSomewhere(roll > 0.8);
+    const { walk, run, sit, sleep } = this.#config.habits;
+    const rest = this.#hasRested ? 0 : sit + sleep;
+    let roll = this.#random() * (walk + run + rest);
+    if (roll < rest) {
+      this.#hasRested = true;
+      this.#start(roll < sit ? 'sitDown' : 'lieDown');
+      return;
     }
+    roll -= rest;
+    this.#goSomewhere(roll < run);
   }
 
   #goSomewhere(wantsToRun: boolean): void {
@@ -90,8 +101,8 @@ export class CatBehaviour {
       const distance = Math.hypot(target.x - walker.x, target.z - walker.z);
       const isFarEnough = distance > (wantsToRun ? RUN_DISTANCE : SHORTEST_WALK);
       if (isFarEnough && this.#stroller.goTo(target)) {
-        gait.speed = wantsToRun ? this.#config.runSpeed : this.#config.walkSpeed;
-        this.#lastRest = undefined;
+        gait.speed = wantsToRun ? CAT_MOTION.runSpeed : CAT_MOTION.walkSpeed;
+        this.#hasRested = false;
         this.#start(wantsToRun ? 'run' : 'walk');
         return;
       }
@@ -100,7 +111,7 @@ export class CatBehaviour {
   }
 
   #randomSpot(): Vec2 {
-    const { x, z, radius } = this.#config.home;
+    const { x, z, radius } = this.territory;
     const angle = this.#random() * 2 * Math.PI;
     // Pierwiastek rozkłada punkty równomiernie po całym kole.
     const reach = Math.sqrt(this.#random()) * radius;

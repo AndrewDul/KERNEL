@@ -1,7 +1,11 @@
+import { GAME_SCALE } from './gameScale.js';
 import type { Obstacle, Vec2 } from './movement.js';
 
-/** Odstęp środka postaci od przeszkód na zaplanowanej trasie, w metrach. */
-const WALK_CLEARANCE = 0.42;
+/**
+ * Odstęp środka postaci od przeszkód na zaplanowanej trasie, w metrach. Pix, Mól i koty mają
+ * wspólną mapę tras, więc odstęp rośnie razem z Pixem (0,42 m w skali 1).
+ */
+export const WALK_CLEARANCE = 0.42 * GAME_SCALE.pix;
 const CELL = 0.25;
 /** Dopłata za przejście tuż przy przeszkodzie. Trasa woli środek przejścia. */
 const WALL_COST = 0.8;

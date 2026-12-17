@@ -45,6 +45,16 @@ bool overOpenCave(vec2 p){
   return false;
 }
 
+bool inCave(vec2 p){
+  for (int i = 0; i < 6; i++) {
+    vec4 area = caveAreas[i];
+    if (all(greaterThan(p, area.xy - 0.2)) && all(lessThan(p, area.zw + 0.2))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void main(){
   float time = extent.w;
   bool splash = position.z > 0.5;
@@ -71,8 +81,9 @@ void main(){
   }
   vPoint = vec2(position.x, position.y);
   vKind = splash ? 1.0 + age : 0.0;
-  // Nad odsłoniętym wnętrzem nie pada, choć dachu chwilowo nie widać.
-  if (overOpenCave(xz) || overOpenCave(p.xz - p.y)) {
+  // Nad odsłoniętym wnętrzem nie pada, choć dachu chwilowo nie widać. W pomieszczeniach
+  // nie pada nigdy: kropla, która spadłaby tam na podłogę, a nie na dach, znika.
+  if (overOpenCave(xz) || overOpenCave(p.xz - p.y) || (ground < 1.0 && inCave(xz))) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }

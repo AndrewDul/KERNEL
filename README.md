@@ -1,15 +1,35 @@
 # KERNEL 3D
 
 Jednoosobowa gra 3D w przeglądarce, tworzona od zera w Babylon.js i TypeScript.
-Pix chodzi po mapie The Bin, na której żyją Mól, biały kot i sześć patrolujących MEDUS.
-Kontener RESTORE otwiera się po kliknięciu. Nie ma jeszcze misji, dialogów ani zapisu gry.
+Pix chodzi po mapie The Bin, na której żyją Mól, sześć mechanicznych kotów i sześć patrolujących MEDUS.
+Gra ma rozdział 1 z misją główną i pobocznymi, dialogi po polsku i angielsku, menu oraz zapis
+postępu w przeglądarce. Pix budzi się w domu Móla, gdzie przy lewej ścianie stoi biurko z komputerem.
 
 ## Sterowanie
 
-- Komputer: kliknięcie podłogi wysyła tam Pixa, a przytrzymanie prowadzi go za kursorem.
-  Działają też WASD i strzałki. Kółko myszy zmienia zoom.
-- Telefon: dotknięcie lub przytrzymanie palca prowadzi Pixa, dwa palce zmieniają zoom.
-- Kliknięcie kontenera RESTORE otwiera jego drzwi.
+| Działanie | Komputer | Telefon |
+| --- | --- | --- |
+| ruch | kliknięcie lub przytrzymanie, WASD, strzałki | dotknięcie lub przytrzymanie |
+| bieg | przycisk „Bieg” albo Ctrl lub Shift | przycisk „Bieg” |
+| akcja | kliknięcie przedmiotu, E albo cyfra przy przycisku | dotknięcie przedmiotu lub przycisku |
+| misje | J | przycisk celu u góry |
+| menu | Esc | przycisk menu u góry |
+| zoom | kółko myszy | dwa palce |
+
+Przytrzymany Ctrl lub Shift działa do puszczenia, a krótkie naciśnięcie włącza bieg na stałe.
+Ctrl+W zamyka kartę i strona nie może tego zablokować, dlatego do biegu z WASD wygodniejszy
+jest Shift. Język i jakość grafiki zmienia się w ustawieniach.
+
+## Skala i kamera
+
+Wielkość postaci i przedmiotów ustawia się w `src/game/gameScale.ts`, osobno dla Pixa, Móla,
+kotów, Medus, strażnika, biurka, przedmiotów i modułu Przywróć. Mapa i kontener zostają
+w skali plików. Kod sam dopasowuje do tych liczb kolizje, kroki, siadanie, wysokość lotu
+Medus i zasięgi akcji, a prędkości ruchu się nie zmieniają.
+
+Kamera wyprzedza ruch Pixa o 10% ekranu w marszu i o 15% w biegu (`LOOK_AHEAD`
+w `src/game/cameraRig.ts`). Tam też są granice zoomu (`ZOOM`). Podłoga w pomieszczeniach
+jaskiń jest suchsza niż na zewnątrz (`INDOOR_FLOOR` w `src/game/surfaceMaterial.ts`).
 
 ## Karta graficzna
 
@@ -49,10 +69,15 @@ Adres: <http://localhost:5173/KERNEL/>. Serwer zatrzymuje Ctrl+C.
 - `public/assets/` – zasoby gry, w tym modele GLB w `public/assets/models/`
   Komputer używa mapy `The_Bin.glb`, a telefon i niższe jakości `The_Bin_Lite.glb`.
   Plik `The_Bin_Collision.glb` służy tylko do ruchu.
-- `src/game/population.config.ts` – liczba i trasy MEDUS, wysokość lotu, prędkości, obszary
-  spacerów kota i Móla oraz położenie strażnika i kontenera
+- `src/game/population.config.ts` – liczba i trasy MEDUS, wysokość lotu, prędkości, obszar
+  spacerów Móla oraz położenie strażnika i kontenera, a także lista `CATS`: miejsce startu, promień
+  spacerów i charakter każdego kota od `CAT_01` do `CAT_06`
 - `src/game/npc/` – zachowanie postaci, `src/game/props/` – kontener,
   `src/game/animation/` – odtwarzanie i mieszanie klipów
+- `src/game/home/` – biurko Móla: ekran monitora, pisanie, siadanie, szuflady, lampka i kubek
+- `src/game/story/` – misje, stan i zapis gry, przedmioty fabularne (`places.ts` to ich miejsca)
+- `src/i18n/` – teksty: `pl.ts` i `en.ts` mają te same klucze
+- `src/ui/` – menu, ustawienia, dialogi, misje i przyciski na ekranie
 - `incoming/` – paczki ZIP do sprawdzenia, pomijane przez Git
 
 ## GitHub Actions

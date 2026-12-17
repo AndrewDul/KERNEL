@@ -2,10 +2,14 @@ import { Camera } from '@babylonjs/core/Cameras/camera.js';
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { Scene } from '@babylonjs/core/scene.js';
+import { RUN_SPEED, WALK_SPEED, type Vec2 } from './movement.js';
 import { ELEVATION_SIN, type ViewArea } from './view.js';
 
-/** Wysokość kadru w metrach. */
-export const ZOOM = { closest: 2.6, start: 8, farthest: 34 } as const;
+/**
+ * Wysokość kadru w metrach. Na starcie Pix (około 1,8 m) zajmuje mniej więcej 14% wysokości
+ * ekranu. Najbliżej widać go z bliska przy biurku, najdalej pół mapy.
+ */
+export const ZOOM = { closest: 4, start: 12.5, farthest: 34 } as const;
 /** Największa szerokość kadru w metrach według wytycznych paczki mapy. */
 const WIDEST = 62;
 
@@ -17,6 +21,44 @@ const WORLD_FLOOR = -3;
 const DISTANCE = 170;
 const FOLLOW_RATE = 7;
 const ZOOM_RATE = 9;
+const FRAME_RATE = 3;
+/** O jaką część kadru ujęcie unosi się nad okno rozmowy w poziomie i w pionie. */
+const SHOT_LIFT = { wide: 0.17, tall: 0.27 };
+
+/**
+ * Wyprzedzanie ruchu: o jaką część szerokości i wysokości ekranu kadr przesuwa się w stronę,
+ * w którą idzie Pix. Przy marszu 10%, przy biegu 15%.
+ */
+export const LOOK_AHEAD = { walk: 0.1, run: 0.15 } as const;
+/** Tempo wygładzania: ruszanie jest trochę szybsze od powrotu do środka po zatrzymaniu. */
+const LEAD_RATE = { start: 1.2, settle: 1.0 } as const;
+/** Poniżej tej prędkości w m/s kadr nie wyprzedza Pixa, więc drobne poprawki nic nie zmieniają. */
+const LEAD_MIN_SPEED = 0.15;
+
+/**
+ * Docelowe wyprzedzenie kadru przy danej prędkości Pixa, jako część szerokości (`x`, w prawo)
+ * i wysokości ekranu (`y`, w górę). Ruch rzutuje się na ekran tak jak widzi go kamera.
+ */
+export function leadFor(velocity: Vec2): Vec2 {
+  const speed = Math.hypot(velocity.x, velocity.z);
+  if (speed < LEAD_MIN_SPEED) {
+    return { x: 0, z: 0 };
+  }
+  // Kierunek na ekranie: w prawo i w górę. Droga w głąb ekranu jest skrócona przez pochylenie.
+  const right = (velocity.x - velocity.z) * Math.SQRT1_2;
+  const up = -(velocity.x + velocity.z) * Math.SQRT1_2 * ELEVATION_SIN;
+  const length = Math.hypot(right, up);
+  const walk = Math.min(1, (speed - LEAD_MIN_SPEED) / (WALK_SPEED - LEAD_MIN_SPEED));
+  const run = Math.max(0, Math.min(1, (speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED)));
+  const share = walk * (LOOK_AHEAD.walk + (LOOK_AHEAD.run - LOOK_AHEAD.walk) * run);
+  return { x: (right / length) * share, z: (up / length) * share };
+}
+
+/** Ujęcie scenki: środek i najmniejszy wymiar kadru w metrach. */
+export interface Shot {
+  center: Vector3;
+  size: number;
+}
 
 /** Największa dozwolona wysokość kadru przy danych proporcjach obrazu. */
 export function farthestZoom(aspect: number): number {
@@ -55,6 +97,10 @@ export class CameraRig {
   readonly #offset = new Vector3(1, 1, 1).normalize().scale(DISTANCE);
   #height: number;
   #wantedHeight: number = ZOOM.start;
+  /** Ujęcie narzucone przez scenkę. Zoom gracza wraca po jej zakończeniu. */
+  #shot: Shot | undefined;
+  /** Bieżące, wygładzone wyprzedzenie ruchu jako część szerokości (x) i wysokości (z) kadru. */
+  readonly lead = { x: 0, z: 0 };
 
   constructor(scene: Scene, start: Vector3, aspect: number) {
     this.#height = clampZoom(ZOOM.start, aspect);
@@ -73,21 +119,64 @@ export class CameraRig {
     this.#wantedHeight = clampZoom(this.#wantedHeight * factor, aspect);
   }
 
-  update(target: Vector3, dt: number, aspect: number): void {
-    const wanted = clampZoom(this.#wantedHeight, aspect);
-    this.#height += (wanted - this.#height) * (1 - Math.exp(-ZOOM_RATE * dt));
+  /** Na czas scenki przejmuje kadr. Undefined oddaje go graczowi. */
+  frame(shot: Shot | undefined): void {
+    this.#shot = shot;
+  }
+
+  /** `velocity` to prędkość Pixa w m/s, z której kadr wyprzedza ruch. */
+  update(target: Vector3, dt: number, aspect: number, velocity: Vec2 = { x: 0, z: 0 }): void {
+    const shot = this.#shot;
+    // W pionie obiekt ma się zmieścić na szerokość, dlatego kadr jest wtedy wyższy.
+    const wanted =
+      shot === undefined
+        ? clampZoom(this.#wantedHeight, aspect)
+        : shot.size / Math.min(1, aspect);
+    const rate = shot === undefined ? ZOOM_RATE : FRAME_RATE;
+    this.#height += (wanted - this.#height) * (1 - Math.exp(-rate * dt));
     // Po obrocie telefonu dotychczasowa wysokość kadru może przekraczać nowy limit.
-    this.#height = clampZoom(this.#height, aspect);
+    this.#height = Math.min(farthestZoom(aspect), this.#height);
+    this.#follow(shot === undefined ? leadFor(velocity) : { x: 0, z: 0 }, dt);
+    // Dół ekranu zajmuje okno rozmowy, więc obiekt ujęcia staje powyżej środka.
+    const goal =
+      shot === undefined
+        ? this.#ahead(target, aspect)
+        : shot.center.subtractFromFloats(
+            0,
+            this.#height * (aspect < 1 ? SHOT_LIFT.tall : SHOT_LIFT.wide),
+            0,
+          );
     // Cel kamery zatrzymuje się na granicy, a kamera dochodzi do niego płynnie.
     Vector3.LerpToRef(
       this.focus,
-      clampToWorld(target, this.#height, aspect),
+      clampToWorld(goal, this.#height, aspect),
       1 - Math.exp(-FOLLOW_RATE * dt),
       this.focus,
     );
     // Oddalanie zmniejsza dozwolony obszar, dlatego granica obowiązuje też po wygładzeniu.
     this.focus.copyFrom(clampToWorld(this.focus, this.#height, aspect));
     this.#apply(aspect);
+  }
+
+  /**
+   * Wygładza wyprzedzenie niezależnie od liczby klatek. Wygładza się cały wektor, więc zmiana
+   * kierunku przesuwa kadr łukiem, bez skoku, a krótkie zakręty trasy prawie go nie ruszają.
+   */
+  #follow(wanted: Vec2, dt: number): void {
+    const isMoving = wanted.x !== 0 || wanted.z !== 0;
+    const share = 1 - Math.exp(-(isMoving ? LEAD_RATE.start : LEAD_RATE.settle) * dt);
+    this.lead.x += (wanted.x - this.lead.x) * share;
+    this.lead.z += (wanted.z - this.lead.z) * share;
+  }
+
+  /** Punkt, który ma być w środku kadru: przed Pixem w stronę ruchu. */
+  #ahead(target: Vector3, aspect: number): Vector3 {
+    const right = this.lead.x * this.#height * aspect;
+    // Przesunięcie w górę ekranu odpowiada dłuższej drodze po podłodze.
+    const up = (this.lead.z * this.#height) / ELEVATION_SIN;
+    return target.add(
+      new Vector3((right - up) * Math.SQRT1_2, 0, (-right - up) * Math.SQRT1_2),
+    );
   }
 
   #apply(aspect: number): void {

@@ -113,6 +113,8 @@ export interface LocalLight {
   range?: number;
   /** Światło osłonięte ścianami nie zostawia odblasku na mokrej podłodze po drugiej stronie. */
   isEnclosed?: boolean;
+  /** Mnożnik jasności. Mała lampka blisko mebli świeci dużo słabiej niż neon. */
+  strength?: number;
 }
 
 /** Silne lampy przy ziemi, które mogą oświetlać postacie jako światła punktowe. */

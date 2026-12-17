@@ -5,8 +5,10 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { ClipLibrary } from '../animation/clips.js';
 import { ClipMixer } from '../animation/clipMixer.js';
 import { nodesByName, requireNode } from '../models.js';
+import { GAME_SCALE } from '../gameScale.js';
 import { MEDUSA } from '../population.config.js';
 import type { Random } from '../random.js';
+import { LodSwitch } from '../sharedBody.js';
 import { isInFrame, type ViewArea } from '../view.js';
 import type { MedusaPatrol } from './medusaPatrol.js';
 import type { ScanEffects } from './scanEffects.js';
@@ -14,15 +16,12 @@ import { castToSurface, surfaceNormal, type SurfaceHeight } from './scanRay.js';
 
 const CLIP_FADE = 0.5;
 /** Zapas wokół kadru obejmuje ramiona, cień i promienie. */
-const VIEW_MARGIN = 5;
+const VIEW_MARGIN = 5 * GAME_SCALE.medusas;
 /** Czas zapalania i gaszenia promieni w sekundach. */
 const BEAM_FADE = 0.7;
 
 /** Najmniejsza średnica kopuły w pikselach dla dwóch dokładniejszych wariantów modelu. */
 const LOD_PIXELS = [200, 75] as const;
-/** Powrót do prostszego wariantu wymaga wyraźnie mniejszego obrazu, więc nic nie miga. */
-const LOD_HYSTERESIS = 0.85;
-
 interface BeamShape {
   /** Promień u źródła i przyrost promienia na metr. */
   start: number;
@@ -57,6 +56,8 @@ const BEAMS: readonly (readonly [anchor: string, shape: BeamShape])[] = [
 ];
 
 export const BEAMS_PER_UNIT = BEAMS.length;
+/** Promienie wychodzą z punktów modelu, więc ich grubość, zasięg i plamy rosną razem z nim. */
+const BEAM_SCALE = GAME_SCALE.medusas;
 
 const DOWN = new Vector3(0, -1, 0);
 const RIGHT = new Vector3(1, 0, 0);
@@ -72,11 +73,10 @@ export class MedusaUnit {
   readonly patrol: MedusaPatrol;
   readonly node: TransformNode;
   readonly #mixer: ClipMixer;
-  readonly #levels: readonly (readonly AbstractMesh[])[];
+  readonly #lod: LodSwitch;
   readonly #emitters: { node: TransformNode; shape: BeamShape; phase: number }[];
   readonly #eye: TransformNode;
   readonly #tempo: number;
-  #level = -1;
   #scan = 0;
 
   /** `levels` to siatki wariantów modelu od najdokładniejszego. */
@@ -89,7 +89,7 @@ export class MedusaUnit {
   ) {
     this.patrol = patrol;
     this.node = node;
-    this.#levels = levels;
+    this.#lod = new LodSwitch(levels, LOD_PIXELS);
     const nodes = nodesByName([node]);
     this.#tempo = 0.88 + random() * 0.26;
     this.#mixer = new ClipMixer(clips, nodes);
@@ -126,7 +126,7 @@ export class MedusaUnit {
     const isVisible = isInFrame(view, patrol, VIEW_MARGIN);
     node.setEnabled(isVisible);
     if (isVisible) {
-      this.#chooseLevel(domePixels);
+      this.#lod.update(domePixels);
       this.#mixer.apply();
       this.#aimEye();
     }
@@ -141,43 +141,13 @@ export class MedusaUnit {
       world.getTranslationToRef(origin);
       Vector3.TransformNormalToRef(DOWN, world, direction);
       direction.normalize();
-      const isHit = castToSurface(origin, direction, shape.reach, heightAt, hit);
-      const endRadius = shape.start + Vector3.Distance(origin, hit) * shape.spread;
-      effects.beam(
-        origin,
-        shape.start,
-        hit,
-        endRadius,
-        shape.tint,
-        shape.strength * this.#scan,
-      );
+      const isHit = castToSurface(origin, direction, shape.reach * BEAM_SCALE, heightAt, hit);
+      const start = shape.start * BEAM_SCALE;
+      const endRadius = start + Vector3.Distance(origin, hit) * shape.spread;
+      effects.beam(origin, start, hit, endRadius, shape.tint, shape.strength * this.#scan);
       if (isHit) {
         surfaceNormal(hit.x, hit.z, heightAt, normal);
-        effects.spot(hit, shape.spot, normal, phase, shape.tint, this.#scan * 0.7);
-      }
-    }
-  }
-
-  #chooseLevel(domePixels: number): void {
-    const last = this.#levels.length - 1;
-    // Na telefonie brakuje najdokładniejszych wariantów, więc progi liczy się od końca.
-    const skipped = LOD_PIXELS.length - last;
-    let wanted = 0;
-    while (wanted < last) {
-      const limit = LOD_PIXELS[wanted + skipped] ?? 0;
-      const isCurrent = this.#level >= 0 && this.#level <= wanted;
-      if (domePixels >= (isCurrent ? limit * LOD_HYSTERESIS : limit)) {
-        break;
-      }
-      wanted++;
-    }
-    if (wanted === this.#level) {
-      return;
-    }
-    this.#level = wanted;
-    for (const [index, meshes] of this.#levels.entries()) {
-      for (const mesh of meshes) {
-        mesh.setEnabled(index === wanted);
+        effects.spot(hit, shape.spot * BEAM_SCALE, normal, phase, shape.tint, this.#scan * 0.7);
       }
     }
   }

@@ -4,6 +4,8 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { Atmosphere } from './atmosphere.js';
+import { Director } from './animation/director.js';
+import { stepTo, type Puppet } from './animation/script.js';
 import { CameraRig } from './cameraRig.js';
 import { Character } from './character.js';
 import { loadLayout } from './files.js';
@@ -11,13 +13,17 @@ import { FixedStep } from './fixedStep.js';
 import { loadGameModels } from './gameModels.js';
 import { pickGround, type GroundHit } from './groundPick.js';
 import { GameInput, type Point } from './input.js';
-import { Interactions } from './interactions.js';
+import { GAME_SCALE } from './gameScale.js';
+import { Workstation } from './home/workstation.js';
+import { Interactions, type Interactable } from './interactions.js';
 import { readCaves, readLocalLights } from './layout.js';
 import { Lighting } from './lighting.js';
 import { warmUp } from './warmUp.js';
 import {
   createWalker,
+  PIX_GAIT,
   PIX_RADIUS,
+  PIX_RUN_GAIT,
   screenToWorld,
   shortestAngle,
   stepWalker,
@@ -25,24 +31,38 @@ import {
 import type { NavGrid } from './navGrid.js';
 import { Navigator } from './navigator.js';
 import { Pathfinder } from './pathfinder.js';
-import { CONTAINER } from './population.config.js';
+import { CONTAINER, MOL } from './population.config.js';
 import { Population, resolvePlacement } from './population.js';
 import { createPostProcessing } from './postprocess.js';
 import { RestoreContainer } from './props/restoreContainer.js';
 import type { Quality } from './quality.js';
 import { Rain } from './rain.js';
 import { Reflections } from './reflections.js';
-import { PIX_START } from './start.js';
+import { PLACES } from './story/places.js';
+import type { StoryState } from './story/state.js';
+import { Story } from './story/story.js';
+import { StoryProps } from './story/storyProps.js';
+import type { StoryUi } from './story/storyUi.js';
 import type { SurfaceMap } from './surfaceMap.js';
 import { TargetMarker } from './targetMarker.js';
+import { floorHalfDepth, planeOffset } from './view.js';
 import { BinWorld, createNavGrid } from './world.js';
+import type { GoalMark, Prompt } from '../ui/hud.js';
 
 /** Punkt, na który patrzy kamera, jest na wysokości tułowia. */
-const FOCUS_HEIGHT = 0.5;
+const FOCUS_HEIGHT = 0.5 * GAME_SCALE.pix;
 /** Najkrótszy odstęp między wyznaczeniami trasy podczas prowadzenia, w sekundach. */
 const STEERING_INTERVAL = 0.1;
 /** Bliżej Pixa niż ta odległość prowadzenie go nie rusza, więc nie drepcze w miejscu. */
 const STEERING_DEAD_ZONE = 0.25;
+/** Najdalej z tej odległości Pix wykona akcję, gdy przeszkoda nie pozwoliła mu podejść bliżej. */
+const ACTION_REACH = 1 * GAME_SCALE.pix;
+/** Tyle metrów może dzielić cel od kliknięcia, gdy kliknięto tuż przy przeszkodzie. */
+const TARGET_SNAP = 0.5;
+/** Tyle razy Pix podchodzi od nowa, gdy cel tymczasem odszedł. */
+const RETRIES = 3;
+/** Najwięcej przycisków akcji widocznych naraz. */
+const MOST_PROMPTS = 4;
 
 /** Promień w metrach, w którym otwarcie kontenera zmienia przejścia. */
 const CONTAINER_REFRESH = 7;
@@ -52,13 +72,27 @@ const EDGE_CELLS = 2;
 
 export interface Game {
   update: (elapsed: number) => void;
+  toggleRun: () => void;
+  save: () => void;
   dispose: () => void;
+}
+
+/** Część interfejsu, którą gra odświeża w każdej klatce. */
+export interface GameScreen extends StoryUi {
+  /** Gracz steruje Pixem: nie ma otwartego menu ani okna. */
+  readonly isPlaying: boolean;
+  readonly hasStarted: boolean;
+  setRunning(isOn: boolean): void;
+  setPrompts(prompts: readonly Prompt[]): void;
+  setGoal(goal: GoalMark | undefined): void;
 }
 
 export async function createGame(
   engine: AbstractEngine,
   canvas: HTMLCanvasElement,
   quality: Quality,
+  state: StoryState,
+  ui: GameScreen,
   onProgress: (fraction: number) => void,
 ): Promise<Game> {
   const scene = new Scene(engine);
@@ -99,9 +133,13 @@ export async function createGame(
       },
     );
     for (const mesh of container.shell) {
-      world.surface.addMesh(mesh);
+      world.addSurface(mesh);
     }
     grid.addStructure(container.shape.structure);
+    const desk = new Workstation(models.workstation, scene, () => ambience.current);
+    grid.addStructure(desk.structure);
+    desk.screen.setPlan(mapSize, (x, z) => grid.floorHeight(x, z) !== undefined);
+    const props = new StoryProps(scene, () => ambience.current, grid);
 
     const population = new Population(
       models.population,
@@ -112,13 +150,14 @@ export async function createGame(
       grid,
       surfaceHeight,
       PIX_RADIUS,
+      desk,
     );
     const pathfinder = new Pathfinder(grid, mapSize);
     pathfinder.setObstacles(population.fixed);
-    pathfinder.setMoving(population.moving);
+    let moving = population.moving;
+    pathfinder.setMoving(moving);
     const navigator = new Navigator(pathfinder);
     const interactions = new Interactions();
-    interactions.add(container.interactable);
 
     const atmosphere = new Atmosphere(
       world.spill,
@@ -134,13 +173,16 @@ export async function createGame(
       world.inView,
     );
 
-    const pix = new Character('Pix', models.pix, scene, () => atmosphere);
-    for (const { meshes } of [pix, population, container]) {
+    const pix = new Character('Pix', models.pix, scene, () => atmosphere, GAME_SCALE.pix);
+    for (const { meshes } of [pix, population, container, desk, props]) {
       lighting.addCharacter(meshes);
       reflections.addCharacter(meshes);
     }
 
-    const walker = createWalker(grid, PIX_START.x, PIX_START.z, PIX_START.yaw);
+    const start = state.pix ?? PLACES.wakeUp;
+    const walker = createWalker(grid, start.x, start.z, start.yaw);
+    const puppet: Puppet = { walker, lift: 0, pose: pix.pose };
+    const director = new Director(puppet);
     let previous = { ...walker };
     const focus = new Vector3(walker.x, walker.y + FOCUS_HEIGHT, walker.z);
     const aspect = (): number => engine.getRenderWidth() / engine.getRenderHeight();
@@ -156,18 +198,96 @@ export async function createGame(
         (point.x / canvas.clientWidth) * 2 - 1,
         1 - (point.y / canvas.clientHeight) * 2,
         // Odsłonięte wnętrze klika się przez dach, którego akurat nie widać.
-        (x, z) =>
-          world.isOpenInterior(x, z) || container.isOpenInterior(x, z)
-            ? floorAt(x, z)
-            : surfaceHeight(x, z),
+        (x, z, rayY) =>
+          container.isOpenInterior(x, z) ? floorAt(x, z) : world.visibleHeight(x, z, rayY),
       );
 
+    const home = caves.find(({ id }) => id === MOL.cave);
+    if (home === undefined) {
+      throw new Error(`Mapa nie ma jaskini ${MOL.cave}.`);
+    }
+    const plug = pix.find('Socket_Plug_Tip');
+    const story = new Story(
+      state,
+      {
+        director,
+        interactions,
+        population,
+        container,
+        desk,
+        props,
+        home,
+        plug: () => plug?.getAbsolutePosition().clone() ?? focus.clone(),
+        setLight: (light, isOn) => {
+          if (isOn) {
+            lighting.addSource(light);
+          } else {
+            lighting.removeSource(light);
+          }
+        },
+        frame: (shot) => {
+          rig.frame(shot);
+        },
+      },
+      ui,
+    );
+
     let steeringAge = 0;
-    /** Wciśnięcie trafiło w obiekt z akcją od razu, więc do puszczenia nie prowadzi Pixa. */
+    /** Obiekt, do którego Pix właśnie idzie. */
+    let selected: Interactable | undefined;
+    /** Wciśnięcie wybrało obiekt, więc do puszczenia nie prowadzi już Pixa. */
     let isPressUsed = false;
+    const release = (): void => {
+      selected?.onSelect?.(false);
+      selected = undefined;
+    };
     const stop = (): void => {
       navigator.cancel();
       marker.hideGoal();
+      release();
+    };
+    const showGoal = (isNew: boolean): void => {
+      const { goal } = navigator;
+      if (goal !== undefined) {
+        marker.showGoal(
+          { x: goal.x, y: floorAt(goal.x, goal.z), z: goal.z },
+          floorNormal(grid, goal.x, goal.z),
+          isNew,
+        );
+      }
+    };
+    /** Prowadzi Pixa do obiektu, odwraca go w jego stronę i wykonuje akcję. */
+    const select = (item: Interactable, retries = RETRIES): void => {
+      if (item !== selected) {
+        release();
+        selected = item;
+        item.onSelect?.(true);
+      }
+      if (item.approach === undefined) {
+        selected = undefined;
+        item.perform();
+        return;
+      }
+      const route = navigator.goTo(walker, item.approach, () => {
+        const spot = item.approach ?? { ...walker };
+        if (Math.hypot(spot.x - walker.x, spot.z - walker.z) > ACTION_REACH) {
+          if (retries > 0) {
+            select(item, retries - 1);
+          } else {
+            release();
+          }
+          return;
+        }
+        selected = undefined;
+        // Ostatni krok robi sama scenka, gdy drogę zastawił na przykład Mól.
+        const end = grid.clearance(spot.x, spot.z) >= PIX_RADIUS ? spot : { ...walker };
+        void director.play(stepTo(puppet, end, spot.yaw, 1)).then(item.perform);
+      });
+      if (route === undefined) {
+        release();
+      }
+      marker.hideRejected();
+      showGoal(true);
     };
     /** Wysyła Pixa we wskazane miejsce. `isNew` odróżnia kliknięcie od ciągłego prowadzenia. */
     const aim = (point: Point, isNew: boolean): void => {
@@ -178,36 +298,26 @@ export async function createGame(
         return;
       }
       const item = isNew ? interactions.pick(hit) : undefined;
-      isPressUsed = item !== undefined && item.approach === undefined;
-      if (item !== undefined && item.approach === undefined) {
-        stop();
-        if (container.blocksDoors(walker)) {
-          // Pix najpierw schodzi z drogi skrzydłom, a kontener otwiera się, gdy stanie obok.
-          navigator.goTo(walker, container.safeSpot, item.perform);
-        } else {
-          item.perform();
-        }
+      isPressUsed = item !== undefined;
+      if (item !== undefined) {
+        select(item);
         return;
       }
-      const route = navigator.goTo(walker, item?.approach ?? hit, () => {
-        if (item?.approach !== undefined) {
-          walker.yaw = item.approach.yaw;
-          item.perform();
-        }
-      });
-      if (route?.exact === true) {
+      release();
+      const route = navigator.goTo(walker, hit);
+      const { goal } = navigator;
+      const shift = goal === undefined ? Infinity : Math.hypot(goal.x - hit.x, goal.z - hit.z);
+      if (route?.exact === true || shift <= TARGET_SNAP) {
         marker.hideRejected();
+      } else if (isNew) {
+        // Kliknięcie w miejsce, do którego nie da się dojść, nie wysyła Pixa gdzie indziej.
+        stop();
+        marker.showRejected(hit, true);
+        return;
       } else {
-        marker.showRejected(hit, isNew);
+        marker.showRejected(hit, false);
       }
-      const goal = navigator.goal;
-      if (goal !== undefined) {
-        marker.showGoal(
-          { x: goal.x, y: floorAt(goal.x, goal.z), z: goal.z },
-          floorNormal(grid, goal.x, goal.z),
-          isNew,
-        );
-      }
+      showGoal(isNew);
     };
     const input = new GameInput(canvas, {
       onTarget: (point) => {
@@ -224,7 +334,42 @@ export async function createGame(
       pix.placeFeet(walker.velocityX, walker.velocityZ, floorAt);
     });
 
+    /** Przyciski akcji i strzałka celu. Znikają, gdy gracz nie steruje Pixem. */
+    const updateScreen = (isFree: boolean): void => {
+      ui.setRunning(input.isRunning);
+      ui.setPrompts(
+        isFree
+          ? interactions
+              .nearby(walker)
+              .slice(0, MOST_PROMPTS)
+              .flatMap((item) => {
+                const label = item.label?.();
+                const perform = (): void => {
+                  select(item);
+                };
+                return label === undefined ? [] : [{ id: item.id, label, perform }];
+              })
+          : [],
+      );
+      const goal = isFree ? story.goal : undefined;
+      if (goal === undefined) {
+        ui.setGoal(undefined);
+        return;
+      }
+      const { right, up } = planeOffset(rig.view, goal.x, goal.y, goal.z);
+      ui.setGoal({
+        x: right / rig.view.halfWidth,
+        y: up / floorHalfDepth(rig.view),
+        metres: Math.hypot(goal.x - walker.x, goal.z - walker.z),
+      });
+    };
+
     const update = (elapsed: number): void => {
+      const isFree = ui.isPlaying && !story.isBusy && !director.isActive;
+      input.isActive = isFree;
+      if (!isFree && navigator.isActive) {
+        stop();
+      }
       input.update(elapsed);
       isPressUsed &&= input.isPressed;
       steeringAge += elapsed;
@@ -232,22 +377,37 @@ export async function createGame(
       const usesKeyboard = keys.x !== 0 || keys.y !== 0;
       if (usesKeyboard) {
         navigator.cancel();
+        release();
       } else if (input.held !== undefined && !isPressUsed && steeringAge >= STEERING_INTERVAL) {
         aim(input.held, false);
       }
       const manual = screenToWorld(keys.x, keys.y);
-      const blend = simulation.advance(elapsed, (dt) => {
+      if (moving !== population.moving) {
+        ({ moving } = population);
+        pathfinder.setMoving(moving);
+      }
+      const gait = input.isRunning ? PIX_RUN_GAIT : PIX_GAIT;
+      let blend = 1;
+      if (director.isActive) {
+        director.update(elapsed);
         previous = { ...walker };
-        const direction = usesKeyboard ? manual : navigator.steer(walker, dt);
-        stepWalker(walker, direction, grid, pathfinder.obstacles, dt);
-      });
+      } else {
+        blend = simulation.advance(elapsed, (dt) => {
+          previous = { ...walker };
+          // Dojście do celu mogło w poprzednim kroku rozpocząć scenkę.
+          if (!director.isActive) {
+            const direction = usesKeyboard ? manual : navigator.steer(walker, dt);
+            stepWalker(walker, direction, grid, pathfinder.obstacles, dt, gait);
+          }
+        });
+      }
       if (!navigator.isActive) {
         marker.hideGoal();
       }
       const mix = (from: number, to: number): number => from + (to - from) * blend;
       pix.node.position.set(
         mix(previous.x, walker.x),
-        mix(previous.y, walker.y),
+        mix(previous.y, walker.y) + puppet.lift,
         mix(previous.z, walker.z),
       );
       pix.node.rotation.y = previous.yaw + shortestAngle(previous.yaw, walker.yaw) * blend;
@@ -255,7 +415,11 @@ export async function createGame(
 
       focus.copyFrom(pix.node.position);
       focus.y += FOCUS_HEIGHT;
-      rig.update(focus, elapsed, aspect());
+      // Kadr wyprzedza prawdziwy ruch Pixa, a nie kliknięty cel, więc nie skacze po trasie.
+      const velocity = director.isActive
+        ? { x: 0, z: 0 }
+        : { x: walker.velocityX, z: walker.velocityZ };
+      rig.update(focus, elapsed, aspect(), velocity);
       atmosphere.time += elapsed;
       atmosphere.focus.copyFrom(rig.focus);
       atmosphere.hero.copyFrom(focus);
@@ -263,7 +427,11 @@ export async function createGame(
       atmosphere.viewWidth = rig.view.halfWidth * 2;
       world.update(walker.x, walker.z, elapsed, rig.view);
       container.update(elapsed, walker);
+      desk.update(elapsed, rig.view);
+      pix.hasSilhouette = desk.user !== 'pix';
       population.update(elapsed, atmosphere.time, walker, rig.view, engine.getRenderHeight());
+      story.update(elapsed, rig.view, ui.hasStarted);
+      updateScreen(isFree);
       lighting.update(rig.view, focus, elapsed);
       rain.update(rig.view, atmosphere, engine.getRenderHeight());
       marker.update(elapsed, atmosphere.time);
@@ -272,9 +440,21 @@ export async function createGame(
     };
 
     update(0);
-    await warmUp(scene, [...world.meshes, ...population.meshes, ...container.meshes]);
+    await warmUp(scene, [
+      ...world.meshes,
+      ...population.meshes,
+      ...container.meshes,
+      ...desk.meshes,
+      ...props.meshes,
+    ]);
     return {
       update,
+      toggleRun: () => {
+        input.isRunLocked = !input.isRunLocked;
+      },
+      save: () => {
+        story.save();
+      },
       dispose: () => {
         input.dispose();
         scene.dispose();

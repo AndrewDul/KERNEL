@@ -5,24 +5,39 @@ import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader.js'
 import { Scene } from '@babylonjs/core/scene.js';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { readCaves, type BinLayout, type Cave } from '../src/game/layout.js';
-import { createWalker, PIX_RADIUS, stepWalker, type Walker } from '../src/game/movement.js';
+import { isInsideCave, readCaves, type BinLayout, type Cave } from '../src/game/layout.js';
+import {
+  createWalker,
+  PIX_RADIUS,
+  stepWalker,
+  type Obstacle,
+  type Walker,
+} from '../src/game/movement.js';
 import type { NavGrid } from '../src/game/navGrid.js';
 import { Navigator } from '../src/game/navigator.js';
-import { CAT_GAIT } from '../src/game/npc/cat.js';
-import { CatBehaviour, type CatActivity } from '../src/game/npc/catBehaviour.js';
+import { createCatLife } from '../src/game/npc/cat.js';
+import type { CatActivity } from '../src/game/npc/catBehaviour.js';
 import { MedusaPatrol } from '../src/game/npc/medusaPatrol.js';
 import { MOL_GAIT } from '../src/game/npc/mol.js';
 import { isInRooms, MolBehaviour } from '../src/game/npc/molBehaviour.js';
 import { Stroller } from '../src/game/npc/stroller.js';
 import { Pathfinder } from '../src/game/pathfinder.js';
-import { CAT, CONTAINER, GUARDIAN, MEDUSA, MOL } from '../src/game/population.config.js';
+import {
+  CAT_MOTION,
+  CATS,
+  CONTAINER,
+  GUARDIAN,
+  MEDUSA,
+  MOL,
+  type CatConfig,
+} from '../src/game/population.config.js';
 import { planPatrols, resolvePlacement } from '../src/game/population.js';
 import { ContainerShape } from '../src/game/props/containerShape.js';
 import { createRandom } from '../src/game/random.js';
-import { PIX_START } from '../src/game/start.js';
 import { createNavGrid } from '../src/game/world.js';
 
+/** Otwarta przestrzeń między podjazdem a wejściem do C02. */
+const OPEN_GROUND = { x: 24, z: -1 } as const;
 const MODELS = new URL('../public/assets/models/', import.meta.url);
 const DT = 1 / 30;
 
@@ -68,7 +83,7 @@ describe('kontener RESTORE', () => {
   it('zamknięty nie wpuszcza Pixa, a po otwarciu da się wejść i wyjść bez skoków', () => {
     const { x, z } = shape.structure;
     const paths = new Pathfinder(grid, mapSize);
-    const walker = createWalker(grid, PIX_START.x, PIX_START.z, 0);
+    const walker = createWalker(grid, OPEN_GROUND.x, OPEN_GROUND.z, 0);
 
     shape.setStage('closed');
     paths.refresh(shape.structure, 7);
@@ -79,7 +94,7 @@ describe('kontener RESTORE', () => {
     paths.refresh(shape.structure, 7);
     expect(follow(walker, paths, x, z - 0.5)).toBe(true);
     expect(shape.isInterior(walker.x, walker.z, 0)).toBe(true);
-    expect(follow(walker, paths, PIX_START.x, PIX_START.z)).toBe(true);
+    expect(follow(walker, paths, OPEN_GROUND.x, OPEN_GROUND.z)).toBe(true);
   });
 
   it('ściany i otwarte skrzydła pozostają przeszkodami', () => {
@@ -129,50 +144,131 @@ describe('MEDUSY', () => {
   });
 });
 
-describe('kot', () => {
-  it('spaceruje tylko po swoim obszarze i zachowuje naturalną kolejność ruchów', () => {
-    const { x, z, radius } = CAT.home;
-    const stroller = new Stroller(
-      grid,
-      new Pathfinder(grid, mapSize),
-      { x, z, yaw: 0 },
-      CAT_GAIT,
-      (px, pz) => Math.hypot(px - x, pz - z) <= radius + 1,
-    );
-    const behaviour = new CatBehaviour(CAT, createRandom(5), stroller);
-    const allowed: Record<CatActivity, CatActivity[]> = {
-      idle: ['walk', 'run', 'sitDown', 'lieDown'],
-      walk: ['idle'],
-      run: ['idle'],
-      sitDown: ['sit'],
-      sit: ['standUp'],
-      standUp: ['idle'],
-      lieDown: ['sleep'],
-      sleep: ['wakeUp'],
-      wakeUp: ['idle'],
-    };
-    const seen = new Set<CatActivity>();
-    let last = behaviour.activity;
-    let clip = 0;
-    for (let time = 0; time < 1200; time += DT) {
-      clip += DT;
-      behaviour.update(DT, clip > 1.5);
-      stroller.update(DT);
-      const { activity } = behaviour;
-      if (activity !== last) {
-        expect(allowed[last]).toContain(activity);
-        last = activity;
-        clip = 0;
-      }
-      seen.add(activity);
-      const { walker } = stroller;
-      expect(Math.hypot(walker.x - x, walker.z - z)).toBeLessThan(radius + 1.3);
-      expect(grid.clearance(walker.x, walker.z)).toBeGreaterThan(0.15);
-      if (activity !== 'walk' && activity !== 'run') {
-        expect(stroller.speed).toBeLessThan(0.8);
+describe('koty', () => {
+  const allowed: Record<CatActivity, CatActivity[]> = {
+    idle: ['walk', 'run', 'sitDown', 'lieDown'],
+    walk: ['idle'],
+    run: ['idle'],
+    sitDown: ['sit'],
+    sit: ['standUp'],
+    standUp: ['idle'],
+    lieDown: ['sleep'],
+    sleep: ['wakeUp'],
+    wakeUp: ['idle'],
+  };
+  /** Ułamek czasu, jaki każdy kot spędził na danym zajęciu. */
+  const shares = new Map<string, Record<CatActivity, number>>();
+
+  it('jest ich sześć, każdy w innym miejscu poza jaskiniami', () => {
+    const ids = ['CAT_01', 'CAT_02', 'CAT_03', 'CAT_04', 'CAT_05', 'CAT_06'];
+    expect(CATS.map(({ id }) => id)).toEqual(ids);
+    const caves = readCaves(layout);
+    for (const { home } of CATS) {
+      expect(grid.clearance(home.x, home.z)).toBeGreaterThan(CAT_MOTION.clearance + 1);
+      expect(caves.some((cave) => isInsideCave(cave, home.x, home.z, home.radius))).toBe(false);
+      for (const { home: other } of CATS) {
+        if (other !== home) {
+          const gap = Math.hypot(home.x - other.x, home.z - other.z);
+          expect(gap).toBeGreaterThan(home.radius + other.radius + 5);
+        }
       }
     }
-    expect(seen.size).toBe(9);
+  });
+
+  it('zaczynają od różnych zajęć', () => {
+    expect(new Set(CATS.map(({ start }) => start)).size).toBe(5);
+  });
+
+  it.each(CATS)(
+    '$id zostaje w swoim obszarze i zachowuje kolejność ruchów',
+    (config) => {
+      const { x, z, radius } = config.home;
+      const random = createRandom(Number(config.id.slice(-2)));
+      const paths = new Pathfinder(grid, mapSize);
+      const { stroller, behaviour } = createCatLife(config, random, grid, paths);
+      const time: Partial<Record<CatActivity, number>> = {};
+      let last = behaviour.activity;
+      let clip = 0;
+      for (let step = 0; step < 3600 / DT; step++) {
+        clip += DT;
+        behaviour.update(DT, clip > 1.5);
+        stroller.update(DT);
+        const { activity } = behaviour;
+        if (activity !== last) {
+          expect(allowed[last]).toContain(activity);
+          last = activity;
+          clip = 0;
+        }
+        time[activity] = (time[activity] ?? 0) + DT / 3600;
+        const { walker } = stroller;
+        const isInside = Math.hypot(walker.x - x, walker.z - z) < radius + 1.3;
+        // Pix zmieści się między kotem a ścianą.
+        const isPassable = grid.clearance(walker.x, walker.z) > CAT_MOTION.clearance - 0.2;
+        const height = walker.y - (grid.floorHeight(walker.x, walker.z) ?? NaN);
+        if (!isInside || !isPassable || !(Math.abs(height) < 0.05)) {
+          throw new Error(`${config.id} w złym miejscu: ${JSON.stringify(walker)}`);
+        }
+      }
+      expect(Object.keys(time)).toHaveLength(9);
+      shares.set(config.id, time as Record<CatActivity, number>);
+    },
+    30_000,
+  );
+
+  it('różnią się charakterem', () => {
+    const most = (activity: CatActivity): string | undefined =>
+      [...shares].sort(([, a], [, b]) => b[activity] - a[activity])[0]?.[0];
+    expect(most('sit')).toBe('CAT_02');
+    expect(most('run')).toBe('CAT_03');
+    expect(most('walk')).toBe('CAT_04');
+    expect(most('sleep')).toBe('CAT_05');
+  });
+
+  it('kot sam przechodzi do nowego obszaru', () => {
+    const config = CATS[0] as CatConfig;
+    const paths = new Pathfinder(grid, mapSize);
+    const { stroller, behaviour } = createCatLife(config, createRandom(2), grid, paths);
+    behaviour.territory = { x: 5, z: 5, radius: 3 };
+    for (let step = 0; step < 600 / DT; step++) {
+      behaviour.update(DT, true);
+      stroller.update(DT);
+    }
+    expect(Math.hypot(stroller.walker.x - 5, stroller.walker.z - 5)).toBeLessThan(4.3);
+  });
+
+  it('omijają się nawzajem i omijają Pixa', () => {
+    const config = CATS[0] as CatConfig;
+    const home = { ...config.home, radius: 2.5 };
+    const others: Obstacle[] = [{ x: home.x + 1, z: home.z + 1, radius: PIX_RADIUS }];
+    const cats = [1, 2, 3].map((seed) => {
+      const paths = new Pathfinder(grid, mapSize);
+      const shifted = { ...config, home: { ...home, x: home.x - 1 + seed * 0.7 } };
+      const life = createCatLife(shifted, createRandom(seed), grid, paths);
+      const obstacle = { x: life.stroller.walker.x, z: life.stroller.walker.z, radius: 0.16 };
+      others.push(obstacle);
+      return { ...life, paths, obstacle };
+    });
+    for (const { paths, obstacle } of cats) {
+      paths.setMoving(others.filter((other) => other !== obstacle));
+    }
+    let closest = Infinity;
+    for (let step = 0; step < 900 / DT; step++) {
+      for (const { behaviour, stroller, obstacle } of cats) {
+        behaviour.update(DT, true);
+        stroller.update(DT);
+        obstacle.x = stroller.walker.x;
+        obstacle.z = stroller.walker.z;
+      }
+      for (const { obstacle } of cats) {
+        for (const other of others) {
+          if (other !== obstacle) {
+            const gap = Math.hypot(obstacle.x - other.x, obstacle.z - other.z) - other.radius;
+            closest = Math.min(closest, gap);
+          }
+        }
+      }
+    }
+    expect(closest).toBeGreaterThan(0.1);
   });
 });
 
@@ -218,6 +314,6 @@ it('strażnik siedzi na wzniesieniu i nie blokuje przejścia', () => {
   expect(place.y).toBeCloseTo(2.4, 1);
   const paths = new Pathfinder(grid, mapSize);
   paths.setObstacles([{ x: place.x, z: place.z, radius: GUARDIAN.obstacleRadius }]);
-  const walker = createWalker(grid, PIX_START.x, PIX_START.z, 0);
+  const walker = createWalker(grid, OPEN_GROUND.x, OPEN_GROUND.z, 0);
   expect(follow(walker, paths, 44.3, -49.5)).toBe(true);
 }, 20_000);

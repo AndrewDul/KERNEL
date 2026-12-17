@@ -6,6 +6,7 @@
  */
 
 import { distanceToBox, type Structure } from './structures.js';
+import { GAME_SCALE } from './gameScale.js';
 
 export interface NavGridOptions {
   minX: number;
@@ -25,9 +26,13 @@ export interface NavGridInput {
 
 /** Różnica wysokości sąsiednich komórek traktowana jako krawędź, nie schodek. */
 const MAX_STEP = 0.3;
-/** Zakres wysokości nad podłogą, w którym ściana blokuje postać. */
+/**
+ * Zakres wysokości nad podłogą, w którym ściana blokuje postać. Górna granica rośnie razem
+ * z Pixem, żeby nie przechodził pod niskimi nawisami. Wysokość schodka zostaje, bo od niej
+ * zależy, które miejsca mapy są w ogóle dostępne.
+ */
 const BODY_MIN = 0.25;
-const BODY_MAX = 1;
+const BODY_MAX = 1 * GAME_SCALE.pix;
 
 type Triangle = [number, number, number, number, number, number, number, number, number];
 

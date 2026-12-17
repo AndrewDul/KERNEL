@@ -6,18 +6,27 @@ import type { AtmosphereSource } from './models.js';
 import type { Obstacle, Vec2 } from './movement.js';
 import type { NavGrid } from './navGrid.js';
 import { Cat } from './npc/cat.js';
+import { CatBodies, type CatModels } from './npc/catBodies.js';
+import type { Workstation } from './home/workstation.js';
 import { FlightMap } from './npc/flightMap.js';
 import { Guardian } from './npc/guardian.js';
 import { MedusaSwarm } from './npc/medusaSwarm.js';
 import { Mol } from './npc/mol.js';
 import { PatrolRoute } from './npc/patrolRoute.js';
 import { Pathfinder } from './pathfinder.js';
-import { GUARDIAN, MEDUSA, MOL, type PlacementConfig } from './population.config.js';
+import {
+  CATS,
+  GUARDIAN,
+  MEDUSA,
+  MOL,
+  type CatId,
+  type PlacementConfig,
+} from './population.config.js';
 import type { ViewArea } from './view.js';
 
 export interface PopulationModels {
   medusa: readonly AssetContainer[];
-  cat: AssetContainer;
+  cats: CatModels;
   mol: AssetContainer;
   guardian: AssetContainer;
 }
@@ -45,18 +54,21 @@ export function planPatrols(
   return MEDUSA.routes.map((stops) => PatrolRoute.plan(stops, paths));
 }
 
-/** Wszyscy mieszkańcy mapy poza Pixem: MEDUSY, kot, Mól i wyłączony strażnik. */
+/** Wszyscy mieszkańcy mapy poza Pixem: MEDUSY, koty, Mól i stary strażnik. */
 export class Population {
   readonly meshes: AbstractMesh[];
   /** Postacie, które się poruszają, jako przeszkody dla Pixa. */
-  readonly moving: readonly Obstacle[];
+  moving: readonly Obstacle[];
   /** Nieruchome przeszkody. */
   readonly fixed: readonly Obstacle[];
   readonly medusas: MedusaSwarm;
-  readonly cat: Cat;
+  readonly cats: readonly Cat[];
   readonly mol: Mol;
   readonly guardian: Guardian;
   readonly #pix: Obstacle;
+  /** Wspólne trasy kotów i Móla. Przed ruchem każdego ustawia się pozostałych jako przeszkody. */
+  readonly #paths: Pathfinder;
+  readonly #others = new Map<Obstacle, readonly Obstacle[]>();
 
   constructor(
     models: PopulationModels,
@@ -67,6 +79,7 @@ export class Population {
     grid: NavGrid,
     surfaceHeight: (x: number, z: number) => number,
     pixRadius: number,
+    desk: Workstation,
   ) {
     const mapSize = layout.grid.size_uv[0];
     const place = resolvePlacement(layout, grid, GUARDIAN);
@@ -74,17 +87,20 @@ export class Population {
     this.guardian.place(place.x, place.y, place.z, place.yaw);
     this.fixed = [{ x: place.x, z: place.z, radius: GUARDIAN.obstacleRadius }];
 
-    // Kot i Mól omijają Pixa jak każdą inną przeszkodę, ale na niego nie reagują.
+    // Koty i Mól omijają Pixa jak każdą inną przeszkodę, ale na niego nie reagują.
     this.#pix = { x: 0, z: 0, radius: pixRadius };
     const paths = new Pathfinder(grid, mapSize);
-    paths.setMoving([this.#pix]);
-    this.cat = new Cat(models.cat, scene, atmosphere, grid, paths);
+    paths.setObstacles(this.fixed);
+    this.#paths = paths;
+    const bodies = new CatBodies(models.cats, scene, atmosphere);
+    this.cats = CATS.map((config) => new Cat(config, bodies, scene, grid, paths));
     const home = caves.find(({ id }) => id === MOL.cave);
     if (home === undefined) {
       throw new Error(`Mapa nie ma jaskini ${MOL.cave}.`);
     }
-    this.mol = new Mol(models.mol, scene, atmosphere, grid, paths, home);
-    this.moving = [this.cat.obstacle, this.mol.obstacle];
+    this.mol = new Mol(models.mol, scene, atmosphere, grid, paths, home, desk);
+    this.moving = [];
+    this.refreshMoving();
 
     this.medusas = new MedusaSwarm(
       models.medusa,
@@ -96,17 +112,45 @@ export class Population {
     );
     this.meshes = [
       ...this.guardian.meshes,
-      ...this.cat.meshes,
+      ...this.cats.flatMap(({ meshes }) => meshes),
       ...this.mol.meshes,
       ...this.medusas.meshes,
     ];
   }
 
+  cat(id: CatId): Cat {
+    const cat = this.cats.find((other) => other.id === id);
+    if (cat === undefined) {
+      throw new Error(`Nie ma kota ${id}.`);
+    }
+    return cat;
+  }
+
+  /** Koty idące za Pixem nie zastawiają mu drogi. Wywoływać po zmianie ich stanu. */
+  refreshMoving(): void {
+    this.moving = [
+      ...this.cats.filter((cat) => !cat.isFollowing).map(({ obstacle }) => obstacle),
+      this.mol.obstacle,
+    ];
+    for (const self of this.moving) {
+      this.#others.set(self, [this.#pix, ...this.moving.filter((other) => other !== self)]);
+    }
+  }
+
   update(dt: number, time: number, pix: Vec2, view: ViewArea, pixelsHigh: number): void {
     this.#pix.x = pix.x;
     this.#pix.z = pix.z;
-    this.cat.update(dt, view);
+    for (const cat of this.cats) {
+      this.#paths.setMoving(this.#othersFor(cat.obstacle));
+      cat.update(dt, view, pixelsHigh);
+    }
+    this.#paths.setMoving(this.#othersFor(this.mol.obstacle));
     this.mol.update(dt, view);
+    this.guardian.update(dt);
     this.medusas.update(dt, time, view, pixelsHigh);
+  }
+
+  #othersFor(self: Obstacle): readonly Obstacle[] {
+    return this.#others.get(self) ?? [];
   }
 }

@@ -7,20 +7,30 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
+import { BodyPoser, createBodyPose, isNeutral } from './animation/bodyPose.js';
 import type { Atmosphere } from './atmosphere.js';
-import { Legs, updateMatrices, type FloorHeight } from './legs.js';
+import { Legs, PIX_RUN_STEP, PIX_STEP, updateMatrices, type FloorHeight } from './legs.js';
+import { WALK_SPEED } from './movement.js';
 import { SurfacePlugin } from './surfaceMaterial.js';
 
 const BLEND_RATE = 11;
 /** Postacie rysują się po mapie, dzięki czemu widać ich zarys za zwałami. */
 export const CHARACTER_GROUP = 1;
 
-/** Tempo klipu Walk (powtórzenia na sekundę) przy danej prędkości w m/s. */
-function strideRate(speed: number): number {
-  return 1.1 + 0.75 * speed;
+/**
+ * Tempo klipu Walk (powtórzenia na sekundę) przy danej prędkości w m/s. Większa postać
+ * stawia dłuższe kroki, więc przy tej samej prędkości przebiera nogami wolniej.
+ */
+function strideRate(speed: number, size: number): number {
+  return Math.min(FASTEST_STRIDE, 1.1 + (0.75 * speed) / size);
 }
 
-/** Model postaci na własnym węźle: przód +Z, początek między stopami. */
+const FASTEST_STRIDE = 2.9;
+/** Pochylenie tułowia w pełnym biegu w radianach i podskok ciała w metrach. */
+const RUN_LEAN = 0.2;
+const RUN_BOUNCE = 0.022;
+
+/** Model postaci na własnym węźle: przód +Z, początek między stopami, skala `size`. */
 export class Character {
   readonly node: TransformNode;
   readonly meshes: AbstractMesh[];
@@ -28,6 +38,13 @@ export class Character {
   readonly #idle: AnimationGroup | undefined;
   readonly #walk: AnimationGroup | undefined;
   readonly #legs: Legs | undefined;
+  readonly #poser: BodyPoser | undefined;
+  readonly #silhouette: readonly Mesh[];
+  readonly #size: number;
+  /** Ułożenie nakładane na klipy podczas interakcji, na przykład przy biurku. */
+  readonly pose = createBodyPose();
+  #isPosed = false;
+  #runWeight = 0;
   #walkWeight = 0;
   #rate = 1;
 
@@ -36,8 +53,11 @@ export class Character {
     container: AssetContainer,
     scene: Scene,
     atmosphere: () => Atmosphere | undefined,
+    size = 1,
   ) {
+    this.#size = size;
     this.node = new TransformNode(name, scene);
+    this.node.scaling.setAll(size);
     this.#body = new TransformNode(`${name} body`, scene);
     this.#body.parent = this.node;
     for (const material of container.materials) {
@@ -56,7 +76,7 @@ export class Character {
       // Zakres siatki ze szkieletem nie uwzględnia ruchu, a postaci na scenie jest mało.
       mesh.alwaysSelectAsActiveMesh = true;
     }
-    addSilhouette(this.meshes, scene);
+    this.#silhouette = addSilhouette(this.meshes, scene);
     for (const group of container.animationGroups) {
       group.stop();
     }
@@ -68,14 +88,34 @@ export class Character {
     this.#walk?.setWeightForAllAnimatables(0);
     if (this.#walk !== undefined) {
       const nodes = new Map(container.transformNodes.map((node) => [node.name, node]));
-      this.#legs = new Legs((bone) => {
-        const node = nodes.get(bone);
-        if (node === undefined) {
-          throw new Error(`Model ${name} nie ma kości ${bone}.`);
-        }
-        return node;
+      this.#legs = new Legs(
+        (bone) => {
+          const node = nodes.get(bone);
+          if (node === undefined) {
+            throw new Error(`Model ${name} nie ma kości ${bone}.`);
+          }
+          return node;
+        },
+        PIX_STEP,
+        size,
+      );
+      this.#poser = new BodyPoser(this.node, nodes, (metres) => {
+        this.#body.position.y -= metres;
       });
     }
+  }
+
+  /** Zarys za zasłoną. Przy meblach zbędny, bo prześwitywałby przez krzesło i blat. */
+  set hasSilhouette(isShown: boolean) {
+    for (const mesh of this.#silhouette) {
+      mesh.isVisible = isShown;
+    }
+  }
+
+  /** Węzeł szkieletu, na przykład wtyczka na końcu przewodu. */
+  find(name: string): TransformNode | undefined {
+    return this.#body.getDescendants(false).find((node) => node.name === name) as
+      TransformNode | undefined;
   }
 
   /** Miesza Idle i Walk zależnie od faktycznej prędkości. Wywoływać przed animacją sceny. */
@@ -83,26 +123,52 @@ export class Character {
     if (this.#idle === undefined || this.#walk === undefined) {
       return;
     }
-    const wanted = Math.min(1, speed / 0.45);
+    const wanted = Math.min(1, speed / (0.45 * this.#size));
     this.#walkWeight += (wanted - this.#walkWeight) * (1 - Math.exp(-BLEND_RATE * dt));
     this.#walk.setWeightForAllAnimatables(this.#walkWeight);
     this.#idle.setWeightForAllAnimatables(1 - this.#walkWeight);
-    this.#rate = strideRate(speed);
+    this.#rate = strideRate(speed, this.#size);
     this.#walk.speedRatio = this.#rate;
-    this.#body.position.y = -(this.#legs?.crouch(this.#walkWeight) ?? 0);
+    const run = Math.max(0, Math.min(1, (speed - WALK_SPEED - 0.2) / 0.9));
+    this.#runWeight += (run - this.#runWeight) * (1 - Math.exp(-BLEND_RATE * dt));
+    if (this.#legs !== undefined) {
+      const part = (from: number, to: number): number => from + (to - from) * this.#runWeight;
+      this.#legs.shape = {
+        longestStance: part(PIX_STEP.longestStance, PIX_RUN_STEP.longestStance),
+        lift: part(PIX_STEP.lift, PIX_RUN_STEP.lift),
+        crouch: part(PIX_STEP.crouch, PIX_RUN_STEP.crouch),
+      };
+    }
+    this.#body.position.y = -(this.#legs?.crouch(this.#walkWeight) ?? 0) + this.#bounce();
+    this.#body.rotation.x = RUN_LEAN * this.#runWeight;
+    if (this.#isPosed) {
+      this.#poser?.restore();
+      this.#isPosed = false;
+    }
   }
 
-  /** Stawia stopy na podłodze. Wywoływać po animacji sceny, a przed rysowaniem. */
-  placeFeet(velocityX: number, velocityZ: number, floorHeight: FloorHeight): void {
+  /** W biegu ciało unosi się między krokami, dwa razy na cykl. */
+  #bounce(): number {
+    return RUN_BOUNCE * this.#runWeight * (1 - Math.cos(this.#phase * 4 * Math.PI));
+  }
+
+  get #phase(): number {
     const walk = this.#walk;
     const frame = walk?.animatables[0]?.masterFrame;
-    if (walk === undefined || frame === undefined) {
+    return walk === undefined || frame === undefined
+      ? 0
+      : (frame - walk.from) / (walk.to - walk.from);
+  }
+
+  /** Stawia stopy na podłodze i nakłada pozę. Wywoływać po animacji sceny, a przed rysowaniem. */
+  placeFeet(velocityX: number, velocityZ: number, floorHeight: FloorHeight): void {
+    if (this.#legs === undefined) {
       return;
     }
     updateMatrices(this.node);
-    this.#legs?.solve(
+    this.#legs.solve(
       {
-        phase: (frame - walk.from) / (walk.to - walk.from),
+        phase: this.#phase,
         rate: this.#rate,
         weight: this.#walkWeight,
         velocityX,
@@ -110,6 +176,10 @@ export class Character {
       },
       floorHeight,
     );
+    if (!isNeutral(this.pose)) {
+      this.#poser?.apply(this.pose);
+      this.#isPosed = true;
+    }
   }
 }
 
@@ -117,7 +187,8 @@ export class Character {
  * Pokazuje zarys postaci schowanej za nasypem. Kopia siatek rysuje się tylko tam, gdzie coś ją
  * zasłania (odwrócony test głębi), a szablon pomija piksele widocznej postaci.
  */
-function addSilhouette(meshes: readonly AbstractMesh[], scene: Scene): void {
+function addSilhouette(meshes: readonly AbstractMesh[], scene: Scene): Mesh[] {
+  const copies: Mesh[] = [];
   const material = new PBRMaterial('silhouette', scene);
   material.unlit = true;
   material.albedoColor = new Color3(0.01, 0.16, 0.24);
@@ -150,6 +221,8 @@ function addSilhouette(meshes: readonly AbstractMesh[], scene: Scene): void {
       copy.material = material;
       copy.isPickable = false;
       copy.alwaysSelectAsActiveMesh = true;
+      copies.push(copy);
     }
   }
+  return copies;
 }

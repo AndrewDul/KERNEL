@@ -34,6 +34,16 @@ const FADE_TIME = 0.45;
 /** Zapas w metrach poza kadrem. Przy ruchu kamery lista obiektów zmienia się rzadziej. */
 const CULL_MARGIN = 5;
 const CULL_STEP = 2;
+const SURFACE_AREA = { minX: -64, minZ: -64, size: 128, cells: 640 } as const;
+/**
+ * Od tej odległości od środka mapy wysokie ściany Kosza po stronie kamery rozstępują się
+ * wokół Pixa (surfaceMaterial.ts). Kliknięcie przechodzi przez nie, jakby ich nie było.
+ */
+const NEAR_RIM = 61.8;
+/** Reguły odsłaniania wnętrza jaskini, takie jak w shaderze mapy. */
+const HIDDEN_ABOVE = 1;
+const INNER_WALL = 3.8;
+const CAVE_MARGIN = 0.2;
 /** Poziomy odbić: posadzka i platforma. */
 export const PLATEAU_HEIGHT = 2.4;
 
@@ -46,6 +56,8 @@ interface StaticMesh {
 interface CaveState {
   cave: Cave;
   meshes: AbstractMesh[];
+  /** Wysokość dachu, korony i innych części ukrywanych, gdy Pix jest w środku. */
+  surface: SurfaceMap;
   inside: boolean;
   open: number;
 }
@@ -55,12 +67,9 @@ export class BinWorld {
   /** Siatki mapy w kadrze z zapasem. Z tej listy korzystają odbicia i cienie. */
   readonly inView: AbstractMesh[] = [];
   readonly materials: PBRMaterial[] = [];
-  readonly surface = new SurfaceMap({
-    minX: -64,
-    minZ: -64,
-    size: 128,
-    cells: 640,
-  });
+  readonly surface = new SurfaceMap(SURFACE_AREA);
+  /** To samo co `surface`, ale bez części jaskiń, które znikają po wejściu do środka. */
+  readonly #fixedSurface = new SurfaceMap(SURFACE_AREA);
   readonly spill: BaseTexture;
   readonly #container: AssetContainer;
   readonly #caves: CaveState[];
@@ -77,6 +86,7 @@ export class BinWorld {
     this.#caves = caves.map((cave) => ({
       cave,
       meshes: [],
+      surface: new SurfaceMap(SURFACE_AREA),
       inside: false,
       open: 0,
     }));
@@ -125,6 +135,8 @@ export class BinWorld {
       const { group_id: group, role } = extrasOf(mesh);
       if (role !== 'CABLE') {
         this.surface.addMesh(mesh);
+        const cave = this.#caves.find((state) => state.cave.groups.has(group ?? ''));
+        (cave?.surface ?? this.#fixedSurface).addMesh(mesh);
       }
       merger.add(mesh, new Float32Array(mesh.getWorldMatrix().asArray()), group ?? '');
       merged.add(mesh);
@@ -178,9 +190,42 @@ export class BinWorld {
     this.#container.addAllToScene();
   }
 
-  /** Numer odsłoniętej jaskini, w której leży punkt, albo undefined. */
-  isOpenInterior(x: number, z: number): boolean {
-    return this.#caves.some(({ cave, inside }) => inside && isInsideCave(cave, x, z, 0));
+  /** Dodaje do mapy wysokości obiekt spoza mapy, na przykład kontener. */
+  addSurface(mesh: AbstractMesh): void {
+    this.surface.addMesh(mesh);
+    this.#fixedSurface.addMesh(mesh);
+  }
+
+  /**
+   * Wysokość tego, co widać w miejscu (x, z) promienia widzenia na wysokości `rayY`.
+   * Pomija to, co ukrywa odsłonięta jaskinia i ściany Kosza po stronie kamery, bo kliknięcie
+   * ma trafić w widoczną za nimi podłogę. Te same reguły stosuje shader w surfaceMaterial.ts.
+   */
+  visibleHeight(x: number, z: number, rayY: number): number {
+    if (Math.max(x, z) > NEAR_RIM) {
+      return 0;
+    }
+    let height = this.#fixedSurface.height(x, z);
+    for (const { surface, open } of this.#caves) {
+      if (open < 0.5) {
+        height = Math.max(height, surface.height(x, z));
+      }
+    }
+    if (height <= HIDDEN_ABOVE) {
+      return height;
+    }
+    // Promień trafia w podłogę w tym miejscu, bo kamera patrzy wzdłuż (−1, −1, −1).
+    const floorX = x - rayY;
+    const floorZ = z - rayY;
+    for (const { cave, open } of this.#caves) {
+      if (open >= 0.5 && isInsideCave(cave, floorX, floorZ, CAVE_MARGIN)) {
+        // Zostają tylko niskie ścianki wewnątrz pokoi, reszta przed wnętrzem znika.
+        const isInnerWall =
+          height < INNER_WALL && isInsideCave(cave, x + 0.25, z + 0.25, CAVE_MARGIN);
+        return isInnerWall ? height : 0;
+      }
+    }
+    return height;
   }
 
   update(x: number, z: number, elapsed: number, view: ViewArea): void {

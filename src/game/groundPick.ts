@@ -17,11 +17,12 @@ export function pickGround(
   view: ViewArea,
   sx: number,
   sy: number,
-  surfaceHeight: (x: number, z: number) => number,
+  /** Wysokość widocznej powierzchni w miejscu promienia na wysokości `rayY`. */
+  surfaceHeight: (x: number, z: number, rayY: number) => number,
 ): GroundHit {
   for (let y = HIGHEST; y > 0; y -= STEP) {
     const { x, z } = screenToPlane(view, sx, sy, y);
-    const height = surfaceHeight(x, z);
+    const height = surfaceHeight(x, z, y);
     if (height >= y) {
       // Ściana jest wyższa od promienia, więc trafienie leży na jej boku.
       return { x, y: Math.min(height, y + STEP), z };

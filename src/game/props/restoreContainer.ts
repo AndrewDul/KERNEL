@@ -1,21 +1,28 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { takeClips } from '../animation/clips.js';
 import { ClipMixer } from '../animation/clipMixer.js';
-import type { Interactable } from '../interactions.js';
 import type { LocalLight } from '../layout.js';
+import { GAME_SCALE } from '../gameScale.js';
 import { Model, requireNode, type AtmosphereSource } from '../models.js';
-import type { Vec2 } from '../movement.js';
+import { PIX_RADIUS, type Vec2 } from '../movement.js';
 import { toWorld } from '../structures.js';
 import { ContainerShape, type ContainerStage, type Placement } from './containerShape.js';
 import events from './restore/Events.json';
 import interaction from './restore/Interaction.json';
 
 /** Odstęp Pixa od ruchomych skrzydeł, zanim zaczną się otwierać. */
+/** Moduł rośnie według GAME_SCALE, a sam kontener zostaje w skali pliku. */
+const MODULE_SCALE = GAME_SCALE.restoreModule;
+/** Promień Pixa, do którego paczka kontenera dopasowała miejsce przy module. */
+const PACK_PIX_RADIUS = 0.32;
 const DOOR_MARGIN = 0.35;
 /** Klikalny obszar wystaje poza ściany o zamek i drążki drzwi. */
 const PICK_MARGIN = 0.2;
+/** Krok, którym gra przewija otwieranie po wczytaniu zapisu z otwartym kontenerem. */
+const SKIP_STEP = 0.05;
 /** Różne progi wejścia i wyjścia zapobiegają migotaniu dachu na granicy. */
 const REVEAL_IN = -0.1;
 const REVEAL_OUT = 0.35;
@@ -41,12 +48,12 @@ export class RestoreContainer {
   readonly shape: ContainerShape;
   /** Siatki, które wyznaczają dach nad wnętrzem dla deszczu i klikania. */
   readonly shell: AbstractMesh[];
-  readonly interactable: Interactable;
   readonly #mixer: ClipMixer;
   readonly #place: Placement;
   readonly #hooks: ContainerHooks;
   readonly #fading: Fading[];
   readonly #root: Model;
+  readonly #chip: Model;
   #stage: ContainerStage = 'closed';
   /** Kolejny klip otwierania z pliku Events.json. */
   #step = 0;
@@ -74,38 +81,70 @@ export class RestoreContainer {
     this.#mixer.play(events.start, { loop: false, fade: 0 });
     this.#mixer.apply();
 
-    const chip = new Model('RestoreModule', module, scene, atmosphere);
+    const chip = new Model('RestoreModule', module, scene, atmosphere, MODULE_SCALE);
+    this.#chip = chip;
     // Początek modułu leży w jego podstawie, więc staje dokładnie na gnieździe postumentu.
     chip.node.parent = requireNode(nodes, 'Module_Socket');
     this.meshes = [...this.#root.meshes, ...chip.meshes];
     this.shell = this.#meshesOf(['Roof', 'Floor', 'Entry_Ramp', 'Posts_L', 'Posts_R']);
     this.#fading = this.#findFading();
-    const center = { x: place.x, z: place.z };
-    this.interactable = {
-      id: 'restore-container',
-      kind: 'door',
-      ...center,
-      pickRadius: 3,
-      contains: ({ x, z }) => this.#stage !== 'open' && this.shape.contains(x, z, PICK_MARGIN),
-      perform: () => {
-        this.open();
-      },
-    };
   }
 
   get isOpen(): boolean {
     return this.#stage === 'open';
   }
 
-  /** Zatrzymuje się tu Pix, który przed otwarciem musi zejść z drogi skrzydłom. */
-  get safeSpot(): Vec2 {
+  /** Miejsce przed zamkiem, poza zasięgiem otwieranych skrzydeł. */
+  get lockSpot(): Vec2 & { yaw: number } {
     const [x = 0, , z = 0] = interaction.sockets.Interact_Code;
-    return toWorld(this.#place, x, z);
+    return { ...toWorld(this.#place, x, z), yaw: this.#place.yaw + Math.PI };
+  }
+
+  /**
+   * Miejsce wewnątrz, z którego Pix sięga po moduł. Punkt z paczki pasuje do Pixa w skali 1,
+   * więc większy Pix staje o tyle dalej od postumentu, o ile urósł jego promień.
+   */
+  get moduleSpot(): Vec2 & { yaw: number } {
+    const [x = 0, , z = 0] = interaction.sockets.Interact_Module;
+    const [moduleX = 0, , moduleZ = 0] = interaction.sockets.Module_Socket;
+    const length = Math.hypot(moduleX - x, moduleZ - z) || 1;
+    const back = (PIX_RADIUS - PACK_PIX_RADIUS) / length;
+    return {
+      ...toWorld(this.#place, x - (moduleX - x) * back, z - (moduleZ - z) * back),
+      yaw: this.#place.yaw + Math.atan2(moduleX - x, moduleZ - z),
+    };
+  }
+
+  /** Położenie modułu na postumencie. */
+  get modulePoint(): { x: number; y: number; z: number } {
+    const [x = 0, y = 0, z = 0] = interaction.sockets.Module_Socket;
+    return {
+      ...toWorld(this.#place, x, z),
+      y: this.#place.y + y + 0.15 * GAME_SCALE.restoreModule,
+    };
+  }
+
+  /** Węzeł modułu, żeby Pix mógł go zabrać. */
+  get module(): TransformNode {
+    return this.#chip.node;
+  }
+
+  /** Czy wskazano zamknięty kontener razem z zamkiem. */
+  isClosedAt(x: number, z: number): boolean {
+    return this.#stage === 'closed' && this.shape.contains(x, z, PICK_MARGIN);
   }
 
   /** Czy Pix stoi w zasięgu skrzydeł, które mają się otworzyć. */
   blocksDoors(pix: Vec2): boolean {
     return this.#stage === 'closed' && this.shape.isInDoorway(pix.x, pix.z, DOOR_MARGIN);
+  }
+
+  /** Od razu ustawia otwarte drzwi, gdy zapis pochodzi z późniejszej części gry. */
+  skipToOpen(): void {
+    this.open();
+    while (this.#stage === 'opening') {
+      this.#advance(SKIP_STEP);
+    }
   }
 
   /** Rozpoczyna otwieranie. Kolejne wywołania niczego nie zmieniają. */

@@ -1,8 +1,11 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import type { Scene } from '@babylonjs/core/scene.js';
-import { downloadModels, parseModel } from './files.js';
+import { downloadModels, parseModel, type ModelFile } from './files.js';
+import { coloursOnly, shapeOnly } from './glb.js';
 import { batchLinks } from './glbBatch.js';
+import type { WorkstationModels } from './home/workstation.js';
 import { MODEL_FILES } from './models.js';
+import type { CatId } from './population.config.js';
 import type { PopulationModels } from './population.js';
 import type { Quality } from './quality.js';
 
@@ -15,6 +18,7 @@ export interface GameModels {
   population: PopulationModels;
   container: AssetContainer;
   restoreModule: AssetContainer;
+  workstation: WorkstationModels;
 }
 
 /** Pobiera i przygotowuje wszystkie modele dla wybranej jakości. Każdy plik tylko raz. */
@@ -23,39 +27,83 @@ export async function loadGameModels(
   quality: Quality,
   onProgress: (fraction: number) => void,
 ): Promise<GameModels> {
-  const { medusa, cat, guardian } = MODEL_FILES[quality.name];
-  const names = [
+  const { medusa, cats, guardian } = MODEL_FILES[quality.name];
+  const colourFiles = Object.entries(cats.colours) as [CatId, ModelFile][];
+  const names = new Set<ModelFile>([
     quality.map,
     'The_Bin_Collision.glb',
     'Pix.glb',
     'Mol.glb',
-    cat,
+    ...cats.shapes.flat(),
+    ...colourFiles.map(([, file]) => file),
     guardian,
     'Restore_Container.glb',
     'Restore_Module.glb',
+    'MH_Desk.glb',
+    'MH_Chair.glb',
+    'MH_Computer.glb',
+    'MH_Lamp.glb',
+    'MH_Mug.glb',
     ...medusa,
-  ] as const;
-  const [mapFile, ...files] = await downloadModels(names, onProgress);
-  const { bytes, copies } = batchLinks(mapFile ?? new ArrayBuffer(0));
-  const parsed = await Promise.all(
-    [bytes, ...files.map((file) => new Uint8Array(file))].map((file) =>
-      parseModel(file, scene),
-    ),
-  );
-  const take = (index: number): AssetContainer => {
-    const model = parsed[index];
-    if (model === undefined) {
-      throw new Error(`Brakuje modelu ${names[index] ?? ''}.`);
+  ]);
+  const files = await downloadModels([...names], onProgress);
+  const downloaded = new Map([...names].map((name, index) => [name, files[index]]));
+  const bytesOf = (name: ModelFile): ArrayBuffer => {
+    const bytes = downloaded.get(name);
+    if (bytes === undefined) {
+      throw new Error(`Brakuje modelu ${name}.`);
     }
-    return model;
+    return bytes;
   };
+  const parse = (name: ModelFile): Promise<AssetContainer> =>
+    parseModel(new Uint8Array(bytesOf(name)), scene);
+
+  const { bytes, copies } = batchLinks(bytesOf(quality.map));
+  const [map, collision, pix, mol, guardianModel, container, restoreModule, medusas] =
+    await Promise.all([
+      parseModel(bytes, scene),
+      parse('The_Bin_Collision.glb'),
+      parse('Pix.glb'),
+      parse('Mol.glb'),
+      parse(guardian),
+      parse('Restore_Container.glb'),
+      parse('Restore_Module.glb'),
+      Promise.all(medusa.map(parse)),
+    ]);
+  const [desk, chair, computer, lamp, mug] = await Promise.all([
+    parse('MH_Desk.glb'),
+    parse('MH_Chair.glb'),
+    parse('MH_Computer.glb'),
+    parse('MH_Lamp.glb'),
+    parse('MH_Mug.glb'),
+  ]);
+  const parseShape = (name: ModelFile): Promise<AssetContainer> =>
+    parseModel(shapeOnly(bytesOf(name)), scene);
+  const [[first, ...simpler], patched] = cats.shapes;
+  const [base, shapes, patchedShapes, colours] = await Promise.all([
+    parse(first),
+    Promise.all(simpler.map(parseShape)),
+    Promise.all(patched.map(parseShape)),
+    Promise.all(
+      colourFiles.map(
+        async ([id, name]) =>
+          [id, await parseModel(coloursOnly(bytesOf(name)), scene)] as const,
+      ),
+    ),
+  ]);
   return {
-    map: take(0),
+    map,
     mapCopies: copies,
-    collision: take(1),
-    pix: take(2),
-    population: { mol: take(3), cat: take(4), guardian: take(5), medusa: parsed.slice(8) },
-    container: take(6),
-    restoreModule: take(7),
+    collision,
+    pix,
+    population: {
+      mol,
+      guardian: guardianModel,
+      medusa: medusas,
+      cats: { shapes: [base, ...shapes], patchedShapes, colours: new Map(colours) },
+    },
+    container,
+    restoreModule,
+    workstation: { desk, chair, computer, lamp, mug },
   };
 }

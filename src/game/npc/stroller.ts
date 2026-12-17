@@ -73,8 +73,9 @@ export class Stroller {
     this.#isTurning = false;
   }
 
-  update(elapsed: number): void {
-    const steps = Math.max(1, Math.ceil(Math.min(elapsed, 0.1) / LONGEST_STEP));
+  /** Poza ekranem wystarczy dłuższy krok, który kosztuje mniej obliczeń. */
+  update(elapsed: number, longestStep = LONGEST_STEP): void {
+    const steps = Math.max(1, Math.ceil(Math.min(elapsed, 0.1) / longestStep - 1e-6));
     const dt = Math.min(elapsed, 0.1) / steps;
     if (dt <= 0) {
       return;

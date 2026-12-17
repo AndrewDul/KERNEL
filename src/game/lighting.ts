@@ -130,7 +130,17 @@ export class Lighting {
 
   /** Dodaje lampę, która włączyła się w trakcie gry. */
   addSource(source: LocalLight): void {
-    this.#sources.push(source);
+    if (!this.#sources.includes(source)) {
+      this.#sources.push(source);
+    }
+  }
+
+  /** Gasi lampę dodaną wcześniej. Jej światło łagodnie zanika. */
+  removeSource(source: LocalLight): void {
+    const index = this.#sources.indexOf(source);
+    if (index >= 0) {
+      this.#sources.splice(index, 1);
+    }
   }
 
   update(view: ViewArea, hero: Vector3, elapsed: number): void {
@@ -197,7 +207,7 @@ export class Lighting {
             lamp.source.isEnclosed === true ? Color3.Black() : lamp.light.diffuse;
         }
       }
-      lamp.light.intensity = LAMP_INTENSITY * lamp.strength;
+      lamp.light.intensity = LAMP_INTENSITY * lamp.strength * (lamp.source?.strength ?? 1);
     }
   }
 }

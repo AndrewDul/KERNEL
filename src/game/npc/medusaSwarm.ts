@@ -1,12 +1,14 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
-import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { takeClips, type ClipLibrary } from '../animation/clips.js';
-import { drawableMeshes, prepareMaterials, type AtmosphereSource } from '../models.js';
+import { prepareMaterials, type AtmosphereSource } from '../models.js';
+import type { Vec2 } from '../movement.js';
+import { GAME_SCALE } from '../gameScale.js';
 import { MEDUSA } from '../population.config.js';
 import { createRandom } from '../random.js';
+import { createSharedBody } from '../sharedBody.js';
 import type { ViewArea } from '../view.js';
 import { MedusaPatrol } from './medusaPatrol.js';
 import { BEAMS_PER_UNIT, MedusaUnit } from './medusaUnit.js';
@@ -16,7 +18,7 @@ import type { SurfaceHeight } from './scanRay.js';
 
 const SEED = 1907;
 /** Średnica kopuły w metrach, do wyboru wariantu modelu. */
-const DOME = 0.84;
+const DOME = 0.84 * GAME_SCALE.medusas;
 
 /** Wszystkie MEDUSY. Każdy plik wczytuje się raz, a jednostki dzielą geometrię i tekstury. */
 export class MedusaSwarm {
@@ -55,11 +57,17 @@ export class MedusaSwarm {
       const random = createRandom(SEED + index * 7919);
       const patrol = new MedusaPatrol(MEDUSA, route, random, floorAt);
       const node = new TransformNode(`Medusa ${String(index + 1)}`, scene);
-      const levels = createBody(files, base, node);
+      node.scaling.setAll(GAME_SCALE.medusas);
+      const levels = createSharedBody(files, node);
       this.meshes.push(...levels.flat());
       return new MedusaUnit(patrol, random, node, levels, clips);
     });
     this.#effects = new ScanEffects(scene, this.units.length * BEAMS_PER_UNIT);
+  }
+
+  /** Bieżące położenie jednostek, na przykład dla mapy w komputerze Móla. */
+  get places(): Vec2[] {
+    return this.units.map(({ node }) => ({ x: node.position.x, z: node.position.z }));
   }
 
   update(dt: number, time: number, view: ViewArea, pixelsHigh: number): void {
@@ -72,34 +80,4 @@ export class MedusaSwarm {
     }
     this.#effects.end(time);
   }
-}
-
-/** Siatki wszystkich wariantów na jednym, osobnym szkielecie. Kości wariantów są takie same. */
-function createBody(
-  files: readonly AssetContainer[],
-  base: AssetContainer,
-  node: TransformNode,
-): AbstractMesh[][] {
-  const body = base.instantiateModelsToScene((name) => name, false, {
-    doNotInstantiate: true,
-  });
-  for (const root of body.rootNodes) {
-    root.parent = node;
-  }
-  const own = drawableMeshes(body.rootNodes.flatMap((root) => root.getChildMeshes()));
-  const skeleton = body.skeletons[0] ?? null;
-  return files.map((file) => {
-    if (file === base) {
-      return own;
-    }
-    const copies: AbstractMesh[] = [];
-    for (const mesh of file.meshes) {
-      if (mesh instanceof Mesh && mesh.getTotalVertices() > 0) {
-        const copy = mesh.clone(mesh.name, own[0]?.parent ?? node);
-        copy.skeleton = skeleton;
-        copies.push(copy);
-      }
-    }
-    return drawableMeshes(copies);
-  });
 }
