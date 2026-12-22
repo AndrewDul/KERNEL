@@ -33,10 +33,16 @@ export class CatBodies {
   readonly #models: CatModels;
   readonly #atmosphere: AtmosphereSource;
 
-  constructor(models: CatModels, scene: Scene, atmosphere: AtmosphereSource) {
+  /** `nestClips` to ruchy w legowisku z pliku mebli, zrobione na ten sam szkielet. */
+  constructor(
+    models: CatModels,
+    scene: Scene,
+    atmosphere: AtmosphereSource,
+    nestClips: ClipLibrary,
+  ) {
     this.#models = models;
     this.#atmosphere = atmosphere;
-    this.clips = takeClips(models.shapes[0]);
+    this.clips = new Map([...takeClips(models.shapes[0]), ...nestClips]);
     for (const { textures } of [models.shapes[0], ...models.colours.values()]) {
       for (const texture of textures) {
         scene.addTexture(texture);

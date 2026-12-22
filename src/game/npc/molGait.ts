@@ -94,9 +94,7 @@ export class MolGait {
       soles.set(`Socket_Foot_${side}`, sole);
     }
     this.#legs = new Legs((name) => soles.get(name) ?? requireNode(nodes, name), STEP, size);
-    this.#poser = new BodyPoser(root, nodes, (metres) => {
-      this.#cog.position.y -= metres;
-    });
+    this.#poser = new BodyPoser(root, nodes);
   }
 
   /** `turning` to prędkość obrotu w rad/s. Przy obrocie w miejscu Mól też przestępuje. */

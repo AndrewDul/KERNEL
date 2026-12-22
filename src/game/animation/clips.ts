@@ -1,16 +1,19 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import type { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { MorphTarget } from '@babylonjs/core/Morph/morphTarget.js';
 import type { Node } from '@babylonjs/core/node.js';
 
-export type ClipProperty = 'position' | 'rotationQuaternion' | 'scaling';
+/** `influence` to siła ugięcia siatki, na przykład materaca pod ciężarem postaci. */
+export type ClipProperty = 'position' | 'rotationQuaternion' | 'scaling' | 'influence';
 
 export interface Channel {
+  /** Nazwa węzła. Dla `influence` nazwa siatki i numer ugięcia, na przykład `Mattress#0`. */
   node: string;
   property: ClipProperty;
   /** Chwile kluczy w sekundach od początku klipu. */
   times: Float32Array;
   values: Float32Array;
-  size: 3 | 4;
+  size: 1 | 3 | 4;
 }
 
 /** Niezmienne dane jednego ruchu. Wszystkie kopie modelu korzystają z tych samych tablic. */
@@ -28,18 +31,38 @@ export type ClipLibrary = ReadonlyMap<string, Clip>;
  */
 export function takeClips(container: AssetContainer): ClipLibrary {
   const clips = new Map<string, Clip>();
+  const morphNames = new Map<MorphTarget, string>();
+  for (const { name, morphTargetManager: morphs } of container.meshes) {
+    for (let index = 0; index < (morphs?.numTargets ?? 0); index++) {
+      const target = morphs?.getTarget(index);
+      if (target !== undefined) {
+        morphNames.set(target, morphKey(name, index));
+      }
+    }
+  }
   for (const group of container.animationGroups) {
     const raw = group.targetedAnimations.map(({ target, animation }) => {
-      const keys = animation.getKeys() as { frame: number; value: Vector3 | Quaternion }[];
+      const keys = animation.getKeys() as {
+        frame: number;
+        value: Vector3 | Quaternion | number;
+      }[];
       const property = animation.targetProperty as ClipProperty;
-      const size = property === 'rotationQuaternion' ? 4 : 3;
+      const size = property === 'rotationQuaternion' ? 4 : property === 'influence' ? 1 : 3;
       const times = new Float32Array(keys.length);
       const values = new Float32Array(keys.length * size);
       for (const [index, { frame, value }] of keys.entries()) {
         times[index] = frame / animation.framePerSecond;
-        value.toArray(values, index * size);
+        if (typeof value === 'number') {
+          values[index] = value;
+        } else {
+          value.toArray(values, index * size);
+        }
       }
-      return { node: (target as Node).name, property, times, values, size } satisfies Channel;
+      const node =
+        target instanceof MorphTarget
+          ? (morphNames.get(target) ?? target.name)
+          : (target as Node).name;
+      return { node, property, times, values, size } satisfies Channel;
     });
     const start = Math.min(...raw.map(({ times }) => times[0] ?? 0));
     const end = Math.max(...raw.map(({ times }) => times.at(-1) ?? 0));
@@ -55,6 +78,11 @@ export function takeClips(container: AssetContainer): ClipLibrary {
   }
   container.animationGroups.length = 0;
   return clips;
+}
+
+/** Nazwa ugięcia siatki w klipach. */
+export function morphKey(mesh: string, index: number): string {
+  return `${mesh}#${String(index)}`;
 }
 
 /** Wartość kanału w chwili `time`, zapisana do `out` od miejsca 0. */

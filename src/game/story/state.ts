@@ -1,3 +1,4 @@
+import { isLedger, newLedger, type DeviceLedger } from '../devices/ledger.js';
 import type { CatId } from '../population.config.js';
 
 /** Liczba kotów Móla i bloków danych potrzebnych robotowi. */
@@ -32,6 +33,14 @@ export interface StoryState {
   tookBattery: boolean;
   bits: number;
   isLampOn: boolean;
+  /** Zgaszone lampy i radio w domu Móla poza lampką na biurku. */
+  homeLightsOff: string[];
+  /** Książka „Symulakry i symulacja” leży w ekwipunku, a nie na regale. */
+  hasBook: boolean;
+  /** Pix wie już, którą stroną wpiąć wtyczkę do szafy połączeniowej. */
+  knowsPanel: boolean;
+  /** Wypłaty z automatów i wydruki, które czekają na odbiór albo są już odebrane. */
+  devices: DeviceLedger;
   pix: { x: number; z: number; yaw: number } | null;
 }
 
@@ -60,9 +69,16 @@ export function newStory(random: () => number = Math.random): StoryState {
     tookBattery: false,
     bits: 0,
     isLampOn: true,
+    homeLightsOff: [],
+    hasBook: false,
+    knowsPanel: false,
+    devices: newLedger(),
     pix: null,
   };
 }
+
+/** Pola dodane później. Starszy zapis ich nie ma, więc dostaje wartości z nowej gry. */
+const ADDED = ['homeLightsOff', 'hasBook', 'knowsPanel', 'devices'] as const;
 
 const STORAGE_KEY = 'kernel-3d-save';
 
@@ -78,10 +94,16 @@ export function parseStory(text: string | null): StoryState | undefined {
     }
     const fresh = newStory();
     const story = saved as Record<string, unknown>;
+    for (const key of ADDED) {
+      story[key] ??= fresh[key];
+    }
     const isValid = Object.entries(fresh).every(([key, value]) => {
       const other = story[key];
       if (key === 'pix') {
         return other === null || isPlace(other);
+      }
+      if (key === 'devices') {
+        return isLedger(other);
       }
       if (key === 'carriedBlock') {
         return other === null || typeof other === 'number';

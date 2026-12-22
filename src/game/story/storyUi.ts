@@ -21,6 +21,8 @@ export interface StoryUi {
   say(lines: readonly Line[]): Promise<void>;
   /** Pokazuje wypowiedzi, a po ostatniej odpowiedzi do wyboru. Zwraca jej `id`. */
   ask(lines: readonly Line[], choices: readonly Choice[]): Promise<string>;
+  /** Zamyka otwarte pytanie, gdy scenka skończyła się sama. `ask` zwraca wtedy pusty tekst. */
+  withdraw(): void;
   toast(key: TextKey, tone?: ToastTone, values?: TextValues): void;
   /** Panel z czterema przełącznikami. Zwraca true po podaniu właściwego kodu. */
   unlock(code: number, onWrong: () => void): Promise<boolean>;

@@ -12,20 +12,35 @@ import { floorHalfDepth, planeOffset, type ViewArea } from './view.js';
 
 /** Środek i zasięg platformy z posadzką na wysokości 2,4 m. */
 const PLATEAU = { x: 36.5, z: -37, radius: 30 };
+/** Odbicie przedmiotu o wysokości h wypada najwyżej 1,42 h od niego. Najwyższe ściany mają 13 m. */
+const REFLECTION_SHIFT = 16;
+
+/** Czy odbicie siatki może wypaść na platformie. */
+function touchesPlateau(mesh: AbstractMesh): boolean {
+  const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+  return (
+    Math.hypot(centerWorld.x - PLATEAU.x, centerWorld.z - PLATEAU.z) <
+    PLATEAU.radius + REFLECTION_SHIFT + radiusWorld
+  );
+}
 
 /** Ruchome odbicia mapy i postaci w mokrej posadzce na dwóch poziomach. */
 export class Reflections {
   readonly mirrors: readonly [MirrorTexture, MirrorTexture];
   readonly #scene: Scene;
   readonly #every: number;
+  readonly #map: (readonly AbstractMesh[])[] = [];
   readonly #characters: AbstractMesh[] = [];
   readonly #visible: AbstractMesh[] = [];
   #frame = 0;
 
-  constructor(scene: Scene, quality: Quality, mapInView: readonly AbstractMesh[]) {
+  constructor(scene: Scene, quality: Quality) {
     this.#scene = scene;
     this.#every = quality.mirrorEvery;
-    const create = (height: number): MirrorTexture => {
+    const create = (
+      height: number,
+      isUseful: (mesh: AbstractMesh) => boolean,
+    ): MirrorTexture => {
       const mirror = new MirrorTexture(
         `mirror ${String(height)}`,
         { ratio: quality.mirrorRatio },
@@ -42,18 +57,30 @@ export class Reflections {
       mirror.renderList = [];
       mirror.getCustomRenderList = () => {
         this.#visible.length = 0;
-        for (const mesh of mapInView) {
-          // Posadzka leży w płaszczyźnie odbicia, więc sama się w niej nie odbija.
-          if (mesh.material?.name !== 'Deck' && mesh.material?.name !== 'Service') {
+        for (const meshes of this.#map) {
+          for (const mesh of meshes) {
+            // Posadzka leży w płaszczyźnie odbicia, więc sama się w niej nie odbija.
+            const name = mesh.material?.name;
+            if (name !== 'Deck' && name !== 'Service' && isUseful(mesh)) {
+              this.#visible.push(mesh);
+            }
+          }
+        }
+        for (const mesh of this.#characters) {
+          if (mesh.isEnabled() && isUseful(mesh)) {
             this.#visible.push(mesh);
           }
         }
-        this.#visible.push(...this.#characters);
         return this.#visible;
       };
       return mirror;
     };
-    this.mirrors = [create(0), create(PLATEAU_HEIGHT)];
+    this.mirrors = [create(0, () => true), create(PLATEAU_HEIGHT, touchesPlateau)];
+  }
+
+  /** Dodaje listę nieruchomych siatek w kadrze. Jej właściciel odświeża ją w miejscu. */
+  addMap(meshes: readonly AbstractMesh[]): void {
+    this.#map.push(meshes);
   }
 
   addCharacter(meshes: readonly AbstractMesh[]): void {

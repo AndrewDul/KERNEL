@@ -5,6 +5,7 @@ import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader.js'
 import { Scene } from '@babylonjs/core/scene.js';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { addDeviceCollisions } from '../src/game/devices/devices.js';
 import { isInsideCave, readCaves, type BinLayout, type Cave } from '../src/game/layout.js';
 import {
   createWalker,
@@ -35,6 +36,7 @@ import { planPatrols, resolvePlacement } from '../src/game/population.js';
 import { ContainerShape } from '../src/game/props/containerShape.js';
 import { createRandom } from '../src/game/random.js';
 import { createNavGrid } from '../src/game/world.js';
+import { ZONES } from './zones.js';
 
 /** Otwarta przestrzeń między podjazdem a wejściem do C02. */
 const OPEN_GROUND = { x: 24, z: -1 } as const;
@@ -59,9 +61,10 @@ beforeAll(async () => {
   const container = await LoadAssetContainerAsync(new Uint8Array(data), scene, {
     pluginExtension: '.glb',
   });
-  grid = createNavGrid(container, mapSize);
+  grid = createNavGrid(container, mapSize, ZONES);
   shape = new ContainerShape(resolvePlacement(layout, grid, CONTAINER));
   grid.addStructure(shape.structure);
+  addDeviceCollisions(grid);
   home = readCaves(layout).find(({ id }) => id === MOL.cave) as Cave;
   engine.dispose();
 }, 60_000);

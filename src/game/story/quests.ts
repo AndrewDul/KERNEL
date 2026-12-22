@@ -138,13 +138,26 @@ export interface Item {
   description: TextKey;
   values?: TextValues;
   count: number;
+  /** Obrazek z katalogu assets/icons. Większość przedmiotów ma tylko opis. */
+  icon?: string;
+}
+
+/** Tyle różnych przedmiotów mieści plecak Pixa. */
+export const INVENTORY_SLOTS = 12;
+const ICONS: Readonly<Record<string, string>> = { book: 'book128.png' };
+
+/** Czy Pix ma wolne miejsce i wolne ręce na nową rzecz. */
+export function hasRoom(story: StoryState): boolean {
+  return story.carriedBlock === null && inventory(story).length < INVENTORY_SLOTS;
 }
 
 export function inventory(story: StoryState): Item[] {
   const items: Item[] = [];
   const add = (isOwned: boolean, name: string, count = 1, values?: TextValues): void => {
     if (isOwned) {
+      const icon = ICONS[name];
       items.push({
+        ...(icon === undefined ? {} : { icon }),
         id: name,
         key: `inv.${name}` as TextKey,
         description: `inv.${name}Desc` as TextKey,
@@ -159,6 +172,7 @@ export function inventory(story: StoryState): Item[] {
   add(story.carriedBlock !== null, 'block');
   add(story.readNotes, 'notes');
   add(story.hasCursor, 'cursor');
+  add(story.hasBook, 'book');
   add(story.batteries > 0, 'battery', story.batteries);
   add(story.bits > 0, 'bits', story.bits);
   return items;

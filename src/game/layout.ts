@@ -95,6 +95,17 @@ export function isInsideCave(cave: Cave, x: number, z: number, margin: number): 
   return cave.areas.some((area) => isInside(area, x, z, margin));
 }
 
+/** Z tej odległości od progu kot idący do domu może jeszcze ruszyć sam, w metrach. */
+const DOORSTEP = 8;
+
+/** Dom razem z korytarzem i placem przed wejściem, na którym czeka szereg kotów. */
+export function isNearHome(cave: Cave, x: number, z: number): boolean {
+  const { threshold } = cave;
+  return (
+    isInsideCave(cave, x, z, 0) || Math.hypot(x - threshold.x, z - threshold.z) < DOORSTEP
+  );
+}
+
 export function isInside(area: Area, x: number, z: number, margin: number): boolean {
   return (
     x >= area.minX - margin &&

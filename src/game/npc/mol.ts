@@ -2,6 +2,7 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { halt, type Puppet, type Script } from '../animation/script.js';
+import { MOL_BODY, type Actor } from '../home/gestures.js';
 import { deskSpot, MOL_FIT, workAtDesk } from '../home/deskScripts.js';
 import type { Workstation } from '../home/workstation.js';
 import type { Cave } from '../layout.js';
@@ -33,6 +34,23 @@ export const MOL_GAIT: Gait = {
 const FACE_RATE = 2.4;
 const HEAD_LIMIT = 0.9;
 
+/** Zajęcie Móla przy meblu: dojście, scenka i sprzątanie po niej. */
+export interface MolTask {
+  id: string;
+  spot: Vec2;
+  /** Miejsce dla rozmówcy, gdy Mól siedzi albo leży między meblami. */
+  talkSpot?: Vec2;
+  /** Tyle razy Mól próbuje dojść od nowa, gdy ktoś zastawił drogę. */
+  retries: number;
+  play: (actor: Actor) => Script;
+  /** Wywoływane raz: po scence albo gdy Mól nie doszedł. */
+  onEnd: (hasPlayed: boolean) => void;
+}
+
+/** Przerwa między zajęciami i między kolejnymi próbami dojścia, w sekundach. */
+const TASK_EVERY = [35, 80] as const;
+const RETRY_AFTER = 0.7;
+
 /** Mól w swoim domu. Spaceruje, pracuje przy komputerze i zatrzymuje się do rozmowy. */
 export class Mol {
   readonly meshes: AbstractMesh[];
@@ -52,6 +70,12 @@ export class Mol {
   #untilDesk: number;
   #workLeft = 0;
   #headYaw = 0;
+  /** Wybiera zajęcie, gdy Mól ma wolną chwilę. */
+  chooseTask: (() => MolTask | undefined) | undefined;
+  #task: MolTask | undefined;
+  #retries = 0;
+  #untilTask: number;
+  #isHurried = false;
 
   constructor(
     container: AssetContainer,
@@ -83,12 +107,59 @@ export class Mol {
     this.obstacle = { x: start.x, z: start.z, radius: RADIUS };
     this.#puppet = { walker: this.stroller.walker, lift: 0, pose: this.#gait.pose };
     this.#untilDesk = between(this.#random, MOL.deskEvery);
+    this.#untilTask = between(this.#random, TASK_EVERY) / 2;
     this.#yaw = start.yaw;
   }
 
-  /** Mól zajmuje krzesło albo właśnie z niego wstaje. */
+  /** Mól zajmuje krzesło przy komputerze albo właśnie z niego wstaje. */
   get isAtDesk(): boolean {
-    return this.#script !== undefined;
+    return this.#script !== undefined && this.#task === undefined;
+  }
+
+  /** Miejsce dla rozmówcy Móla, który jest zajęty przy meblu. */
+  get talkSpot(): Vec2 | undefined {
+    return this.#script === undefined ? undefined : this.#task?.talkSpot;
+  }
+
+  /** Mól ma skończyć: ktoś z nim rozmawia, czeka na mebel albo woła go gdzie indziej. */
+  get isWanted(): boolean {
+    return this.#isHurried;
+  }
+
+  get hasPartner(): boolean {
+    return this.#partner !== undefined;
+  }
+
+  /** Prosi Móla, żeby skończył bieżące zajęcie. */
+  hurry(): void {
+    this.#isHurried = true;
+    this.#workLeft = 0;
+  }
+
+  /** Wysyła Móla od razu do podanego zajęcia. Zwraca false, gdy siedzi, leży albo pracuje. */
+  send(task: MolTask): boolean {
+    if (this.#script !== undefined) {
+      this.hurry();
+      return false;
+    }
+    this.#dropTask();
+    if (this.#desk.user === 'mol') {
+      this.#desk.user = undefined;
+    }
+    this.stroller.stop();
+    this.#task = task;
+    this.#retries = task.retries;
+    this.#untilTask = 0;
+    return true;
+  }
+
+  /** Odwołuje Móla, który jest jeszcze w drodze do podanego zajęcia. */
+  cancel(task: MolTask): void {
+    if (this.#task === task && this.#script === undefined) {
+      this.stroller.stop();
+      this.#untilTask = between(this.#random, TASK_EVERY);
+      this.#dropTask();
+    }
   }
 
   /** Zatrzymuje Móla i odwraca go w stronę rozmówcy. Undefined kończy rozmowę. */
@@ -101,8 +172,8 @@ export class Mol {
 
   /** Prosi Móla o zwolnienie krzesła. Zwraca true, gdy jest już wolne. */
   yieldSeat(): boolean {
-    this.#workLeft = 0;
-    if (this.#script !== undefined) {
+    if (this.isAtDesk) {
+      this.#workLeft = 0;
       return false;
     }
     if (this.#desk.user === 'mol') {
@@ -122,9 +193,19 @@ export class Mol {
     if (this.#script !== undefined) {
       if (this.#script.next(dt).done === true) {
         this.#script = undefined;
-        this.#desk.user = undefined;
-        this.#desk.screen.show('idle');
-        this.#untilDesk = between(this.#random, MOL.deskEvery);
+        this.#isHurried = false;
+        this.#puppet.lift = 0;
+        halt(walker);
+        const task = this.#task;
+        if (task === undefined) {
+          this.#desk.user = undefined;
+          this.#desk.screen.show('idle');
+          this.#untilDesk = between(this.#random, MOL.deskEvery);
+        } else {
+          this.#task = undefined;
+          this.#untilTask = between(this.#random, TASK_EVERY);
+          task.onEnd(true);
+        }
       }
     } else if (this.#partner !== undefined) {
       halt(walker);
@@ -132,8 +213,11 @@ export class Mol {
       const turn = shortestAngle(walker.yaw, wanted);
       walker.yaw += Math.max(-FACE_RATE * dt, Math.min(FACE_RATE * dt, turn));
     } else {
-      this.#considerDesk(dt);
-      this.behaviour.update(dt);
+      this.#considerTask(dt);
+      if (this.#task === undefined) {
+        this.#considerDesk(dt);
+        this.behaviour.update(dt);
+      }
       this.stroller.update(dt);
     }
     const speed = this.stroller.speed;
@@ -158,6 +242,44 @@ export class Mol {
         (x, z) => this.#grid.floorHeight(x, z) ?? walker.y,
       );
     }
+  }
+
+  /** Mól idzie do wybranego zajęcia, a na miejscu zaczyna scenkę. */
+  #considerTask(dt: number): void {
+    this.#untilTask -= dt;
+    if (this.#untilTask > 0 || this.stroller.isMoving || this.#desk.user === 'mol') {
+      return;
+    }
+    if (this.#task === undefined) {
+      this.#task = this.chooseTask?.();
+      if (this.#task === undefined) {
+        this.#untilTask = 10;
+        return;
+      }
+      this.#retries = this.#task.retries;
+    }
+    const task = this.#task;
+    const { walker } = this.stroller;
+    if (Math.hypot(task.spot.x - walker.x, task.spot.z - walker.z) < 0.35 * SIZE) {
+      this.#isHurried = false;
+      this.#script = task.play({ who: 'mol', puppet: this.#puppet, body: MOL_BODY });
+      return;
+    }
+    if (this.stroller.goTo(task.spot)) {
+      return;
+    }
+    this.#retries--;
+    this.#untilTask = RETRY_AFTER;
+    if (this.#retries < 0) {
+      this.#dropTask();
+      this.#untilTask = 10;
+    }
+  }
+
+  #dropTask(): void {
+    const task = this.#task;
+    this.#task = undefined;
+    task?.onEnd(false);
   }
 
   /** Co jakiś czas Mól idzie do komputera. Krzesło rezerwuje, zanim wyruszy. */

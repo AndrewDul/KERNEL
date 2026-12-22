@@ -40,7 +40,10 @@ export class Navigator {
 
   /** Wyznacza nową trasę. Zwraca undefined, gdy nie da się dojść nigdzie w pobliże. */
   goTo(from: Vec2, target: Vec2, onArrive?: () => void): Route | undefined {
-    const route = this.#pathfinder.find(from, target);
+    // Kot w wąskim przejściu zaraz się odsunie, więc klik nie może przez niego przepaść.
+    const route =
+      this.#pathfinder.find(from, target) ??
+      this.#pathfinder.find(from, target, { ignoresMoving: true });
     this.cancel();
     if (route !== undefined) {
       this.follow(route, onArrive);

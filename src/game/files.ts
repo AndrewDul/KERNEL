@@ -3,6 +3,8 @@ import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader.js'
 import type { Scene } from '@babylonjs/core/scene.js';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import type { BinLayout } from './layout.js';
+import type { ScrapZone } from './scrap/zones.js';
+import THE_BIN_FILES from './theBinFiles.json';
 
 const MODELS = `${import.meta.env.BASE_URL}assets/models/`;
 
@@ -32,6 +34,8 @@ const FILE_SIZES = {
   'MH_Computer.glb': 0.98,
   'MH_Lamp.glb': 0.51,
   'MH_Mug.glb': 0.05,
+  'home/Mol_Home.glb': 13.5,
+  'home/Mol_Home_Lite.glb': 5.3,
   'Vault_07.glb': 22.9,
   'Vault_07_Lite.glb': 9.5,
   'Restore_Container.glb': 10.3,
@@ -39,6 +43,7 @@ const FILE_SIZES = {
   'Medusa.glb': 28.6,
   'Medusa_LOD1.glb': 8.9,
   'Medusa_LOD2.glb': 3.1,
+  ...THE_BIN_FILES,
 } as const;
 
 export type ModelFile = keyof typeof FILE_SIZES;
@@ -82,18 +87,38 @@ async function download(url: string, onBytes: (bytes: number) => void): Promise<
   return data.buffer;
 }
 
-export function parseModel(data: Uint8Array, scene: Scene): Promise<AssetContainer> {
+/**
+ * Wczytuje model z bajtów pliku. `file` jest potrzebny modelom, które mają tekstury w osobnych
+ * plikach, bo ich ścieżki liczą się od katalogu modelu.
+ */
+export function parseModel(
+  data: Uint8Array,
+  scene: Scene,
+  file?: ModelFile,
+): Promise<AssetContainer> {
   return LoadAssetContainerAsync(data, scene, {
     pluginExtension: '.glb',
+    ...(file === undefined
+      ? {}
+      : { rootUrl: MODELS + file.slice(0, file.lastIndexOf('/') + 1) }),
     // Powtarzane siatki rysuje grupowo BinWorld.
     pluginOptions: { gltf: { createInstances: false } },
   });
 }
 
 export async function loadLayout(): Promise<BinLayout> {
-  const response = await fetch(`${MODELS}The_Bin_layout.json`);
+  return (await loadJson('The_Bin_layout.json')) as BinLayout;
+}
+
+/** Strefy Z01–Z17: ułożenie elementów stert i ich bryły kolizji. */
+export async function loadZones(): Promise<ScrapZone[]> {
+  return (await loadJson('the-bin/zones.json')) as ScrapZone[];
+}
+
+async function loadJson(file: string): Promise<unknown> {
+  const response = await fetch(MODELS + file);
   if (!response.ok) {
-    throw new Error(`Nie można wczytać The_Bin_layout.json (HTTP ${String(response.status)}).`);
+    throw new Error(`Nie można wczytać ${file} (HTTP ${String(response.status)}).`);
   }
-  return (await response.json()) as BinLayout;
+  return response.json();
 }

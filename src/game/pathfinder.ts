@@ -23,6 +23,17 @@ export interface Route {
   exact: boolean;
 }
 
+export interface FindOptions {
+  /** Prowadzi też tam, gdzie stoi teraz kot albo Mól. */
+  ignoresMoving?: boolean;
+  /** Obszar, którego trasa nie opuszcza. Ogranicza też koszt nieudanego szukania. */
+  within?: (x: number, z: number) => boolean;
+  /** Większy odstęp od przeszkód mapy niż zwykły. */
+  gap?: number;
+  /** Najwięcej pól do sprawdzenia. Po ich wyczerpaniu trasy nie ma. */
+  limit?: number;
+}
+
 /** Wyznacza trasy algorytmem A* na polu odległości zbudowanym z kolizji mapy. */
 export class Pathfinder {
   readonly #grid: ClearanceField;
@@ -32,6 +43,9 @@ export class Pathfinder {
   readonly #base: Float32Array;
   /** Numer spójnego obszaru. Zero oznacza pole zablokowane. */
   readonly #region: Int32Array;
+  /** Bity kierunków NEIGHBOURS: które kroki z pola są już sprawdzone i które z nich wolne. */
+  readonly #known: Uint8Array;
+  readonly #open: Uint8Array;
   readonly #cost: Float32Array;
   readonly #parent: Int32Array;
   readonly #stamp: Int32Array;
@@ -53,6 +67,8 @@ export class Pathfinder {
       this.#base[index] = grid.clearance(x, z);
     }
     this.#region = new Int32Array(count);
+    this.#known = new Uint8Array(count);
+    this.#open = new Uint8Array(count);
     this.#cost = new Float32Array(count);
     this.#parent = new Int32Array(count);
     this.#stamp = new Int32Array(count);
@@ -77,6 +93,10 @@ export class Pathfinder {
   refresh(center: Vec2, radius: number): void {
     this.#forEachWithin(center, radius, (index, { x, z }) => {
       this.#base[index] = this.#grid.clearance(x, z);
+    });
+    // Krok mierzy się w połowie drogi, więc zmienić mogły się też kroki z pól tuż obok.
+    this.#forEachWithin(center, radius + 2 * CELL, (index) => {
+      this.#known[index] = 0;
     });
     this.setObstacles(this.#obstacles);
   }
@@ -104,12 +124,12 @@ export class Pathfinder {
       stack.push(start);
       while (stack.length > 0) {
         const index = stack.pop() ?? 0;
-        for (const [dx, dz] of STRAIGHT) {
-          const neighbour = this.#neighbour(index, dx, dz);
+        for (let side = 0; side < STRAIGHT.length; side++) {
+          const neighbour = this.#neighbour(index, side);
           if (
             neighbour >= 0 &&
             region[neighbour] === UNVISITED &&
-            this.#canStep(index, neighbour)
+            this.#canStep(index, neighbour, side)
           ) {
             region[neighbour] = next;
             stack.push(neighbour);
@@ -120,7 +140,14 @@ export class Pathfinder {
   }
 
   /** Trasa z `from` do `to`, a gdy to niemożliwe, do najbliższego dostępnego miejsca. */
-  find(from: Vec2, to: Vec2): Route | undefined {
+  find(from: Vec2, to: Vec2, options: FindOptions = {}): Route | undefined {
+    if (options.ignoresMoving === true) {
+      const moving = this.#moving;
+      this.#moving = [];
+      const route = this.find(from, to, { ...options, ignoresMoving: false });
+      this.#moving = moving;
+      return route;
+    }
     const start = this.#nearest(from, () => true);
     if (start < 0) {
       return undefined;
@@ -139,7 +166,11 @@ export class Pathfinder {
     if (this.isLineFree(from, goal)) {
       return { points: [goal], exact };
     }
-    const cells = this.#searchCells(start, goalIndex);
+    // Na zajętym miejscu żadna trasa się nie skończy, więc nie warto przeszukiwać mapy.
+    if (this.#isTaken(goalIndex)) {
+      return undefined;
+    }
+    const cells = this.#searchCells(start, goalIndex, options);
     if (cells === undefined) {
       return undefined;
     }
@@ -205,7 +236,9 @@ export class Pathfinder {
     );
   }
 
-  #neighbour(index: number, dx: number, dz: number): number {
+  /** Pole obok, w kierunku o podanym numerze z NEIGHBOURS. */
+  #neighbour(index: number, side: number): number {
+    const [dx, dz] = NEIGHBOURS[side] ?? [0, 0];
     const column = (index % this.#size) + dx;
     const row = Math.floor(index / this.#size) + dz;
     return column < 0 || row < 0 || column >= this.#size || row >= this.#size
@@ -235,14 +268,22 @@ export class Pathfinder {
   }
 
   /** Sprawdza też środek kroku, żeby trasa nie przeskoczyła cienkiej ściany. */
-  #canStep(a: number, b: number): boolean {
+  #canStep(a: number, b: number, side: number): boolean {
     // Odległość od przeszkód maleje najwyżej o długość kroku, więc daleko od ścian wystarczy to.
     if ((this.#base[a] ?? 0) >= this.#clear + CELL) {
       return true;
     }
-    const from = this.#center(a);
-    const to = this.#center(b);
-    return this.#grid.clearance((from.x + to.x) / 2, (from.z + to.z) / 2) >= this.#clear - 0.06;
+    const bit = 1 << side;
+    const known = this.#known[a] ?? 0;
+    if ((known & bit) === 0) {
+      const from = this.#center(a);
+      const to = this.#center(b);
+      const gap = this.#grid.clearance((from.x + to.x) / 2, (from.z + to.z) / 2);
+      const open = this.#open[a] ?? 0;
+      this.#open[a] = gap >= this.#clear - 0.06 ? open | bit : open & ~bit;
+      this.#known[a] = known | bit;
+    }
+    return ((this.#open[a] ?? 0) & bit) !== 0;
   }
 
   /** Najbliższe wolne pole spełniające warunek, szukane w coraz większych kwadratach. */
@@ -301,8 +342,40 @@ export class Pathfinder {
     return best;
   }
 
-  #searchCells(start: number, goal: number): number[] | undefined {
+  #searchCells(
+    start: number,
+    goal: number,
+    { within, gap = 0, limit = Infinity }: FindOptions,
+  ): number[] | undefined {
     const search = ++this.#search;
+    const origin = this.#center(start);
+    // Kto stoi już za blisko drugiej postaci, może się od niej oddalać. Inaczej dwie postacie,
+    // które na siebie weszły, blokowałyby się na zawsze.
+    const moving = this.#moving.map(({ x, z, radius }) => ({
+      x,
+      z,
+      reach: Math.min(radius + this.#clear, Math.hypot(origin.x - x, origin.z - z)) - 1e-6,
+    }));
+    const isAllowed = (index: number): boolean => {
+      if ((this.#base[index] ?? 0) < gap) {
+        return false;
+      }
+      if (moving.length === 0 && within === undefined) {
+        return true;
+      }
+      const column = index % this.#size;
+      const x = this.#origin + (column + 0.5) * CELL;
+      const z = this.#origin + ((index - column) / this.#size + 0.5) * CELL;
+      for (const other of moving) {
+        const dx = x - other.x;
+        const dz = z - other.z;
+        if (dx * dx + dz * dz < other.reach * other.reach) {
+          return false;
+        }
+      }
+      return within === undefined || within(x, z);
+    };
+    let visited = 0;
     const goalColumn = goal % this.#size;
     const goalRow = Math.floor(goal / this.#size);
     const estimate = (index: number): number => {
@@ -327,17 +400,21 @@ export class Pathfinder {
         continue;
       }
       this.#closed[index] = search;
-      for (const [dx, dz, length] of NEIGHBOURS) {
-        const next = this.#neighbour(index, dx, dz);
+      if (++visited > limit) {
+        return undefined;
+      }
+      for (let side = 0; side < NEIGHBOURS.length; side++) {
+        const next = this.#neighbour(index, side);
         if (
           next < 0 ||
           this.#region[next] === 0 ||
           this.#closed[next] === search ||
-          !this.#canStep(index, next) ||
-          this.#isTaken(next)
+          !this.#canStep(index, next, side) ||
+          !isAllowed(next)
         ) {
           continue;
         }
+        const length = NEIGHBOURS[side]?.[2] ?? 1;
         const tight = Math.max(0, 1 - ((this.#base[next] ?? 0) - this.#clear) / COMFORT);
         const cost = (this.#cost[index] ?? 0) + length * (1 + WALL_COST * tight);
         if (this.#stamp[next] !== search || cost < (this.#cost[next] ?? Infinity)) {

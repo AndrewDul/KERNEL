@@ -83,6 +83,11 @@ export class Dialog {
     }
   }
 
+  /** Zamyka pytanie bez wyboru gracza. */
+  withdraw(): void {
+    this.#choose?.('');
+  }
+
   /** Po ostatniej kwestii z odpowiedziami nie trzeba klikać, bo odpowiedzi widać od razu. */
   async #read(lines: readonly Line[], hasChoices: boolean): Promise<void> {
     this.element.hidden = false;

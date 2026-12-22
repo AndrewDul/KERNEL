@@ -103,6 +103,10 @@ export class GameInterface implements StoryUi {
     return this.#dialog.ask(lines, choices);
   }
 
+  withdraw(): void {
+    this.#dialog.withdraw();
+  }
+
   toast(key: TextKey, tone: ToastTone = 'info', values?: TextValues): void {
     this.#hud.toast(key, tone, values);
   }

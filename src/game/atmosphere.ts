@@ -1,5 +1,6 @@
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture.js';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { HOME_LIGHTS } from './home/homeLights.js';
 
 /** Kolor mgły w przestrzeni liniowej. */
 export const FOG_COLOR: readonly [number, number, number] = [0.022, 0.034, 0.075];
@@ -22,6 +23,9 @@ export class Atmosphere {
   readonly caveAreas = new Float32Array(24);
   /** Odsłonięcie jaskiń od 0 (zamknięta) do 1 (otwarta). */
   readonly caveOpen = new Float32Array(4);
+  /** Lampy w domu Móla: położenie i zasięg oraz barwa razem z bieżącą siłą. */
+  readonly homeLights = new Float32Array(HOME_LIGHTS * 4);
+  readonly homeColours = new Float32Array(HOME_LIGHTS * 4);
   readonly mirrorMatrices = [Matrix.Identity(), Matrix.Identity()] as const;
 
   constructor(

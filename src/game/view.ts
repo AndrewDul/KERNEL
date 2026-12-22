@@ -60,3 +60,23 @@ export function isInFrame(
 export function floorHalfDepth(view: ViewArea): number {
   return view.halfHeight / ELEVATION_SIN;
 }
+
+/** Zapas w metrach poza kadrem dla cieni i odbić. */
+const CULL_MARGIN = 5;
+
+/** Czy kulę widać w kadrze razem z marginesem albo w odbiciu w mokrej posadzce. */
+export function isNearFrame(
+  view: ViewArea,
+  { x, y, z }: { x: number; y: number; z: number },
+  radius: number,
+): boolean {
+  const { right, up } = planeOffset(view, x, y, z);
+  const halfDepth = floorHalfDepth(view) + CULL_MARGIN;
+  // W odbiciu przedmiot o wysokości y widać tak, jakby był na wysokości −y.
+  const mirrored = up - Math.max(0, y) * 2 * Math.SQRT2;
+  return (
+    Math.abs(right) < view.halfWidth + CULL_MARGIN + radius &&
+    mirrored < halfDepth + radius * 2 &&
+    up > -halfDepth - radius * 2
+  );
+}

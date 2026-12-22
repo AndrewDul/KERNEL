@@ -10,15 +10,18 @@ import { createWalker, PIX_RADIUS, stepWalker, type Walker } from '../src/game/m
 import type { NavGrid } from '../src/game/navGrid.js';
 import { Navigator } from '../src/game/navigator.js';
 import { Pathfinder } from '../src/game/pathfinder.js';
+import { editGlb } from '../src/game/glb.js';
 import { batchLinks } from '../src/game/glbBatch.js';
+import { isReplacedSector } from '../src/game/scrap/zones.js';
 import { createNavGrid } from '../src/game/world.js';
+import { ZONES } from './zones.js';
 
 /** Otwarta przestrzeń między podjazdem a wejściem do C02. */
 const OPEN_GROUND = { x: 24, z: -1 } as const;
 const MODELS = new URL('../public/assets/models/', import.meta.url);
 
 /** Postać stojąca na otwartej przestrzeni niedaleko startu Pixa. */
-const BYSTANDER = { x: 26.2, z: -1.6, radius: 0.4 } as const;
+const BYSTANDER = { x: 21.2, z: 1.5, radius: 0.4 } as const;
 
 let grid: NavGrid;
 let layout: BinLayout;
@@ -34,7 +37,7 @@ beforeAll(async () => {
   const container = await LoadAssetContainerAsync(new Uint8Array(data), scene, {
     pluginExtension: '.glb',
   });
-  grid = createNavGrid(container, layout.grid.size_uv[0]);
+  grid = createNavGrid(container, layout.grid.size_uv[0], ZONES);
   engine.dispose();
 }, 60_000);
 
@@ -196,6 +199,12 @@ it.each(['The_Bin.glb', 'The_Bin_Lite.glb'])(
     const count = [...copies.values()].reduce((sum, list) => sum + list.length / 16, 0);
     expect(count).toBeGreaterThan(1000);
     expect(copies.size).toBeLessThan(count / 4);
+    // Dekoracje stref Z01 i Z14 ustępują miejsca nowym stertom.
+    editGlb(new Uint8Array(bytes).buffer, ({ nodes, scenes }) => {
+      const drawn = scenes.flatMap((scene) => scene.nodes.map((index) => nodes[index]));
+      expect(drawn.length).toBeGreaterThan(100);
+      expect(drawn.some((node) => isReplacedSector(node?.extras?.sector_path))).toBe(false);
+    });
   },
 );
 
