@@ -1,87 +1,97 @@
 # KERNEL 3D
 
-Jednoosobowa gra 3D w przeglądarce, tworzona od zera w Babylon.js i TypeScript.
-Pix chodzi po mapie The Bin, na której żyją Mól, sześć mechanicznych kotów i sześć patrolujących MEDUS.
-Gra ma rozdział 1 z misją główną i pobocznymi, dialogi po polsku i angielsku, menu oraz zapis
-postępu w przeglądarce. Pix budzi się w domu Móla, gdzie przy lewej ścianie stoi biurko z komputerem.
+> The system log says you’ve been deleted. So why are you still running?
 
-## Sterowanie
+KERNEL is a single-player 3D adventure game built with Babylon.js and TypeScript. You can play it in a browser on a computer, phone or tablet.
 
-| Działanie | Komputer | Telefon |
+You play as Pix, a program that wakes up in Mól’s home deep inside the Recycle Bin. In **Chapter 1: The Bin**, talk to Mól, check the computer on the desk by the left wall and look for a way out.
+
+Six MEDUSA scanners patrol the Bin. Keep an eye out for Mól’s six mechanical cats, too. You’ll know them by the way they meow in binary.
+
+The first chapter has a main quest and side quests. Your browser saves your progress. Open **Settings** to switch between English and Polish or change the graphics quality.
+
+## Controls
+
+| Action | Keyboard and mouse | Touchscreen |
 | --- | --- | --- |
-| ruch | kliknięcie lub przytrzymanie, WASD, strzałki | dotknięcie lub przytrzymanie |
-| bieg | przycisk „Bieg” albo Ctrl lub Shift | przycisk „Bieg” |
-| akcja | kliknięcie przedmiotu, E albo cyfra przy przycisku | dotknięcie przedmiotu lub przycisku |
-| misje | J | przycisk celu u góry |
-| menu | Esc | przycisk menu u góry |
-| zoom | kółko myszy | dwa palce |
+| Move | Use WASD or the arrow keys. You can also click or hold the left mouse button. | Tap to move or hold your finger down to keep moving |
+| Run | Press Shift or Ctrl, or click **Run** | Tap **Run** |
+| Interact | Click an object, press E or use the number shown next to an action | Tap an object or an action button |
+| View missions | Press J | Tap the current objective at the top of the screen |
+| Open the menu | Press Esc | Tap **Menu** |
+| Zoom | Scroll the mouse wheel | Pinch with two fingers |
 
-Przytrzymany Ctrl lub Shift działa do puszczenia, a krótkie naciśnięcie włącza bieg na stałe.
-Ctrl+W zamyka kartę i strona nie może tego zablokować, dlatego do biegu z WASD wygodniejszy
-jest Shift. Język i jakość grafiki zmienia się w ustawieniach.
+Hold **Shift** or **Ctrl** to run until you release the key. Tap either key to switch running on or off. If you use WASD, choose **Shift** because **Ctrl+W** can close the browser tab.
 
-## Skala i kamera
+## Run the game locally
 
-Wielkość postaci i przedmiotów ustawia się w `src/game/gameScale.ts`, osobno dla Pixa, Móla,
-kotów, Medus, strażnika, biurka, przedmiotów i modułu Przywróć. Mapa i kontener zostają
-w skali plików. Kod sam dopasowuje do tych liczb kolizje, kroki, siadanie, wysokość lotu
-Medus i zasięgi akcji, a prędkości ruchu się nie zmieniają.
+You’ll need **Node.js 24** and a copy of this repository. Open a terminal in the folder that contains `package.json` and run the following commands.
 
-Kamera wyprzedza ruch Pixa o 10% ekranu w marszu i o 15% w biegu (`LOOK_AHEAD`
-w `src/game/cameraRig.ts`). Tam też są granice zoomu (`ZOOM`). Podłoga w pomieszczeniach
-jaskiń jest suchsza niż na zewnątrz (`INDOOR_FLOOR` w `src/game/surfaceMaterial.ts`).
+```sh
+npm ci
+npm run dev
+```
 
-## Karta graficzna
-
-Na laptopie z dwiema kartami przeglądarka może używać słabszej, zintegrowanej. W Windows
-zmienia się to w Ustawienia > System > Ekran > Grafika: trzeba dodać przeglądarkę, wybrać
-wysoką wydajność i uruchomić ją ponownie.
-
-## Uruchomienie w Windows
-
-Wymagany jest Node.js 24 LTS. W Windows PowerShell używaj `npm.cmd`, ponieważ domyślna
-polityka wykonywania skryptów może blokować `npm`.
+On Windows, PowerShell may block the `npm` script. If that happens, use `npm.cmd` instead.
 
 ```powershell
-Set-Location -LiteralPath 'D:\Code\Games\KERNEL_3D'
 npm.cmd ci
 npm.cmd run dev
 ```
 
-Adres: <http://localhost:5173/KERNEL/>. Serwer zatrzymuje Ctrl+C.
+Open <http://localhost:5173/KERNEL/> in your browser. Press **Ctrl+C** in the terminal to stop the server.
 
-## Polecenia
+### If the game runs slowly
 
-| Polecenie | Działanie |
+Try a lower graphics quality in **Settings**. The game saves your progress before it reloads.
+
+If your Windows laptop has two graphics cards, your browser may be using the integrated one. Go to **Settings → System → Display → Graphics**, select or add your browser, choose **High performance** and restart the browser.
+
+## Development commands
+
+| Command | What it does |
 | --- | --- |
-| `npm.cmd run dev` | serwer deweloperski, port 5173 |
-| `npm.cmd run typecheck` | kontrola typów |
-| `npm.cmd run lint` | ESLint |
-| `npm.cmd run test` | testy Vitest |
-| `npm.cmd run build` | kontrola typów i wersja produkcyjna w `dist/` |
-| `npm.cmd run preview` | podgląd wersji produkcyjnej: <http://localhost:4173/KERNEL/> |
-| `npm.cmd run check` | lint, testy i budowanie |
+| `npm run dev` | Starts the development server on port 5173. |
+| `npm run typecheck` | Checks the TypeScript code for type errors. |
+| `npm run lint` | Checks the code with ESLint. |
+| `npm run test` | Runs the tests with Vitest. |
+| `npm run build` | Checks the types and builds the game in `dist/`. |
+| `npm run preview` | Serves the latest build at <http://localhost:4173/KERNEL/>. |
+| `npm run check` | Runs the linter and tests, then builds the game. |
 
-## Foldery
+## Project structure
 
-- `src/` – kod
-- `tests/` – testy
-- `public/assets/` – zasoby gry, w tym modele GLB w `public/assets/models/`
-  Komputer używa mapy `The_Bin.glb`, a telefon i niższe jakości `The_Bin_Lite.glb`.
-  Plik `The_Bin_Collision.glb` służy tylko do ruchu.
-- `src/game/population.config.ts` – liczba i trasy MEDUS, wysokość lotu, prędkości, obszar
-  spacerów Móla oraz położenie strażnika i kontenera, a także lista `CATS`: miejsce startu, promień
-  spacerów i charakter każdego kota od `CAT_01` do `CAT_06`
-- `src/game/npc/` – zachowanie postaci, `src/game/props/` – kontener,
-  `src/game/animation/` – odtwarzanie i mieszanie klipów
-- `src/game/home/` – biurko Móla: ekran monitora, pisanie, siadanie, szuflady, lampka i kubek
-- `src/game/story/` – misje, stan i zapis gry, przedmioty fabularne (`places.ts` to ich miejsca)
-- `src/i18n/` – teksty: `pl.ts` i `en.ts` mają te same klucze
-- `src/ui/` – menu, ustawienia, dialogi, misje i przyciski na ekranie
-- `incoming/` – paczki ZIP do sprawdzenia, pomijane przez Git
+| Path | What you’ll find there |
+| --- | --- |
+| [`src/`](src/) | Game source code. |
+| [`src/game/npc/`](src/game/npc/) | How characters move and behave. |
+| [`src/game/home/`](src/game/home/) | Mól’s desk, monitor, drawers, lamp and mug, plus the code for sitting down and typing. |
+| [`src/game/props/`](src/game/props/) | The Old Container. |
+| [`src/game/animation/`](src/game/animation/) | Code that plays and blends animations. |
+| [`src/game/story/`](src/game/story/) | Quests, story items, game state and saved progress. [`places.ts`](src/game/story/places.ts) sets the item locations. |
+| [`src/i18n/`](src/i18n/) | English and Polish text. Keep the same keys in `en.ts` and `pl.ts`. |
+| [`src/ui/`](src/ui/) | Menus, settings, dialogue, missions and on-screen buttons. |
+| [`public/assets/`](public/assets/) | Game assets, including the [3D models](public/assets/models/). |
+| [`tests/`](tests/) | Automated tests. |
+| [`incoming/`](incoming/) | ZIP files awaiting review. Git ignores these files. |
+
+## Game settings for developers
+
+### Characters and objects
+
+In [`population.config.ts`](src/game/population.config.ts), each patrol route adds one MEDUSA scanner. You can change the routes, flight height and speed. This file also sets Mól’s roaming area and the positions of the Warden and the Old Container. The `CATS` list gives each cat, from `CAT_01` to `CAT_06`, a starting point, a roaming radius and a personality.
+
+Use [`gameScale.ts`](src/game/gameScale.ts) to change the size of Pix, Mól, the cats, the scanners and the Warden. You can also resize the desk and its accessories as a group, adjust the size of items you can pick up and change the size of the Restore module. The map and the container keep their original size.
+
+When you resize a model, the game adjusts collision distances, step length, seating position, flight height and interaction range as needed. Movement speeds stay the same.
+
+### Camera and graphics
+
+- In [`cameraRig.ts`](src/game/cameraRig.ts), `LOOK_AHEAD` controls how far the camera looks ahead of Pix. The view shifts by 10% of the screen when Pix walks and 15% when Pix runs. `ZOOM` sets the starting zoom level and its limits.
+- In [`surfaceMaterial.ts`](src/game/surfaceMaterial.ts), `INDOOR_FLOOR` makes the cave floors look drier than the ground outside.
+- High graphics quality uses `The_Bin.glb`. Medium and Low use `The_Bin_Lite.glb`. Computers default to High, while phones and tablets default to Low. The game uses `The_Bin_Collision.glb` only to check where characters can move.
 
 ## GitHub Actions
 
-- `ci.yml` sprawdza projekt po każdym pushu na `main`. Niczego nie publikuje.
-- `pages-manual.yml` publikuje na GitHub Pages wyłącznie po ręcznym uruchomieniu i wpisaniu
-  `PUBLIKUJ`. Zastępuje wtedy stronę dostępną pod `/KERNEL/`.
+- [`ci.yml`](.github/workflows/ci.yml) runs the linter, tests and build on every push to `main`. It does not publish the game.
+- To publish the game, run [`pages-manual.yml`](.github/workflows/pages-manual.yml) manually on `main` and enter `PUBLIKUJ` when prompted. This replaces the live version at `/KERNEL/` on GitHub Pages.
