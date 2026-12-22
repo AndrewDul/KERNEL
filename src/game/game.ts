@@ -7,6 +7,7 @@ import { Atmosphere } from './atmosphere.js';
 import { Director } from './animation/director.js';
 import { stepTo, type Puppet } from './animation/script.js';
 import { CameraRig } from './cameraRig.js';
+import { caveByDoorway, enterCave } from './caveVisit.js';
 import { Character } from './character.js';
 import { addDeviceInteractions } from './devices/deviceInteractions.js';
 import { addDeviceCollisions, Devices } from './devices/devices.js';
@@ -22,7 +23,7 @@ import { HomeLife } from './home/homeLife.js';
 import { HomeRoom } from './home/homeRoom.js';
 import { Workstation } from './home/workstation.js';
 import { Interactions, type Interactable } from './interactions.js';
-import { readCaves, readLocalLights } from './layout.js';
+import { isInsideCave, readCaves, readLocalLights } from './layout.js';
 import { Lighting } from './lighting.js';
 import { warmUp } from './warmUp.js';
 import {
@@ -218,14 +219,14 @@ export async function createGame(
     const marker = new TargetMarker(scene);
     const simulation = new FixedStep(1 / 60);
 
-    const pointAt = (point: Point): GroundHit =>
+    const pointAt = (point: Point, seesInside = false): GroundHit =>
       pickGround(
         rig.view,
         (point.x / canvas.clientWidth) * 2 - 1,
         1 - (point.y / canvas.clientHeight) * 2,
         // Odsłonięte wnętrze klika się przez dach, którego akurat nie widać.
         (x, z, rayY) =>
-          container.isOpenInterior(x, z) ? floorAt(x, z) : world.visibleHeight(x, z, rayY),
+          container.isOpenInterior(x, z) ? floorAt(x, z) : world.visibleHeight(x, z, rayY, seesInside),
       );
 
     const home = caves.find(({ id }) => id === MOL.cave);
@@ -285,8 +286,8 @@ export async function createGame(
             lighting.removeSource(light);
           }
         },
-        welcomeCat: (cat, isAsleep) => {
-          homeLife.welcome(cat, isAsleep);
+        welcomeCat: (cat, how) => {
+          homeLife.welcome(cat, how);
         },
         frame: (shot) => {
           rig.frame(shot);
@@ -384,17 +385,31 @@ export async function createGame(
         stop();
         return;
       }
-      const item = isNew ? interactions.pick(hit) : undefined;
+      const closed = world.closedCaves;
+      const isHidden = ({ x, z }: Vec2): boolean =>
+        closed.some((cave) => isInsideCave(cave, x, z, 0));
+      const item = isNew ? interactions.pick(hit, isHidden) : undefined;
       isPressUsed = item !== undefined;
       if (item !== undefined) {
         select(item);
         return;
       }
       release();
+      // Kliknięcie w dach albo front zamkniętej jaskini prowadzi do miejsca pod nim.
+      const inner = pointAt(point, true);
+      const entered = closed.find((cave) => isInsideCave(cave, inner.x, inner.z, 0));
+      if (entered !== undefined && enterCave(navigator, walker, entered, inner)) {
+        marker.hideRejected();
+        showGoal(isNew);
+        return;
+      }
       const route = navigator.goTo(walker, hit);
       const { goal } = navigator;
       const shift = goal === undefined ? Infinity : Math.hypot(goal.x - hit.x, goal.z - hit.z);
+      const doorway = caveByDoorway(closed, inner);
       if (route?.exact === true || shift <= TARGET_SNAP) {
+        marker.hideRejected();
+      } else if (doorway !== undefined && enterCave(navigator, walker, doorway, inner)) {
         marker.hideRejected();
       } else if (isNew) {
         // Kliknięcie w miejsce, do którego nie da się dojść, nie wysyła Pixa gdzie indziej.

@@ -9,6 +9,7 @@ import {
   follow,
   reach,
   release,
+  walkAlong,
   walkUp,
   whileMoving,
   type Actor,
@@ -41,6 +42,13 @@ const PIX_PLACE = { x: -0.42, z: 1.36 };
 const PIX_YAW = -2.2;
 const MOL_APPROACH = { x: 1.05, z: 1.62 };
 const MOL_PLACE = { x: 0.86, z: 1.02 };
+/** Tu Mól odchodzi po wszystkim, żeby Pix miał miejsce na zamknięcie drzwi i odejście. */
+const MOL_AWAY = { x: 0.9, z: 3.2 };
+
+/** Miejsce Pixa przy gniazdach i kierunek, w którym stoi. */
+export function pixPanelSpot(panel: Furniture): Vec2 & { yaw: number } {
+  return { ...flat(panel.at(PIX_PLACE.x, 0, PIX_PLACE.z)), yaw: panel.yaw + PIX_YAW };
+}
 
 export function molPanelSpot(panel: Furniture): Vec2 {
   return flat(panel.at(MOL_APPROACH.x, 0, MOL_APPROACH.z));
@@ -107,7 +115,8 @@ export function* plugIn(
   const { puppet, body } = actor;
   const { walker, pose } = puppet;
   const { tail } = pose;
-  yield* walkUp(actor, flat(panel.at(PIX_PLACE.x, 0, PIX_PLACE.z)), panel.yaw + PIX_YAW);
+  const place = pixPanelSpot(panel);
+  yield* walkUp(actor, place, place.yaw);
   halt(walker);
 
   let isCrossed = isFirstTry;
@@ -224,6 +233,9 @@ function plugGrip(actor: Actor): Grip {
 
 /** Mól przy dźwigni: czeka na wtyczkę Pixa, opuszcza dźwignię, trzyma ją i oddaje. */
 export function* holdLever(actor: Actor, panel: Furniture, session: PanelSession): Script {
+  if (session.isEnding()) {
+    return;
+  }
   const { puppet } = actor;
   const { pose, walker } = puppet;
   const inward = panel.yaw + Math.PI;
@@ -261,5 +273,6 @@ export function* holdLever(actor: Actor, panel: Furniture, session: PanelSession
   }
   yield* release(actor, 0.5);
   halt(walker);
-  yield* walkUp(actor, molPanelSpot(panel), inward);
+  const away = flat(panel.at(MOL_AWAY.x, 0, MOL_AWAY.z));
+  yield* walkAlong(actor, [molPanelSpot(panel), away], panel.yaw);
 }

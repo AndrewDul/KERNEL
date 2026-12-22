@@ -24,6 +24,7 @@ import type { HomeRoom } from './homeRoom.js';
 import {
   holdLever,
   molPanelSpot,
+  pixPanelSpot,
   plugIn,
   plugPins,
   socketPins,
@@ -42,6 +43,7 @@ import {
   readBook,
   returnBook,
   takeBook,
+  walkPast,
   type Openable,
   type Pickable,
 } from './storageScripts.js';
@@ -73,6 +75,14 @@ export interface HomeWorld {
   refreshPaths: (center: Vec2, radius: number) => void;
 }
 
+/** Jak kot zaczyna mieszkać w domu Móla. */
+export interface Welcome {
+  /** Śpi już w legowisku, na przykład po wczytaniu zapisu. */
+  isAsleep?: boolean;
+  /** Pix właśnie go przyprowadził. */
+  isNew?: boolean;
+}
+
 /** Obietnica, którą spełnia scenka. */
 class Signal {
   isDone = false;
@@ -98,6 +108,8 @@ const RUSTLE = 1.15;
 const RUG_RADIUS = 1.35;
 /** Najdłuższe czekanie na Móla przy szafie, w sekundach. */
 const MOL_PATIENCE = 26;
+/** Najdłuższe czekanie, aż Mól puści dźwignię i odejdzie od szafy. */
+const MOL_LEAVING = 14;
 /** Jasność ekranu szafy, gdy nikt nie jest podłączony. */
 const PANEL_IDLE = 0.22;
 /** Przednie krawędzie mebli, za które Pix nie wchodzi. */
@@ -227,8 +239,8 @@ export class HomeLife {
     return item;
   }
 
-  /** Kot dostaje swoje legowisko. Z `isAsleep` już w nim śpi. */
-  welcome(cat: Cat, isAsleep: boolean): void {
+  /** Kot dostaje swoje legowisko. Z `isAsleep` już w nim śpi, a z `isNew` od razu tam idzie. */
+  welcome(cat: Cat, { isAsleep = false, isNew = false }: Welcome): void {
     const piece = this.#world.room.get(nestOf(cat.id));
     cat.moveIn(
       {
@@ -244,6 +256,9 @@ export class HomeLife {
       },
       isAsleep,
     );
+    if (isNew) {
+      cat.goHome();
+    }
   }
 
   /** Wywoływać po ruchu postaci i mebli, a przed rysowaniem. */
@@ -912,13 +927,16 @@ export class HomeLife {
         flags.isOpened = result;
       });
       if (flags.isOpened) {
+        const place = pixPanelSpot(panel);
+        yield* walkPast(pix, door, place, place.yaw);
         yield* plugIn(pix, panel, session, isFirstTry);
       }
       flags.isEnding = true;
       unplugged.fire();
+      mol.cancel(task);
       // Skrzydło czeka, aż Mól odejdzie od dźwigni.
       let waited = 0;
-      while (flags.mol === 'there' && waited < 8) {
+      while (flags.mol === 'there' && waited < MOL_LEAVING) {
         waited += yield;
       }
       yield* during(0.6);
@@ -960,6 +978,7 @@ export class HomeLife {
     } finally {
       flags.isEnding = true;
       window.clearInterval(calling);
+      mol.cancel(task);
       frame();
     }
   }

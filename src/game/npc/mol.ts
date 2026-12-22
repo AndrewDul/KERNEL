@@ -153,6 +153,15 @@ export class Mol {
     return true;
   }
 
+  /** Odwołuje Móla, który jest jeszcze w drodze do podanego zajęcia. */
+  cancel(task: MolTask): void {
+    if (this.#task === task && this.#script === undefined) {
+      this.stroller.stop();
+      this.#untilTask = between(this.#random, TASK_EVERY);
+      this.#dropTask();
+    }
+  }
+
   /** Zatrzymuje Móla i odwraca go w stronę rozmówcy. Undefined kończy rozmowę. */
   attend(partner: Vec2 | undefined): void {
     this.#partner = partner;

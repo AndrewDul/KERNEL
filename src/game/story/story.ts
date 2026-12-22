@@ -8,6 +8,7 @@ import {
   toggleLamp,
   workAtDesk,
 } from '../home/deskScripts.js';
+import type { Welcome } from '../home/homeLife.js';
 import type { Blip } from '../home/screen.js';
 import { GAME_SCALE } from '../gameScale.js';
 import {
@@ -18,7 +19,7 @@ import {
 } from '../home/workstation.js';
 import type { Shot } from '../cameraRig.js';
 import type { Interactions } from '../interactions.js';
-import { isInside, type Cave, type LocalLight } from '../layout.js';
+import { isInside, isNearHome, type Cave, type LocalLight } from '../layout.js';
 import type { Vec2 } from '../movement.js';
 import type { Cat } from '../npc/cat.js';
 import type { CatId } from '../population.config.js';
@@ -52,8 +53,8 @@ export interface StoryWorld {
   /** Koniec przewodu Pixa. */
   plug: () => Vector3;
   setLight: (light: LocalLight, isOn: boolean) => void;
-  /** Kot zamieszkał u Móla i dostaje legowisko. Z `isAsleep` już w nim śpi. */
-  welcomeCat: (cat: Cat, isAsleep: boolean) => void;
+  /** Kot zamieszkał u Móla i dostaje legowisko. */
+  welcomeCat: (cat: Cat, how: Welcome) => void;
   /** Ustawia kadr scenki. Bez ujęcia wraca widok gracza. */
   frame: (shot?: Shot) => void;
 }
@@ -67,6 +68,11 @@ interface Point3 {
 /** Odstęp pierwszego kota od Pixa i kolejnych kotów od siebie. */
 const FIRST_CAT = 0.75 * GAME_SCALE.pix;
 const CAT_GAP = 0.5 * GAME_SCALE.cats;
+/**
+ * Pix oddaje koty dopiero, gdy wejdzie tak głęboko do pokoju. Stojąc w samym wejściu,
+ * zastawiałby drogę kotom, które czekają za nim w korytarzu.
+ */
+const HOME_DEPTH = 1.5;
 const SAVE_EVERY = 4;
 /** Rozmiar kadru podczas pracy przy komputerze, żeby było widać dłonie i monitor. */
 const DESK_SIZE = 1.9 * DESK_SCALE;
@@ -149,7 +155,7 @@ export class Story {
     if (this.#isBusy || !hasStarted) {
       return;
     }
-    const isHome = home.rooms.some((room) => isInside(room, walker.x, walker.z, -0.4));
+    const isHome = home.rooms.some((room) => isInside(room, walker.x, walker.z, -HOME_DEPTH));
     if (isHome && this.state.catsFollow.length > 0) {
       void this.run(() => this.#deliverCats());
       return;
@@ -208,9 +214,9 @@ export class Story {
       const cat = population.cat(id);
       const corner = this.#catCorner(id);
       cat.moveTo(corner);
-      cat.settle(corner);
+      cat.settle(corner, this.#homeArea);
       // Po wczytaniu gry co drugi kot śpi, a reszta chodzi po pokojach.
-      this.#world.welcomeCat(cat, state.catsHome.indexOf(id) % 2 === 0);
+      this.#world.welcomeCat(cat, { isAsleep: state.catsHome.indexOf(id) % 2 === 0 });
     }
     for (const id of state.catsFollow) {
       population.cat(id).moveTo(director.puppet.walker);
@@ -531,6 +537,9 @@ export class Story {
     };
   }
 
+  readonly #homeArea = (x: number, z: number): boolean =>
+    isNearHome(this.#world.home, x, z);
+
   async #deliverCats(): Promise<void> {
     const { population, director } = this.#world;
     const { state } = this;
@@ -539,8 +548,8 @@ export class Story {
     for (const id of arrived) {
       state.catsHome.push(id);
       const cat = population.cat(id);
-      cat.settle(this.#catCorner(id));
-      this.#world.welcomeCat(cat, false);
+      cat.settle(this.#catCorner(id), this.#homeArea);
+      this.#world.welcomeCat(cat, { isNew: true });
     }
     population.refreshMoving();
     population.mol.attend(director.puppet.walker);

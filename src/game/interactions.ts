@@ -49,12 +49,15 @@ export class Interactions {
     return this.#items.get(id);
   }
 
-  /** Najbliższy obiekt, w którego obszar trafia wskazany punkt. */
-  pick(point: PickPoint): Interactable | undefined {
+  /** Najbliższy obiekt, w którego obszar trafia wskazany punkt. `isHidden` pomija zakryte. */
+  pick(
+    point: PickPoint,
+    isHidden: (item: Vec2) => boolean = () => false,
+  ): Interactable | undefined {
     let best: Interactable | undefined;
     let bestDistance = Infinity;
     for (const item of this.#items.values()) {
-      if (!isAvailable(item)) {
+      if (!isAvailable(item) || isHidden(item)) {
         continue;
       }
       const distance = distanceFromView(item, point);

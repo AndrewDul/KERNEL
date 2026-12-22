@@ -130,6 +130,8 @@ export const CAT_MOTION = {
   blinkEvery: [1.8, 6] as Range,
   /** Kot omija węższe miejsca, żeby Pix zawsze mógł go minąć. Odległość od ścian w metrach. */
   clearance: 1,
+  /** Odstęp trasy kota od mebli, Pixa i innych kotów. W domu Móla koty chodzą między meblami. */
+  bodyGap: 0.5,
 };
 
 export const CATS: readonly CatConfig[] = [

@@ -17,6 +17,7 @@ import {
   reach,
   release,
   turnBy,
+  walkAlong,
   walkUp,
   whileMoving,
   type Actor,
@@ -47,6 +48,8 @@ const DOOR_SPEED = 0.55;
 const DRAWER_SPEED = 0.8;
 /** Kąt, przy którym dłoń puszcza klamkę, a drzwi kończą obrót siłą rozpędu. */
 const LET_GO = 1.05;
+/** Krok w tył po zamknięciu drzwi z wysoką klamką, w metrach. */
+const STEP_BACK = 0.42;
 
 export function createDoor(piece: Furniture, name: string, hinge: -1 | 1): Openable {
   return {
@@ -124,6 +127,72 @@ function doorSpot(item: Openable, gap: number, front: number): Vec2 & { yaw: num
   return { ...flat(spot), yaw: Math.atan2(handle.x - spot.x, handle.z - spot.z) };
 }
 
+/** Skrzydło sięga trochę dalej niż klamka. */
+const LEAF_EDGE = 0.08;
+
+/**
+ * Punkty, którymi postać omija koniec skrzydła, gdy stoi ono między `from` a `to`.
+ * Od strony zawiasu nie da się przejść, bo tam jest mebel.
+ */
+export function aroundLeaf(
+  hinge: Vec2,
+  tip: Vec2,
+  from: Vec2,
+  to: Vec2,
+  gap: number,
+): Vec2[] {
+  const length = Math.hypot(tip.x - hinge.x, tip.z - hinge.z);
+  const x = (tip.x - hinge.x) / length;
+  const z = (tip.z - hinge.z) / length;
+  /** Położenie wzdłuż skrzydła, licząc od jego końca, i odległość w bok. */
+  const measure = (point: Vec2): { along: number; side: number } => ({
+    along: (point.x - tip.x) * x + (point.z - tip.z) * z,
+    side: (point.z - tip.z) * x - (point.x - tip.x) * z,
+  });
+  const a = measure(from);
+  const b = measure(to);
+  if (a.side * b.side >= 0) {
+    return [];
+  }
+  const crossing = a.along + ((b.along - a.along) * a.side) / (a.side - b.side);
+  if (crossing >= gap) {
+    return [];
+  }
+  // Postać wchodzi na łuk najwyżej z boku skrzydła i tak samo z niego schodzi.
+  const limit = (angle: number): number =>
+    Math.max(-Math.PI / 2, Math.min(Math.PI / 2, angle));
+  const first = limit(Math.atan2(a.side, a.along));
+  const last = limit(Math.atan2(b.side, b.along));
+  const count = Math.max(1, Math.ceil(Math.abs(last - first) / 0.3));
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const angle = mix(first, last, i / count);
+    const along = Math.cos(angle) * gap;
+    const side = Math.sin(angle) * gap;
+    return { x: tip.x + x * along - z * side, z: tip.z + z * along + x * side };
+  });
+}
+
+/** Podchodzi do mebla, a gdy drogę dzieli otwarte skrzydło, obchodzi je dookoła. */
+export function* walkPast(
+  actor: Actor,
+  { piece, part, handle, kind }: Openable,
+  spot: Vec2,
+  yaw: number,
+): Script {
+  if (kind === 'door') {
+    const hinge = flat(piece.point(part));
+    const grip = flat(piece.point(handle));
+    const share = 1 + LEAF_EDGE / Math.hypot(grip.x - hinge.x, grip.z - hinge.z);
+    const tip = { x: mix(hinge.x, grip.x, share), z: mix(hinge.z, grip.z, share) };
+    const points = aroundLeaf(hinge, tip, actor.puppet.walker, spot, actor.body.gap);
+    if (points.length > 0) {
+      yield* walkAlong(actor, [...points, spot], yaw);
+      return;
+    }
+  }
+  yield* walkUp(actor, spot, yaw);
+}
+
 /** Skrzydła obracają się od 0 do 100 stopni. */
 export function doorAngle(item: Openable): number {
   const { rotationQuaternion } = item.piece.find(item.part);
@@ -153,13 +222,19 @@ export function* moveOpenable(
   }
   const side = handFor(item);
   const spot = gripSpot(item, actor);
-  yield* walkUp(actor, spot, spot.yaw);
+  yield* walkPast(actor, item, spot, spot.yaw);
   yield* reach(actor, side, 0.57, () => gripOf(item, actor, side));
   const track = yield* pull(actor, item, isOpen, side);
   if (track.isDone) {
     item.isOpen = isOpen;
     yield* release(actor, 0.4);
     halt(actor.puppet.walker);
+    if (!isOpen && isHigh(item, actor)) {
+      // Przy wysokiej klamce postać stoi tak blisko mebla, że trasy by się od niej nie zaczęły.
+      const { walker } = actor.puppet;
+      const back = item.piece.direction(0, 0, 1).scale(STEP_BACK);
+      yield* walkUp(actor, { x: walker.x + back.x, z: walker.z + back.z }, walker.yaw);
+    }
     onDone(true);
     return;
   }

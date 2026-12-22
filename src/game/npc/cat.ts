@@ -79,15 +79,21 @@ const VIEW_MARGIN = 2 * SIZE;
 const NEST_EVERY = [24, 70] as const;
 const NEST_TIME = [22, 60] as const;
 
+/** Kot, któremu ktoś zastawił drogę do domu, próbuje ruszyć od nowa po tylu sekundach. */
+const RETRY_HOME = 1.2;
+
+/** Obszar domu, po którym kot chodzi swobodnie, i to, czy jest właśnie z niego wypuszczony. */
+export type HomeArea = (x: number, z: number) => boolean;
+
 /** Tworzy chód kota po jego obszarze. Osobno, bo testy sprawdzają go bez modelu. */
 export function createCatLife(
   config: CatConfig,
   random: Random,
   grid: NavGrid,
   pathfinder: Pathfinder,
-): { stroller: Stroller; behaviour: CatBehaviour; roam: { isFree: boolean } } {
-  // W drodze do legowiska kot może wyjść poza swój obszar.
-  const roam = { isFree: false };
+): { stroller: Stroller; behaviour: CatBehaviour; roam: { home?: HomeArea } } {
+  // Kot, który ma dom, chodzi po całym domu i przeciska się między meblami.
+  const roam: { home?: HomeArea } = {};
   const { x, z } = config.home;
   let territory = (): Territory => config.home;
   const isInside = (px: number, pz: number): boolean => {
@@ -100,10 +106,10 @@ export function createCatLife(
     { x, z, yaw: random() * 2 * Math.PI },
     CAT_GAIT,
     (px, pz) =>
-      grid.clearance(px, pz) >= CAT_MOTION.clearance &&
+      roam.home?.(px, pz) ??
       // Po zmianie obszaru kot jest jeszcze poza nim i musi móc do niego dojść.
-      (roam.isFree ||
-        isInside(px, pz) || !isInside(stroller.walker.x, stroller.walker.z)),
+      (isInside(px, pz) || !isInside(stroller.walker.x, stroller.walker.z)),
+    () => (roam.home === undefined ? CAT_MOTION.clearance : 0),
   );
   const behaviour = new CatBehaviour(config, random, stroller);
   territory = () => behaviour.territory;
@@ -134,7 +140,10 @@ export class Cat {
   #activity: CatActivity = 'idle';
   #stillFor = 0;
   #isHeld = false;
-  readonly #roam: { isFree: boolean };
+  readonly #roam: { home?: HomeArea };
+  #isGoingToNest = false;
+  /** Pix właśnie przyprowadził kota, więc ten biegnie prosto do legowiska. */
+  #isComingHome = false;
   #nest: CatNest | undefined;
   /** Trwający pobyt w legowisku. */
   #ritual: Script | undefined;
@@ -193,8 +202,9 @@ export class Cat {
     }
   }
 
-  /** Wysyła kota do legowiska przy najbliższej okazji. */
-  napSoon(): void {
+  /** Wysyła kota biegiem do legowiska, gdy tylko droga jest wolna. */
+  goHome(): void {
+    this.#isComingHome = true;
     this.#untilNest = 0;
   }
 
@@ -209,14 +219,17 @@ export class Cat {
   /** Zatrzymuje kota na czas głaskania. */
   hold(isHeld: boolean): void {
     this.#isHeld = isHeld;
-    this.#roam.isFree = false;
+    this.#isGoingToNest = false;
     this.stroller.stop();
   }
 
-  /** Kot zostaje w nowym miejscu i wraca do własnych zajęć. */
-  settle(territory: Territory): void {
+  /** Kot zamieszkuje w domu `home`, a jego spacery przenoszą się na `territory`. */
+  settle(territory: Territory, home: HomeArea): void {
     this.#place = undefined;
     this.territory = territory;
+    this.#roam.home = home;
+    // Bez tego kot wracał do zajęcia sprzed spotkania, na przykład spał dalej w korytarzu.
+    this.behaviour.rest();
   }
 
   /** Przestawia kota bez chodzenia, na przykład po wczytaniu zapisu. */
@@ -281,15 +294,17 @@ export class Cat {
     }
     const { stroller, behaviour } = this;
     const { walker } = stroller;
-    if (this.#roam.isFree) {
+    const retry = this.#isComingHome ? RETRY_HOME : 5;
+    if (this.#isGoingToNest) {
       if (stroller.isMoving) {
         return true;
       }
-      this.#roam.isFree = false;
+      this.#isGoingToNest = false;
       if (Math.hypot(nest.approach.x - walker.x, nest.approach.z - walker.z) < 0.5) {
+        this.#isComingHome = false;
         this.#ritual = this.#sleep(nest, false);
       } else {
-        this.#untilNest = 6;
+        this.#untilNest = retry;
       }
       behaviour.rest();
       return false;
@@ -298,14 +313,12 @@ export class Cat {
     if (this.#untilNest > 0 || behaviour.activity !== 'idle' || stroller.isMoving) {
       return false;
     }
-    this.#roam.isFree = true;
     if (!stroller.goTo(nest.approach)) {
-      this.#roam.isFree = false;
-      this.#untilNest = 5;
+      this.#untilNest = retry;
       return false;
     }
-    stroller.gait.speed = CAT_MOTION.walkSpeed;
-    behaviour.walk();
+    this.#isGoingToNest = true;
+    behaviour.walk(this.#isComingHome);
     return true;
   }
 

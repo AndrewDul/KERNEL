@@ -54,8 +54,9 @@ export class CatBehaviour {
   }
 
   /** Kot wyrusza w miejsce wybrane przez kogo innego, na przykład do legowiska. */
-  walk(): void {
-    this.#start('walk');
+  walk(isFast = false): void {
+    this.#stroller.gait.speed = isFast ? CAT_MOTION.runSpeed : CAT_MOTION.walkSpeed;
+    this.#start(isFast ? 'run' : 'walk');
   }
 
   /** Kot staje po dojściu albo po wyjściu z legowiska. */

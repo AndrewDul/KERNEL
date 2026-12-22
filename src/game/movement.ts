@@ -107,9 +107,17 @@ export function stepWalker(
     target.x += away.x * missing;
     target.z += away.z * missing;
   }
-  if (isFree(target, grid, obstacles, gait.radius)) {
-    walker.x = target.x;
-    walker.z = target.z;
+  const straight = {
+    x: start.x + (walker.velocityX + changeX * share) * dt,
+    z: start.z + (walker.velocityZ + changeZ * share) * dt,
+  };
+  // Wypychanie z dwóch stron naraz może się znosić, więc zostaje jeszcze krok bez wypychania.
+  const step = [target, straight].find((point) =>
+    isFree(point, start, grid, obstacles, gait.radius),
+  );
+  if (step !== undefined) {
+    walker.x = step.x;
+    walker.z = step.z;
   }
   // Rzeczywista prędkość, żeby animacja zwalniała przy ścianie.
   walker.velocityX = (walker.x - start.x) / dt;
@@ -130,18 +138,32 @@ export function shortestAngle(from: number, to: number): number {
   return ((((to - from + Math.PI) % turn) + turn) % turn) - Math.PI;
 }
 
+/**
+ * Czy z `from` można stanąć w `point`. Kto utknął w przeszkodzie albo w innej postaci, może
+ * się ruszyć, jeśli nie wchodzi w nią głębiej. Dzięki temu nikt nie zostaje zablokowany.
+ */
 function isFree(
   point: Vec2,
+  from: Vec2,
   grid: NavGrid,
   obstacles: readonly Obstacle[],
   body: number,
 ): boolean {
   return (
-    grid.clearance(point.x, point.z) >= body - TOLERANCE &&
-    obstacles.every(
-      ({ x, z, radius }) => Math.hypot(point.x - x, point.z - z) >= radius + body - TOLERANCE,
+    isApart(body - TOLERANCE, grid.clearance(point.x, point.z), () =>
+      grid.clearance(from.x, from.z),
+    ) &&
+    obstacles.every(({ x, z, radius }) =>
+      isApart(radius + body - TOLERANCE, Math.hypot(point.x - x, point.z - z), () =>
+        Math.hypot(from.x - x, from.z - z),
+      ),
     )
   );
+}
+
+/** Odstęp wystarcza albo przynajmniej nie maleje względem poprzedniego. */
+function isApart(needed: number, gap: number, previous: () => number): boolean {
+  return gap >= needed || (gap > 0 && gap >= previous() - 1e-6);
 }
 
 function pushOutOfCircle(point: Vec2, obstacle: Obstacle, body: number): void {

@@ -200,14 +200,15 @@ export class BinWorld {
    * Wysokość tego, co widać w miejscu (x, z) promienia widzenia na wysokości `rayY`.
    * Pomija to, co ukrywa odsłonięta jaskinia i ściany Kosza po stronie kamery, bo kliknięcie
    * ma trafić w widoczną za nimi podłogę. Te same reguły stosuje shader w surfaceMaterial.ts.
+   * `seesInside` traktuje wszystkie jaskinie jak odsłonięte.
    */
-  visibleHeight(x: number, z: number, rayY: number): number {
+  visibleHeight(x: number, z: number, rayY: number, seesInside = false): number {
     if (Math.max(x, z) > NEAR_RIM) {
       return 0;
     }
     let height = this.#fixedSurface.height(x, z);
     for (const { surface, open } of this.#caves) {
-      if (open < 0.5) {
+      if (open < 0.5 && !seesInside) {
         height = Math.max(height, surface.height(x, z));
       }
     }
@@ -218,7 +219,7 @@ export class BinWorld {
     const floorX = x - rayY;
     const floorZ = z - rayY;
     for (const { cave, open } of this.#caves) {
-      if (open >= 0.5 && isInsideCave(cave, floorX, floorZ, CAVE_MARGIN)) {
+      if ((open >= 0.5 || seesInside) && isInsideCave(cave, floorX, floorZ, CAVE_MARGIN)) {
         // Zostają tylko niskie ścianki wewnątrz pokoi, reszta przed wnętrzem znika.
         const isInnerWall =
           height < INNER_WALL && isInsideCave(cave, x + 0.25, z + 0.25, CAVE_MARGIN);
@@ -226,6 +227,11 @@ export class BinWorld {
       }
     }
     return height;
+  }
+
+  /** Jaskinie zakryte dachem, bo Pix jest na zewnątrz. */
+  get closedCaves(): Cave[] {
+    return this.#caves.filter(({ open }) => open < 0.5).map(({ cave }) => cave);
   }
 
   update(x: number, z: number, elapsed: number, view: ViewArea): void {

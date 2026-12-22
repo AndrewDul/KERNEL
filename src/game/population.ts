@@ -16,6 +16,7 @@ import { Mol } from './npc/mol.js';
 import { PatrolRoute } from './npc/patrolRoute.js';
 import { Pathfinder } from './pathfinder.js';
 import {
+  CAT_MOTION,
   CATS,
   GUARDIAN,
   MEDUSA,
@@ -67,8 +68,9 @@ export class Population {
   readonly mol: Mol;
   readonly guardian: Guardian;
   readonly #pix: Obstacle;
-  /** Wspólne trasy kotów i Móla. Przed ruchem każdego ustawia się pozostałych jako przeszkody. */
-  readonly #paths: Pathfinder;
+  /** Trasy Móla i kotów. Przed ruchem każdego ustawia się pozostałych jako przeszkody. */
+  readonly #molPaths: Pathfinder;
+  readonly #catPaths: Pathfinder;
   readonly #others = new Map<Obstacle, readonly Obstacle[]>();
 
   constructor(
@@ -93,9 +95,13 @@ export class Population {
     this.#pix = { x: 0, z: 0, radius: pixRadius };
     const paths = new Pathfinder(grid, mapSize);
     paths.setObstacles(this.fixed);
-    this.#paths = paths;
+    this.#molPaths = paths;
+    // Kot jest dużo węższy od Pixa, więc z jego odstępami utknąłby za meblami i innymi kotami.
+    const catPaths = new Pathfinder(grid, mapSize, CAT_MOTION.bodyGap);
+    catPaths.setObstacles(this.fixed);
+    this.#catPaths = catPaths;
     const bodies = new CatBodies(models.cats, scene, atmosphere, nestClips);
-    this.cats = CATS.map((config) => new Cat(config, bodies, scene, grid, paths));
+    this.cats = CATS.map((config) => new Cat(config, bodies, scene, grid, catPaths));
     const home = caves.find(({ id }) => id === MOL.cave);
     if (home === undefined) {
       throw new Error(`Mapa nie ma jaskini ${MOL.cave}.`);
@@ -141,17 +147,18 @@ export class Population {
 
   /** Przelicza trasy wokół drzwi, szuflady albo taboretu, które zmieniły położenie. */
   refreshPaths(center: Vec2, radius: number): void {
-    this.#paths.refresh(center, radius);
+    this.#molPaths.refresh(center, radius);
+    this.#catPaths.refresh(center, radius);
   }
 
   update(dt: number, time: number, pix: Vec2, view: ViewArea, pixelsHigh: number): void {
     this.#pix.x = pix.x;
     this.#pix.z = pix.z;
     for (const cat of this.cats) {
-      this.#paths.setMoving(this.#othersFor(cat.obstacle));
+      this.#catPaths.setMoving(this.#othersFor(cat.obstacle));
       cat.update(dt, view, pixelsHigh);
     }
-    this.#paths.setMoving(this.#othersFor(this.mol.obstacle));
+    this.#molPaths.setMoving(this.#othersFor(this.mol.obstacle));
     this.mol.update(dt, view);
     this.guardian.update(dt);
     this.medusas.update(dt, time, view, pixelsHigh);

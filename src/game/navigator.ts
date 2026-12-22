@@ -42,7 +42,8 @@ export class Navigator {
   goTo(from: Vec2, target: Vec2, onArrive?: () => void): Route | undefined {
     // Kot w wąskim przejściu zaraz się odsunie, więc klik nie może przez niego przepaść.
     const route =
-      this.#pathfinder.find(from, target) ?? this.#pathfinder.find(from, target, true);
+      this.#pathfinder.find(from, target) ??
+      this.#pathfinder.find(from, target, { ignoresMoving: true });
     this.cancel();
     if (route !== undefined) {
       this.follow(route, onArrive);

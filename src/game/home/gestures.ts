@@ -357,6 +357,46 @@ export function* walkUp(actor: Actor, spot: Vec2, yaw: number): Script {
   yield* stepTo(actor.puppet, spot, yaw, actor.body.walkSpeed);
 }
 
+/** Przyspieszenie i zapas prędkości postaci, która idzie po łamanej, w m/s². */
+const PATH_ACCELERATION = 2.4;
+/** Tyle metrów przed końcem drogi postać zaczyna się obracać do kierunku `yaw`. */
+const TURN_BEFORE_END = 0.4;
+
+/** Idzie płynnie przez kolejne punkty, twarzą w stronę ruchu, a na końcu obraca się do `yaw`. */
+export function* walkAlong(actor: Actor, points: readonly Vec2[], yaw: number): Script {
+  const { walker } = actor.puppet;
+  const path: Vec2[] = [{ x: walker.x, z: walker.z }, ...points];
+  const at = (travelled: number): Vec2 => {
+    let left = travelled;
+    for (const [index, to] of path.slice(1).entries()) {
+      const from = path[index] ?? to;
+      const length = Math.hypot(to.x - from.x, to.z - from.z);
+      if (left <= length && length > 0) {
+        return { x: mix(from.x, to.x, left / length), z: mix(from.z, to.z, left / length) };
+      }
+      left -= length;
+    }
+    return path.at(-1) ?? walker;
+  };
+  const total = path
+    .slice(1)
+    .reduce((sum, { x, z }, i) => sum + Math.hypot(x - (path[i]?.x ?? x), z - (path[i]?.z ?? z)), 0);
+  let travelled = 0;
+  let speed = 0;
+  while (travelled < total) {
+    const dt = yield;
+    const braking = Math.sqrt(2 * PATH_ACCELERATION * (total - travelled)) + 0.02;
+    speed = Math.min(actor.body.walkSpeed * 1.2, speed + PATH_ACCELERATION * dt, braking);
+    travelled = Math.min(total, travelled + speed * dt);
+    const spot = at(travelled);
+    const ahead = at(travelled + 0.2);
+    moveTo(walker, spot.x, spot.z, dt);
+    const isNearEnd = total - travelled < TURN_BEFORE_END;
+    turnBy(walker, isNearEnd ? yaw : Math.atan2(ahead.x - spot.x, ahead.z - spot.z), 4.5, dt);
+  }
+  yield* walkUp(actor, path.at(-1) ?? walker, yaw);
+}
+
 export const flat = ({ x, z }: Vector3): Vec2 => ({ x, z });
 
 /** Chwyt od góry za poziomą klamkę albo uchwyt mebla podany węzłem. */

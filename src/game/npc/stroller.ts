@@ -14,6 +14,8 @@ import type { Pathfinder } from '../pathfinder.js';
 const LONGEST_STEP = 1 / 30;
 /** Poniżej tego kąta postać rusza bez wcześniejszego obrotu w miejscu. */
 const ALIGNED = 0.35;
+/** Najwięcej pól, które postać sprawdza, szukając jednej drogi. To około 500 m². */
+const SEARCH_LIMIT = 8000;
 /** Co ile metrów trasa jest sprawdzana, czy nie opuszcza dozwolonego obszaru. */
 const PROBE = 0.2;
 
@@ -24,7 +26,8 @@ export class Stroller {
   readonly #grid: NavGrid;
   readonly #pathfinder: Pathfinder;
   readonly #navigator: Navigator;
-  readonly #isAllowed: (x: number, z: number) => boolean;
+  readonly #isInside: (x: number, z: number) => boolean;
+  readonly #gap: () => number;
   #isTurning = false;
 
   constructor(
@@ -32,12 +35,16 @@ export class Stroller {
     pathfinder: Pathfinder,
     start: Vec2 & { yaw: number },
     gait: Gait,
-    isAllowed: (x: number, z: number) => boolean,
+    /** Obszar, którego postać nie opuszcza. */
+    isInside: (x: number, z: number) => boolean,
+    /** Odstęp trasy od ścian i mebli, gdy ma być większy od zwykłego. */
+    gap: () => number = () => 0,
   ) {
     this.#grid = grid;
     this.#pathfinder = pathfinder;
     this.#navigator = new Navigator(pathfinder);
-    this.#isAllowed = isAllowed;
+    this.#isInside = isInside;
+    this.#gap = gap;
     this.gait = { ...gait };
     this.walker = createWalker(grid, start.x, start.z, start.yaw);
   }
@@ -56,11 +63,20 @@ export class Stroller {
 
   /** Rusza do miejsca, jeśli cała droga leży w dozwolonym obszarze. */
   goTo(target: Vec2): boolean {
-    if (!this.#isAllowed(target.x, target.z)) {
+    const { walker } = this;
+    // Z ciasnego miejsca postać musi móc wyjść, więc start nie może wymagać więcej, niż ma.
+    const gap = Math.min(this.#gap(), this.#grid.clearance(walker.x, walker.z) - 0.05);
+    const isAllowed = (x: number, z: number): boolean =>
+      this.#isInside(x, z) && (gap <= 0 || this.#grid.clearance(x, z) >= gap);
+    if (!isAllowed(target.x, target.z)) {
       return false;
     }
-    const route = this.#pathfinder.find(this.walker, target);
-    if (route?.exact !== true || !this.#staysInside(route.points)) {
+    const route = this.#pathfinder.find(walker, target, {
+      within: this.#isInside,
+      gap,
+      limit: SEARCH_LIMIT,
+    });
+    if (route?.exact !== true || !this.#staysInside(route.points, isAllowed)) {
       return false;
     }
     this.#navigator.follow(route);
@@ -110,7 +126,10 @@ export class Stroller {
     return true;
   }
 
-  #staysInside(points: readonly Vec2[]): boolean {
+  #staysInside(
+    points: readonly Vec2[],
+    isAllowed: (x: number, z: number) => boolean,
+  ): boolean {
     let from: Vec2 = this.walker;
     for (const to of points) {
       const length = Math.hypot(to.x - from.x, to.z - from.z);
@@ -118,7 +137,7 @@ export class Stroller {
       for (let i = 1; i <= count; i++) {
         const share = i / count;
         if (
-          !this.#isAllowed(from.x + (to.x - from.x) * share, from.z + (to.z - from.z) * share)
+          !isAllowed(from.x + (to.x - from.x) * share, from.z + (to.z - from.z) * share)
         ) {
           return false;
         }

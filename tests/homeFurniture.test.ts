@@ -14,9 +14,14 @@ import { HomeRoom } from '../src/game/home/homeRoom.js';
 import { createDeskStructure } from '../src/game/home/workstation.js';
 import { pluggedPose, plugPins, socketPins } from '../src/game/home/panelScripts.js';
 import { Reservations } from '../src/game/home/reservations.js';
+import { aroundLeaf } from '../src/game/home/storageScripts.js';
+import { enterCave } from '../src/game/caveVisit.js';
+import { isInsideCave, isNearHome, readCaves, type Cave } from '../src/game/layout.js';
 import type { BinLayout } from '../src/game/layout.js';
 import { GAME_SCALE } from '../src/game/gameScale.js';
-import { PIX_RADIUS, type Vec2 } from '../src/game/movement.js';
+import { createWalker, PIX_RADIUS, stepWalker, type Vec2 } from '../src/game/movement.js';
+import { Navigator } from '../src/game/navigator.js';
+import { Stroller } from '../src/game/npc/stroller.js';
 import type { NavGrid } from '../src/game/navGrid.js';
 import { CAT_MOTION } from '../src/game/population.config.js';
 import { Pathfinder } from '../src/game/pathfinder.js';
@@ -35,6 +40,7 @@ const VIEW: ViewArea = { x: 0, y: 0, z: 0, halfWidth: 1, halfHeight: 1 };
 let room: HomeRoom;
 let grid: NavGrid;
 let size: number;
+let caves: Cave[];
 
 const run = (seconds: number): void => {
   for (let time = 0; time < seconds; time += 1 / 60) {
@@ -65,6 +71,7 @@ beforeAll(async () => {
     await readFile(new URL('The_Bin_layout.json', MODELS), 'utf8'),
   ) as BinLayout;
   [size] = layout.grid.size_uv;
+  caves = readCaves(layout);
   const collision = await readFile(new URL('The_Bin_Collision.glb', MODELS));
   grid = createNavGrid(await load(new Uint8Array(collision)), size, ZONES);
   grid.addStructure(createDeskStructure());
@@ -107,6 +114,42 @@ describe('meble w domu Móla', () => {
     for (const cat of CATS) {
       const { x, z } = room.get(nestOf(cat)).at(0, 0, NEST_APPROACH);
       expect(grid.clearance(x, z), cat).toBeGreaterThanOrEqual(CAT_MOTION.clearance);
+    }
+  });
+
+  it('sześć kotów z korytarza dochodzi do legowisk, choć stoją w szeregu', () => {
+    const home = caves.find(({ id }) => id === 'C01') as Cave;
+    const paths = new Pathfinder(grid, size, CAT_MOTION.bodyGap);
+    const gait = {
+      speed: CAT_MOTION.runSpeed,
+      radius: 0.4,
+      acceleration: 3,
+      turnRate: 6,
+      maxTurn: 4,
+    };
+    const cats = CATS.map((id, index) => {
+      const start = { x: -42.1, z: -47.8 + index, yaw: Math.PI };
+      const isHome = (x: number, z: number): boolean => isNearHome(home, x, z);
+      const stroller = new Stroller(grid, paths, start, gait, isHome);
+      return { id, stroller, goal: room.get(nestOf(id)).at(0, 0, NEST_APPROACH) };
+    });
+    const left = ({ stroller, goal }: (typeof cats)[number]): number =>
+      Math.hypot(stroller.walker.x - goal.x, stroller.walker.z - goal.z);
+    for (let step = 0; step < 30 * 90; step++) {
+      for (const cat of cats) {
+        paths.setMoving(
+          cats
+            .filter((other) => other !== cat)
+            .map(({ stroller: { walker } }) => ({ x: walker.x, z: walker.z, radius: 0.32 })),
+        );
+        if (!cat.stroller.isMoving && step % 30 === 0 && left(cat) > 0.3) {
+          cat.stroller.goTo(cat.goal);
+        }
+        cat.stroller.update(1 / 30);
+      }
+    }
+    for (const cat of cats) {
+      expect(left(cat), cat.id).toBeLessThan(0.3);
     }
   });
 
@@ -226,6 +269,53 @@ describe('szafa połączeniowa', () => {
     }
     expect(Vector3.Distance(points.at(-1) ?? base, tip)).toBeLessThan(0.0005);
     expect(canReach(base, new Vector3(0, 0.7, 3), lengths)).toBe(false);
+  });
+});
+
+describe('drzwi i wejścia', () => {
+  it('Pix omija otwarte skrzydło z odstępem, a wolną drogą idzie prosto', () => {
+    const hinge = { x: 0, z: 0 };
+    const tip = { x: 0, z: 1.5 };
+    const from = { x: -0.7, z: 0.8 };
+    const to = { x: 0.6, z: 0.7 };
+    const path = [from, ...aroundLeaf(hinge, tip, from, to, 0.55), to];
+    for (const [index, end] of path.slice(1).entries()) {
+      const start = path[index] ?? end;
+      for (let share = 0; share <= 1; share += 0.05) {
+        const x = start.x + (end.x - start.x) * share;
+        const z = start.z + (end.z - start.z) * share;
+        const gap = Math.hypot(x, z - Math.max(0, Math.min(1.5, z)));
+        expect(gap).toBeGreaterThan(0.5);
+      }
+    }
+    expect(aroundLeaf(hinge, tip, from, { x: -0.6, z: 2 }, 0.55)).toEqual([]);
+    expect(aroundLeaf(hinge, tip, { x: -1, z: 3 }, { x: 1, z: 3 }, 0.55)).toEqual([]);
+  });
+
+  it('z zewnątrz da się wskazać każde miejsce w każdej jaskini', () => {
+    const navigator = new Navigator(new Pathfinder(grid, size));
+    for (const cave of caves) {
+      for (const { minX, maxX, minZ, maxZ } of cave.areas) {
+        for (let x = minX + 0.1; x < maxX; x += 2.7) {
+          for (let z = minZ + 0.1; z < maxZ; z += 2.7) {
+            const place = `${cave.id} ${String(x)} ${String(z)}`;
+            expect(enterCave(navigator, PLACES.wakeUp, cave, { x, z }), place).toBe(true);
+            const { goal } = navigator;
+            expect(isInsideCave(cave, goal?.x ?? 0, goal?.z ?? 0, 0), place).toBe(true);
+          }
+        }
+      }
+    }
+  }, 30_000);
+
+  it('postacie, które na siebie weszły, mogą się rozejść', () => {
+    const { x, z } = PLACES.wakeUp;
+    const other = { x: x + 0.6, z, radius: 0.8 };
+    const walker = createWalker(grid, x, z, 0);
+    for (let i = 0; i < 180; i++) {
+      stepWalker(walker, { x: -1, z: 0 }, grid, [other], 1 / 60);
+    }
+    expect(Math.hypot(walker.x - other.x, walker.z - other.z)).toBeGreaterThan(1.4);
   });
 });
 
