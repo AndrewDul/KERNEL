@@ -1,4 +1,5 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import type { ClipLibrary } from './animation/clips.js';
@@ -151,7 +152,15 @@ export class Population {
     this.#catPaths.refresh(center, radius);
   }
 
-  update(dt: number, time: number, pix: Vec2, view: ViewArea, pixelsHigh: number): void {
+  /** `prey` to tułów Pixa, gdy MEDUSY mogą go atakować. Zwraca liczbę ich trafień. */
+  update(
+    dt: number,
+    time: number,
+    pix: Vec2,
+    prey: Vector3 | undefined,
+    view: ViewArea,
+    pixelsHigh: number,
+  ): number {
     this.#pix.x = pix.x;
     this.#pix.z = pix.z;
     for (const cat of this.cats) {
@@ -161,7 +170,7 @@ export class Population {
     this.#molPaths.setMoving(this.#othersFor(this.mol.obstacle));
     this.mol.update(dt, view);
     this.guardian.update(dt);
-    this.medusas.update(dt, time, view, pixelsHigh);
+    return this.medusas.update(dt, time, prey, view, pixelsHigh);
   }
 
   #othersFor(self: Obstacle): readonly Obstacle[] {

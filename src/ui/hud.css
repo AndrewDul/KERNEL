@@ -1,0 +1,735 @@
+/*
+ * Ekran gry: hologramy nad projektorami i kafelki akcji. --s to piksel wzorca 1600 × 900,
+ * a --ink kolor światła hologramu.
+ */
+.hud {
+  --s: clamp(0.72px, min(100vw / 1600, 100vh / 900), 1.3px);
+  --shade: 0 0 4px #000, 0 1px 3px #000, 0 0 8px #000;
+
+  position: absolute;
+  inset: 0;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+}
+
+/* Rysunki */
+#ui .hud-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke-width: 2.6;
+}
+
+.hud-picture .fill {
+  fill: currentcolor;
+  fill-opacity: 0.22;
+}
+
+.hud-picture .solid {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.hud-picture .bold {
+  stroke-width: 3.8;
+}
+
+#ui .projector {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+  stroke: none;
+  pointer-events: none;
+}
+
+.beam-near,
+.beam-middle,
+.beam-far {
+  stop-color: var(--ink);
+}
+
+.beam-near {
+  stop-opacity: 0.8;
+}
+
+.beam-middle {
+  stop-opacity: 0.3;
+}
+
+.beam-far {
+  stop-opacity: 0;
+}
+
+.projector-ray,
+.projector-rim,
+.projector-ring {
+  stroke: var(--ink);
+}
+
+.projector-ray {
+  stroke-width: 0.8;
+}
+
+.projector-rim {
+  fill: #0b1018;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 4px var(--ink));
+}
+
+.projector-ring {
+  fill: none;
+  stroke-width: 1.2;
+}
+
+.projector-lens {
+  fill: #f4fdff;
+  filter: drop-shadow(0 0 5px var(--ink));
+}
+
+/* Przycisk nad projektorem */
+#ui .hud-holo {
+  --ink: #d6b7fa;
+
+  position: relative;
+  flex: none;
+  width: var(--holo);
+  height: calc(var(--holo) * 1.28);
+  padding: 0;
+  background: none;
+  color: color-mix(in srgb, var(--ink) 45%, white);
+}
+
+#ui .hud-holo.cyan {
+  --ink: #83daff;
+}
+
+#ui .hud-holo.orange {
+  --ink: #ffb17a;
+}
+
+#ui .hud-holo:is([aria-pressed='true'], [aria-expanded='true']) {
+  --ink: #45e0ff;
+}
+
+/* Ciemna plama pod ikoną, żeby było ją widać także na jasnej posadzce. */
+.hud-holo::before {
+  content: '';
+  position: absolute;
+  top: -8%;
+  right: 4%;
+  left: 4%;
+  height: 66%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(5 6 16 / 82%),
+    rgb(5 6 16 / 55%) 60%,
+    transparent
+  );
+}
+
+.hud-holo-icon {
+  position: absolute;
+  top: -2%;
+  left: 19%;
+  width: 62%;
+  height: 49%;
+  filter: drop-shadow(0 0 2px var(--ink)) drop-shadow(0 0 7px var(--ink));
+  transition:
+    transform 0.18s,
+    opacity 0.18s;
+}
+
+.hud-holo:is([aria-pressed='true'], [aria-expanded='true']) .hud-holo-icon {
+  filter: drop-shadow(0 0 3px var(--ink)) drop-shadow(0 0 12px var(--ink));
+}
+
+.hud-holo:is([aria-pressed='true'], [aria-expanded='true']) .beam-near {
+  stop-opacity: 1;
+}
+
+.hud-holo:is([aria-pressed='true'], [aria-expanded='true']) .beam-middle {
+  stop-opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .hud-holo:hover .hud-holo-icon {
+    transform: translateY(-6%) scale(1.06);
+  }
+}
+
+.hud-holo:active .hud-holo-icon {
+  transform: scale(0.94);
+}
+
+.hud-holo-label {
+  position: absolute;
+  top: 101%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: calc(5 * var(--s));
+  color: color-mix(in srgb, var(--ink) 30%, white);
+  font-size: max(11px, 12 * var(--s));
+  font-weight: 700;
+  line-height: 1.4;
+  text-shadow: var(--shade);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.hud kbd {
+  border-color: rgb(255 255 255 / 32%);
+  background: rgb(8 10 20 / 85%);
+  color: #fff;
+  font: 700 max(10px, 11 * var(--s)) / 1.3 'Space Grotesk', system-ui, sans-serif;
+  text-shadow: none;
+}
+
+/* Odliczanie do następnego zrywu: ikona wypełnia się od dołu. */
+.hud-holo.waiting .hud-holo-icon {
+  opacity: 0.75;
+  mask-image: linear-gradient(
+    to top,
+    #000 calc(var(--ready) * 100%),
+    rgb(0 0 0 / 28%) calc(var(--ready) * 100%)
+  );
+}
+
+.hud-wait {
+  position: absolute;
+  top: 4%;
+  left: 0;
+  width: 100%;
+  color: #fff;
+  font-size: max(14px, 17 * var(--s));
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-shadow: var(--shade);
+}
+
+/* Pix, życie, Bity i cel */
+.hud-status {
+  position: absolute;
+  top: max(14 * var(--s), env(safe-area-inset-top));
+  left: max(14 * var(--s), env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: repeat(3, auto) 1fr;
+  column-gap: calc(12 * var(--s));
+  justify-items: start;
+}
+
+.hud-figure {
+  --ink: #45e0ff;
+
+  position: relative;
+  grid-row: 1 / -1;
+  width: var(--figure);
+  aspect-ratio: 200 / 244;
+}
+
+.hud-figure::before {
+  content: '';
+  position: absolute;
+  inset: 0 6% 12% 30%;
+  background: radial-gradient(
+    closest-side,
+    rgb(5 8 20 / 72%),
+    rgb(5 8 20 / 45%) 65%,
+    transparent
+  );
+}
+
+.hud-pix {
+  position: absolute;
+  top: 0;
+  left: 4%;
+  width: 104%;
+  animation: hover-light 5s ease-in-out infinite;
+}
+
+@keyframes hover-light {
+  50% {
+    opacity: 0.88;
+    transform: translateY(-1.5%);
+  }
+}
+
+.hud-life {
+  display: flex;
+  gap: calc(5 * var(--s));
+  width: var(--life);
+  margin-top: var(--life-top);
+}
+
+.hud-life i {
+  flex: 1;
+  height: max(9px, 11 * var(--s));
+  border: 1px solid #d6f8ff;
+  background:
+    linear-gradient(90deg, transparent var(--fill, 100%), rgb(5 8 20 / 88%) var(--fill, 100%)),
+    linear-gradient(#c8f6ff, #45e0ff 45%, #1fa8d8);
+  box-shadow: 0 0 10px rgb(69 224 255 / 75%);
+  transform: skewX(-18deg);
+}
+
+.hud-life i.lost {
+  border-color: rgb(214 248 255 / 45%);
+  background: rgb(5 8 20 / 70%);
+  box-shadow: none;
+}
+
+.hud-life-row {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(16 * var(--s));
+}
+
+.hud-points {
+  min-width: 2.1em;
+  margin-left: calc(-8 * var(--s));
+  color: #d6f8ff;
+  font-size: max(13px, 16 * var(--s));
+  line-height: max(11px, 13 * var(--s));
+  text-shadow: var(--shade);
+}
+
+/* Leczenie baterią obok paska życia */
+#ui .hud-heal {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--s));
+  margin: -0.5rem 0;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid #74f0a0;
+  border-radius: 0.35rem;
+  background: rgb(6 26 18 / 85%);
+  box-shadow: 0 0 12px rgb(74 242 126 / 45%);
+  color: #d8ffe6;
+  font-size: max(12px, 14 * var(--s));
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+#ui .hud-heal[hidden] {
+  display: none;
+}
+
+#ui .hud-heal .hud-picture {
+  width: 1.3em;
+  height: 1.3em;
+  color: #74f0a0;
+}
+
+/* Trafienie laserem i przejście do domu Móla */
+.hit-flash,
+.blackout {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hit-flash {
+  background: radial-gradient(closest-side, transparent 55%, rgb(255 24 16 / 62%) 130%);
+}
+
+.hit-flash.on {
+  animation: hit-flash 0.7s ease-out;
+}
+
+@keyframes hit-flash {
+  0% {
+    opacity: 1;
+  }
+}
+
+.blackout {
+  background: #000;
+  transition: opacity 0.45s;
+}
+
+.blackout.on {
+  opacity: 1;
+}
+
+#ui .hud-bits {
+  display: flex;
+  align-self: start;
+  align-items: center;
+  gap: calc(8 * var(--s));
+  margin: calc(10 * var(--s)) 0 0 calc(-6 * var(--s));
+  padding: calc(4 * var(--s)) calc(26 * var(--s)) calc(4 * var(--s)) calc(8 * var(--s));
+  background: linear-gradient(90deg, rgb(5 7 15 / 85%) 60%, transparent);
+  font-size: max(13px, 16 * var(--s));
+  font-weight: 700;
+  text-shadow: var(--shade);
+}
+
+#ui .hud-bits .hud-picture {
+  width: max(16px, 20 * var(--s));
+  height: max(16px, 20 * var(--s));
+  color: #4af26a;
+  filter: drop-shadow(0 0 4px rgb(74 242 106 / 60%));
+}
+
+#ui .hud-objective {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--s));
+  max-width: min(calc(470 * var(--s)), 46vw);
+  margin: calc(8 * var(--s)) 0 0 calc(-6 * var(--s));
+  padding: calc(9 * var(--s)) calc(44 * var(--s)) calc(9 * var(--s)) calc(12 * var(--s));
+  background: linear-gradient(90deg, rgb(5 7 15 / 82%), rgb(5 7 15 / 78%) 80%, transparent);
+  font-size: max(12px, 15 * var(--s));
+  line-height: 1.2;
+  text-align: left;
+}
+
+.hud-objective::before {
+  content: '';
+  flex: none;
+  width: calc(10 * var(--s));
+  height: calc(10 * var(--s));
+  background: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
+  transform: rotate(45deg);
+}
+
+.hud-objective b {
+  color: var(--amber);
+}
+
+/* Menu z trzech pasków */
+.hud-menu {
+  position: absolute;
+  top: max(24 * var(--s), env(safe-area-inset-top));
+  right: max(40 * var(--s), env(safe-area-inset-right));
+  display: flex;
+  gap: var(--menu-gap);
+}
+
+.hud-menu-items {
+  display: flex;
+  gap: var(--menu-gap);
+  transition: visibility 0.3s;
+}
+
+.hud-menu-items .hud-holo {
+  transition:
+    opacity 0.22s,
+    transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/* Hologramy wyjeżdżają spod trzech pasków jeden po drugim. */
+.hud-menu-items .hud-holo:nth-last-child(2) {
+  transition-delay: 0.04s;
+}
+
+.hud-menu-items .hud-holo:nth-last-child(3) {
+  transition-delay: 0.08s;
+}
+
+.hud-menu-items .hud-holo:nth-last-child(4) {
+  transition-delay: 0.12s;
+}
+
+.hud-menu-items[inert] {
+  visibility: hidden;
+}
+
+.hud-menu-items[inert] .hud-holo {
+  opacity: 0;
+  transform: translateX(5rem);
+}
+
+/* Bieg i zryw. Ustępują miejsca mini mapce po lewej stronie. */
+.hud-moves {
+  position: absolute;
+  bottom: max(48 * var(--s), env(safe-area-inset-bottom) + 28px);
+  left: max(44 * var(--s), env(safe-area-inset-left) + 14px);
+  display: flex;
+  gap: var(--moves-gap);
+}
+
+.hud:has(> .minimap[data-corner$='left']) .hud-moves {
+  right: max(44 * var(--s), env(safe-area-inset-right) + 14px);
+  left: auto;
+}
+
+/* Rozmiary: ikony są o połowę mniejsze niż we wzorcu, a hologram Pixa o jedną trzecią. */
+.hud-status {
+  --figure: max(116px, 142 * var(--s));
+  --life: max(140px, 180 * var(--s));
+  --life-top: max(8px, 14 * var(--s));
+}
+
+.hud-menu {
+  --holo: max(38px, 47 * var(--s));
+  --menu-gap: max(52px, 60 * var(--s));
+}
+
+.hud-moves {
+  --holo: max(46px, 58 * var(--s));
+  --moves-gap: max(38px, 44 * var(--s));
+}
+
+/* Kafelki */
+.hud-bottom {
+  position: absolute;
+  bottom: max(26 * var(--s), var(--safe-bottom));
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(48rem, 46vw);
+  transform: translateX(-50%);
+}
+
+.tiles {
+  display: grid;
+  justify-items: center;
+  gap: calc(14 * var(--s));
+}
+
+.tile-names,
+.tile-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(10 * var(--s)) calc(14 * var(--s));
+}
+
+.tile-options:empty {
+  display: none;
+}
+
+/* Przedmioty są jasnobłękitne, a postacie mają zielonkawy odcień. */
+#ui .tile {
+  --ink: #8fd6ff;
+
+  position: relative;
+  padding: 0;
+  background: none;
+  animation: tile-on 0.28s ease-out both;
+}
+
+#ui .tile[data-tone='npc'] {
+  --ink: #90ecd8;
+}
+
+.tile-face {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--s));
+  box-sizing: border-box;
+  min-height: 2.6rem;
+  padding: 0.4rem max(14px, 20 * var(--s));
+  border: 1px solid color-mix(in srgb, var(--ink) 85%, transparent);
+  border-radius: 0.4rem;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--ink) 12%, transparent) 0 1px,
+      transparent 1px 4px
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--ink) 14%, transparent),
+      color-mix(in srgb, var(--ink) 40%, transparent)
+    ),
+    rgb(7 14 26 / 78%);
+  box-shadow:
+    inset 0 0 14px color-mix(in srgb, var(--ink) 26%, transparent),
+    0 0 12px color-mix(in srgb, var(--ink) 38%, transparent);
+  color: color-mix(in srgb, var(--ink) 38%, white);
+  font-size: max(14px, 18 * var(--s));
+  font-weight: 700;
+  line-height: 1.1;
+  text-shadow: 0 0 8px color-mix(in srgb, var(--ink) 70%, transparent);
+  white-space: nowrap;
+  transition:
+    box-shadow 0.15s,
+    background-color 0.15s;
+}
+
+/* Nazwa unosi się nad małym projektorem. */
+.tile-names .tile {
+  padding-bottom: calc(30 * var(--s)) !important;
+}
+
+#ui .tile .projector {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(30 * var(--s));
+}
+
+.tile.open .tile-face,
+.tile:active .tile-face {
+  background-color: color-mix(in srgb, var(--ink) 45%, rgb(7 14 26));
+  box-shadow:
+    inset 0 0 18px color-mix(in srgb, var(--ink) 50%, transparent),
+    0 0 22px color-mix(in srgb, var(--ink) 70%, transparent);
+  color: #fff;
+}
+
+@media (hover: hover) {
+  .tile:hover .tile-face {
+    background-color: color-mix(in srgb, var(--ink) 28%, rgb(7 14 26));
+    box-shadow:
+      inset 0 0 18px color-mix(in srgb, var(--ink) 40%, transparent),
+      0 0 20px color-mix(in srgb, var(--ink) 60%, transparent);
+  }
+}
+
+@keyframes tile-on {
+  0% {
+    opacity: 0;
+    transform: translateY(0.7rem) scaleY(0.6);
+  }
+
+  60% {
+    opacity: 0.7;
+  }
+
+  75% {
+    opacity: 0.4;
+  }
+}
+
+.help {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.35rem 0.7rem !important;
+  border-radius: 0.5rem;
+  background: rgb(5 7 15 / 72%);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  text-align: center;
+  transition: opacity 1s;
+}
+
+.help.faded {
+  opacity: 0;
+}
+
+.help.gone {
+  display: none;
+}
+
+/* Rozmowa i zamek zajmują dół ekranu. */
+.hud:has(~ :is(.dialog, .backdrop):not([hidden])) :is(.hud-moves, .hud-bottom, .hud-menu) {
+  visibility: hidden;
+}
+
+/* Telefon w poziomie */
+@media (max-height: 34rem) {
+  .hud-status {
+    --figure: 92px;
+    --life: 120px;
+    --life-top: 6px;
+
+    column-gap: 8px;
+  }
+
+  .hud-menu {
+    --holo: 38px;
+    --menu-gap: 32px;
+
+    top: max(12px, env(safe-area-inset-top));
+    right: max(16px, env(safe-area-inset-right));
+  }
+
+  .hud-moves {
+    --holo: 48px;
+    --moves-gap: 26px;
+
+    bottom: max(28px, env(safe-area-inset-bottom) + 24px);
+  }
+
+  .hud-bottom {
+    width: 55vw;
+  }
+
+  .tile-face {
+    min-height: 2.35rem;
+    padding: 0.3rem 11px;
+    font-size: 13px;
+  }
+
+  .tile-options {
+    gap: 6px 8px;
+  }
+
+  #ui .hud-objective {
+    max-width: 38vw;
+    margin-top: 4px;
+  }
+}
+
+/* Telefon w pionie */
+@media (max-width: 40rem) {
+  /* Podpowiedź klawisza nie mieści się obok paska życia. */
+  .hud-heal kbd {
+    display: none;
+  }
+
+  .hud-status {
+    --figure: 92px;
+    --life: 120px;
+    --life-top: 58px;
+
+    grid-template-rows: auto 1fr auto;
+    left: max(2px, env(safe-area-inset-left));
+    column-gap: 6px;
+  }
+
+  .hud-figure {
+    grid-row: 1 / 3;
+  }
+
+  #ui .hud-objective {
+    grid-column: 1 / -1;
+    max-width: 92vw;
+    margin: 6px 0 0 2px;
+  }
+
+  .hud-menu {
+    --holo: 38px;
+    --menu-gap: clamp(6px, 3vw, 16px);
+
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+  }
+
+  .hud-menu .hud-holo-label {
+    display: none;
+  }
+
+  .hud-moves {
+    --holo: 48px;
+    --moves-gap: 26px;
+
+    bottom: max(30px, env(safe-area-inset-bottom) + 24px);
+  }
+
+  .hud-bottom {
+    bottom: calc(var(--safe-bottom) + 11.6rem);
+    width: 94vw;
+  }
+}
+
+[data-motion='reduced'] #ui :is(.hud-pix, .tile) {
+  animation: none;
+}
+
+[data-motion='reduced'] #ui :is(.hud-menu-items, .hud-holo, .hud-holo-icon) {
+  transition: none;
+}

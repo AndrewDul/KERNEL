@@ -4,7 +4,7 @@ import type { Material } from '@babylonjs/core/Materials/material.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import type { DeviceModel } from './devices/devices.config.js';
-import { parseModel, type ModelFile } from './files.js';
+import { parseModel, shareTextures, type ModelFile } from './files.js';
 import { shapeOnly } from './glb.js';
 import type { Quality, ScrapLevel } from './quality.js';
 import { SCRAP_MODELS, type ScrapModel } from './scrap/scrapModels.js';
@@ -54,11 +54,11 @@ export interface TheBinModels {
 export async function parseTheBin(
   scene: Scene,
   { scrap }: Quality,
-  bytesOf: (file: ModelFile) => ArrayBuffer,
+  bytesOf: (file: ModelFile) => Promise<ArrayBuffer>,
 ): Promise<TheBinModels> {
   const loadShell = async (atlas: Atlas): Promise<PBRMaterial> => {
     const file = fileOf(CARRIERS[atlas], scrap[0] ?? 'LOD2');
-    const container = await parseModel(new Uint8Array(bytesOf(file)), scene, file);
+    const container = await parseModel(new Uint8Array(await bytesOf(file)), scene, file);
     const shell = container.materials.find(({ name }) => name === 'Shell');
     if (!(shell instanceof PBRMaterial)) {
       throw new Error(`Plik ${file} nie ma materiału Shell.`);
@@ -71,8 +71,8 @@ export async function parseTheBin(
     Promise.all(
       MODELS.map(async (model) => {
         const levels = await Promise.all(
-          scrap.map((level) =>
-            parseModel(shapeOnly(bytesOf(fileOf(model, level)), true), scene),
+          scrap.map(async (level) =>
+            parseModel(shapeOnly(await bytesOf(fileOf(model, level)), true), scene),
           ),
         );
         return [model, levels] as const;
@@ -94,20 +94,7 @@ export function createMaterial(
   const material = source.clone(name);
   if (!PLAIN.has(source.name)) {
     // Tekstury są wspólne, więc kolejne materiały nie zajmują pamięci karty.
-    material.albedoTexture = shell.albedoTexture;
-    material.metallicTexture = shell.metallicTexture;
-    material.useRoughnessFromMetallicTextureGreen = shell.useRoughnessFromMetallicTextureGreen;
-    material.useRoughnessFromMetallicTextureAlpha = shell.useRoughnessFromMetallicTextureAlpha;
-    material.useMetallnessFromMetallicTextureBlue = shell.useMetallnessFromMetallicTextureBlue;
-    material.metallic = shell.metallic;
-    material.roughness = shell.roughness;
-    material.bumpTexture = shell.bumpTexture;
-    material.invertNormalMapX = shell.invertNormalMapX;
-    material.invertNormalMapY = shell.invertNormalMapY;
-    material.ambientTexture = shell.ambientTexture;
-    material.useAmbientInGrayScale = shell.useAmbientInGrayScale;
-    material.emissiveTexture = shell.emissiveTexture;
-    material.emissiveColor = shell.emissiveColor.clone();
+    shareTextures(shell, material);
   }
   return material;
 }

@@ -27,6 +27,10 @@ import { CAT_MOTION } from '../src/game/population.config.js';
 import { Pathfinder } from '../src/game/pathfinder.js';
 import { hasRoom, inventory } from '../src/game/story/quests.js';
 import { newStory, parseStory } from '../src/game/story/state.js';
+import type { Puppet } from '../src/game/animation/script.js';
+import { MOL_GAIT } from '../src/game/npc/mol.js';
+import { MOL_START, onStage, ROUNDS } from '../src/game/rebirth/molScene.js';
+import { WORKPLACE } from '../src/game/rebirth/rebirth.js';
 import { PLACES } from '../src/game/story/places.js';
 import type { ViewArea } from '../src/game/view.js';
 import { createNavGrid } from '../src/game/world.js';
@@ -80,6 +84,15 @@ beforeAll(async () => {
 
 beforeEach(() => {
   room.actors = [];
+});
+
+it('Mól ma dość wolnej podłogi, żeby złożyć Pixa z części', () => {
+  const pix = { walker: { ...WORKPLACE, y: 0, velocityX: 0, velocityZ: 0 } } as Puppet;
+  expect(grid.clearance(WORKPLACE.x, WORKPLACE.z)).toBeGreaterThan(1);
+  for (const point of [MOL_START, ...ROUNDS.flatMap(({ path, near }) => [...path, near])]) {
+    const { x, z } = onStage(pix, point);
+    expect(grid.clearance(x, z), JSON.stringify(point)).toBeGreaterThan(MOL_GAIT.radius);
+  }
 });
 
 describe('meble w domu Móla', () => {

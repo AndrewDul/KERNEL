@@ -66,16 +66,22 @@ void main(){
   gl_FragColor = vec4(color * mix(occlusion, 1.0, smoothstep(0.5, 1.6, light)), 1.0);
 }`;
 
+export interface PostProcessing {
+  /** Wyłącza okluzję i wielokrotne próbkowanie. FXAA dalej wygładza krawędzie. */
+  setLight: (isLight: boolean) => void;
+}
+
 /** Okluzja otoczenia, poświata, mapowanie tonów, filmowa korekcja barw i wygładzanie krawędzi. */
 export function createPostProcessing(
   scene: Scene,
   camera: Camera,
   quality: Quality,
   view: ViewArea,
-): void {
+): PostProcessing {
   const engine = scene.getEngine();
   scene.clearColor = new Color4(0.024, 0.037, 0.067, 1);
 
+  const effects: PostProcess[] = [];
   if (quality.ambientOcclusion) {
     const create = (name: string, fragment: string, uniforms: string[]): PostProcess =>
       new PostProcess(
@@ -101,6 +107,7 @@ export function createPostProcessing(
     blur.onApply = (effect) => {
       effect.setFloat2('texel', 1 / blur.width, 1 / blur.height);
     };
+    effects.push(occlusion, blur);
   }
 
   const pipeline = new DefaultRenderingPipeline('film', true, scene, [camera]);
@@ -134,4 +141,25 @@ export function createPostProcessing(
   curves.highlightsDensity = 12;
   image.colorCurvesEnabled = true;
   image.colorCurves = curves;
+
+  let isLight = false;
+  return {
+    setLight: (wanted) => {
+      if (wanted === isLight) {
+        return;
+      }
+      isLight = wanted;
+      for (const [index, effect] of effects.entries()) {
+        if (isLight) {
+          camera.detachPostProcess(effect);
+        } else {
+          // Okluzja czyta głębię z obrazu sceny, więc musi być przed poświatą.
+          camera.attachPostProcess(effect, index);
+        }
+      }
+      if (effects.length === 0) {
+        pipeline.samples = isLight ? 1 : quality.msaa;
+      }
+    },
+  };
 }

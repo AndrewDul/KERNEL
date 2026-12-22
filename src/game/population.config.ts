@@ -1,4 +1,5 @@
 import { GAME_SCALE } from './gameScale.js';
+import type { LaserConfig } from './npc/medusaHunter.js';
 import type { Range } from './random.js';
 
 /**
@@ -35,6 +36,7 @@ export interface MedusaConfig {
   scanTime: Range;
   /** Pochylenie oka podczas skanu, żeby czerwony promień sięgał podłoża przed jednostką. */
   eyePitch: number;
+  laser: LaserConfig;
   /** Jedna pętla patrolu na jednostkę. Liczba tras to liczba MEDUS. */
   routes: readonly (readonly (readonly [x: number, z: number])[])[];
 }
@@ -52,6 +54,8 @@ export const MEDUSA: MedusaConfig = {
   hoverTime: [0.8, 2],
   scanTime: [6, 11],
   eyePitch: 30,
+  // Pix biegnie 3,3 m/s, więc z brzegu zasięgu ucieka przed pierwszym strzałem.
+  laser: { detectRange: 6.5, escapeRange: 8, aimTime: 1.4, reloadTime: 1.8, loseTime: 0.5 },
   routes: [
     // Północny zachód, w zatoce sterty Z02.
     [

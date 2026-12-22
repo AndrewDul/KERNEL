@@ -1,0 +1,110 @@
+/*
+ * Szklane okno po śmierci Pixa. Tło nie może zmieniać przezroczystości całego elementu, bo
+ * przeglądarka przestałaby rozmywać świat za szkłem.
+ */
+#ui .death {
+  background: radial-gradient(closest-side, rgb(8 14 32 / 20%), rgb(2 3 10 / 68%));
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  animation: death-in 0.9s ease-out;
+}
+
+/* Gruba tafla: rozmyty świat za nią, jasna krawędź i tęczowe załamanie na brzegach. */
+.death-glass {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  gap: clamp(1.6rem, 5vh, 2.8rem);
+  width: min(46rem, 90vw);
+  padding: clamp(2rem, 7vh, 4rem) clamp(1.4rem, 5vw, 4rem) clamp(1.8rem, 6vh, 3.2rem);
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 26%);
+  border-radius: 2rem;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(140 220 255 / 24%), transparent 55%),
+    radial-gradient(120% 90% at 100% 100%, rgb(196 130 255 / 24%), transparent 55%),
+    linear-gradient(155deg, rgb(255 255 255 / 20%), rgb(255 255 255 / 4%) 42%),
+    rgb(12 18 38 / 34%);
+  box-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 60%),
+    inset 1.5px 0 0 rgb(150 225 255 / 28%),
+    inset -1.5px 0 0 rgb(205 150 255 / 28%),
+    inset 0 -1.5px 0 rgb(255 255 255 / 14%),
+    inset 0 0 3.5rem rgb(160 215 255 / 12%),
+    0 2rem 5rem rgb(0 0 0 / 55%),
+    0 0 5rem rgb(80 170 255 / 16%);
+  backdrop-filter: blur(22px) saturate(1.7) brightness(1.08);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7) brightness(1.08);
+  animation: death-rise 0.9s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+/* Odblask, który co jakiś czas przesuwa się po szkle. */
+.death-shine {
+  position: absolute;
+  inset: -40% auto -40% -45%;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 20%), transparent);
+  pointer-events: none;
+  transform: rotate(18deg);
+  animation: death-shine 7s 0.9s ease-in-out infinite;
+}
+
+#ui .death-title {
+  position: relative;
+  max-width: 15em;
+  color: #fff;
+  font-size: clamp(1.7rem, 4.4vw, 3rem);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-shadow:
+    0 0 1.4rem rgb(130 215 255 / 55%),
+    0 2px 10px rgb(0 0 0 / 45%);
+  text-wrap: balance;
+}
+
+.death-actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+}
+
+#ui .death-actions button {
+  min-width: 11rem;
+  min-height: 3.2rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+@keyframes death-in {
+  0% {
+    background-color: transparent;
+    background-image: none;
+  }
+}
+
+@keyframes death-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(2rem) scale(0.94);
+  }
+}
+
+@keyframes death-shine {
+  0%,
+  45% {
+    left: -45%;
+  }
+
+  75%,
+  100% {
+    left: 125%;
+  }
+}
+
+[data-motion='reduced'] #ui :is(.death, .death-glass, .death-shine) {
+  animation: none;
+}

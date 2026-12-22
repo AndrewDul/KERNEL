@@ -53,6 +53,8 @@
   top: 1%;
   right: 4%;
   left: 4%;
+  /* Mapa zajmuje cały ekran, a napisy nad nią muszą dalej przyjmować kliknięcia. */
+  z-index: 1;
   display: flex;
   gap: 2%;
   height: 11%;
@@ -166,7 +168,7 @@
   overflow: auto;
 }
 
-.kernel-soon {
+.kernel-journal {
   top: 14%;
 }
 
@@ -304,6 +306,28 @@
   margin-bottom: 0.2em;
   font-size: 1.62em;
   line-height: 1.05;
+}
+
+#ui .kernel .kernel-use {
+  position: absolute;
+  right: 1em;
+  bottom: 0.7em;
+  padding: 0.35em 0.8em;
+  border: 1px solid #74f0a0;
+  border-radius: 0.35em;
+  background: rgb(6 26 18 / 90%);
+  box-shadow: 0 0 0.7em rgb(74 242 126 / 45%);
+  color: #d8ffe6;
+  font-size: 0.82em;
+  font-weight: 700;
+}
+
+.kernel-info:has(.kernel-use) .kernel-info-text {
+  margin-right: 8.4em;
+}
+
+#ui .kernel-info:has(.kernel-use) .kernel-info-text h2 {
+  max-width: none;
 }
 
 #ui .kernel-bits {
@@ -802,6 +826,11 @@
 
   #ui .kernel .holo {
     font-size: 2.9vw;
+  }
+
+  /* Sześć napisów w jednym rzędzie, w tym „Menu główne”. */
+  #ui .kernel-nav .holo {
+    font-size: 2.55vw;
   }
 
   #ui .kernel-mainnav {

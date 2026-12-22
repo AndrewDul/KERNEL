@@ -191,7 +191,7 @@ function transform(
     const rx = x * m0 + y * m4 + z * m8 + tx;
     const ry = x * m1 + y * m5 + z * m9 + ty;
     const rz = x * m2 + y * m6 + z * m10 + tz;
-    const scale = isPoint ? 1 : 1 / (Math.hypot(rx, ry, rz) || 1);
+    const scale = isPoint ? 1 : 1 / (Math.sqrt(rx * rx + ry * ry + rz * rz) || 1);
     to[offset + i] = rx * scale;
     to[offset + i + 1] = ry * scale;
     to[offset + i + 2] = rz * scale;

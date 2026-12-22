@@ -1,8 +1,16 @@
 import './style.css';
+import './ui/hud.css';
+import './ui/death.css';
 import './ui/kernel.css';
 import { startEngine } from './engine.js';
 import { createGame, type Game } from './game/game.js';
-import { loadQuality, ResolutionGovernor, saveQuality } from './game/quality.js';
+import {
+  loadQuality,
+  loadStep,
+  ResolutionGovernor,
+  saveQuality,
+  saveStep,
+} from './game/quality.js';
 import { clearStory, loadStory, newStory } from './game/story/state.js';
 import { loadLanguage, t } from './i18n/index.js';
 import { describeError } from './status.js';
@@ -53,7 +61,7 @@ async function start(): Promise<void> {
   const motion = new MotionSetting();
 
   const running = startEngine(canvas, quality.pixelRatio, showError);
-  const governor = new ResolutionGovernor(quality.targetFps);
+  const governor = new ResolutionGovernor(quality.targetFps, loadStep(quality.name));
   const stage = new UiStage(running.engine, canvas, quality);
   let game: Game | undefined;
   let screen: Screen | undefined;
@@ -88,6 +96,8 @@ async function start(): Promise<void> {
     } else if (game !== undefined) {
       if (governor.update(elapsed)) {
         running.setResolution(governor.scale);
+        game.setLight(governor.isLight);
+        saveStep(quality.name, governor.step);
       }
       game.update(elapsed);
     }
@@ -100,6 +110,7 @@ async function start(): Promise<void> {
       progress.value = fraction;
     }).then((created) => {
       game = created;
+      created.setLight(governor.isLight);
       if (screen !== undefined) {
         created.pause();
       }
@@ -115,16 +126,18 @@ async function start(): Promise<void> {
   const enter = async (withIntro: boolean): Promise<void> => {
     overlay.hidden = game !== undefined;
     ui.menu.close();
-    await loadWorld();
+    // Ekwipunek ma własnego Pixa. Wczytany teraz, nie zatrzymuje pierwszych sekund gry.
+    await Promise.all([loadWorld(), loadStage()]);
     const intro = withIntro ? playIntro(root) : undefined;
     overlay.hidden = true;
     await intro;
     ui.play();
-    // Ekwipunek otwiera się potem bez czekania na model Pixa.
-    await loadStage();
   };
   ui.actions = {
     toggleRun: () => game?.toggleRun(),
+    dash: () => game?.dash(),
+    useBattery: () => game?.useBattery(),
+    resetCamera: () => game?.resetCamera(),
     save,
     newGame: () => {
       // Świat już pamięta postęp, więc nowa gra wczytuje się od początku.

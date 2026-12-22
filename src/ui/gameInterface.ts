@@ -1,11 +1,16 @@
+import type { AfterDeath } from '../game/health.js';
 import type { QualityName } from '../game/quality.js';
 import { quests, type QuestId } from '../game/story/quests.js';
 import type { StoryState } from '../game/story/state.js';
 import type { Choice, Line, StoryUi, ToastTone } from '../game/story/storyUi.js';
 import type { TextKey, TextValues } from '../i18n/index.js';
+import type { PixActivity } from './avatarClips.js';
+import { DeathWindow } from './deathWindow.js';
 import { Dialog } from './dialog.js';
+import { create } from './dom.js';
 import { GamePanels, type Panel } from './gamePanels.js';
-import { Hud, type GoalMark, type Prompt } from './hud.js';
+import type { TileView } from '../game/tiles.js';
+import { Hud, type GoalMark } from './hud.js';
 import { LockPanel } from './lockPanel.js';
 import { Menu } from './menu.js';
 import type { MapPlaces, MapState } from './map/mapState.js';
@@ -17,6 +22,9 @@ const ARROW_KEY = 'kernel-3d-arrow';
 
 export interface InterfaceActions {
   toggleRun: () => void;
+  dash: () => void;
+  useBattery: () => void;
+  resetCamera: () => void;
   save: () => void;
   newGame: () => void;
   /** Uruchamia grę z zapisu. */
@@ -46,8 +54,11 @@ export class GameInterface implements StoryUi {
   readonly #hud: Hud;
   readonly #dialog = new Dialog();
   readonly #lock = new LockPanel();
+  readonly #death = new DeathWindow();
   readonly #panels: GamePanels;
   readonly #minimap: Minimap;
+  readonly #hit = create('div', 'hit-flash');
+  readonly #blackout = create('div', 'blackout');
   readonly #onScreen: InterfaceOptions['onScreen'];
   #isArrowOn = loadArrow();
   /** Śledzona misja poboczna. Główną prowadzi strzałka celu. */
@@ -68,7 +79,11 @@ export class GameInterface implements StoryUi {
       this.openMenu();
     };
     this.#panels = new GamePanels(state, {
+      leave: () => {
+        this.#panels.close();
+      },
       openMenu,
+      useBattery: () => this.actions?.useBattery(),
       onChange,
       mapState: () => this.#map,
       isTracked: (quest) => this.#isTracked(quest),
@@ -78,6 +93,12 @@ export class GameInterface implements StoryUi {
     });
     this.#hud = new Hud(state, {
       toggleRun: () => this.actions?.toggleRun(),
+      dash: () => this.actions?.dash(),
+      useBattery: () => this.actions?.useBattery(),
+      resetCamera: () => this.actions?.resetCamera(),
+      openInventory: () => {
+        this.#panels.open('inventory');
+      },
       openMissions: () => {
         this.#panels.open('quests');
       },
@@ -104,6 +125,7 @@ export class GameInterface implements StoryUi {
         quality: options.quality,
         motion: options.motion,
         isArrowOn: () => this.#isArrowOn,
+        isPaused: () => this.#hasStarted,
         canContinue: () => this.#hasStarted || options.hasProgress,
       },
     );
@@ -115,9 +137,12 @@ export class GameInterface implements StoryUi {
     this.#updateTracking();
     this.#hud.element.hidden = true;
     root.append(
+      this.#blackout,
+      this.#hit,
       this.#hud.element,
       this.#dialog.element,
       this.#lock.element,
+      this.#death.element,
       this.#panels.element,
       this.menu.element,
     );
@@ -130,7 +155,7 @@ export class GameInterface implements StoryUi {
 
   /** Gracz steruje Pixem: żadne okno ani menu nie zasłania gry. */
   get isPlaying(): boolean {
-    const isCovered = [this.menu, this.#panels, this.#lock, this.#dialog].some(
+    const isCovered = [this.menu, this.#panels, this.#lock, this.#dialog, this.#death].some(
       ({ isOpen }) => isOpen,
     );
     return this.#hasStarted && !isCovered;
@@ -183,12 +208,40 @@ export class GameInterface implements StoryUi {
     this.#updateTracking();
   }
 
+  setLife(life: number): void {
+    this.#hud.setLife(life);
+  }
+
+  showHit(): void {
+    this.#hit.classList.remove('on');
+    // Odczyt rozmiaru każe przeglądarce zacząć animację od nowa przy każdym trafieniu.
+    this.#hit.getBoundingClientRect();
+    this.#hit.classList.add('on');
+  }
+
+  setBlackout(isOn: boolean): void {
+    this.#blackout.classList.toggle('on', isOn);
+  }
+
+  askAfterDeath(): Promise<AfterDeath> {
+    this.#panels.close();
+    return this.#death.ask();
+  }
+
   setRunning(isOn: boolean): void {
     this.#hud.setRunning(isOn);
   }
 
-  setPrompts(prompts: readonly Prompt[]): void {
-    this.#hud.setPrompts(prompts);
+  setActivity(activity: PixActivity, elapsed: number): void {
+    this.#hud.setActivity(activity, elapsed);
+  }
+
+  setDashWait(seconds: number): void {
+    this.#hud.setDashWait(seconds);
+  }
+
+  setTiles(tiles: TileView): void {
+    this.#hud.setTiles(tiles);
   }
 
   setGoal(goal: GoalMark | undefined): void {
@@ -273,6 +326,9 @@ export class GameInterface implements StoryUi {
       return false;
     }
     const digit = Number(/^(?:Digit|Numpad)([1-9])$/.exec(code)?.[1] ?? 0);
+    if (this.#death.isOpen) {
+      return false;
+    }
     if (this.#lock.isOpen) {
       return this.#handleLockKey(code, digit);
     }
@@ -296,6 +352,10 @@ export class GameInterface implements StoryUi {
     }
     if (code === 'KeyM') {
       this.#minimap.toggle();
+      return true;
+    }
+    if (code === 'KeyH') {
+      this.actions?.useBattery();
       return true;
     }
     if (code === 'KeyE' || digit > 1) {
@@ -324,8 +384,12 @@ export class GameInterface implements StoryUi {
       this.#panels.close();
     } else if (this.#lock.isOpen) {
       this.#lock.close();
+    } else if (this.#death.isOpen) {
+      this.#death.choose('menu');
     } else if (this.#minimap.areOptionsOpen) {
       this.#minimap.closeOptions();
+    } else if (this.#hud.closeTile()) {
+      return;
     } else if (this.#hasStarted) {
       this.openMenu();
     }

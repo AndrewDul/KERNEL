@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/en.js';
 import { chooseLanguage } from '../src/i18n/index.js';
 import { pl } from '../src/i18n/pl.js';
+import { CAT_CHORUS, CAT_LETTERS, CAT_WORD, meow } from '../src/game/story/catCode.js';
+import { journal } from '../src/game/story/journal.js';
 import {
   catsMissing,
   codeDigit,
@@ -153,7 +155,31 @@ describe('dziennik misji i plecak', () => {
     story.returned = true;
     story.catsDone = true;
     story.fileFixed = true;
-    expect(quests(story).every(({ isDone }) => isDone)).toBe(true);
+    const open = quests(story).filter(({ isDone }) => !isDone);
+    expect(open.map(({ id }) => id)).toEqual(['random']);
+  });
+
+  it('po powrocie wszystkich kotów RANDOM staje się zadaniem głównym', () => {
+    const story = newStory(() => 0.5);
+    story.catQuest = true;
+    story.catsHome = ['CAT_01', 'CAT_02', 'CAT_03', 'CAT_04', 'CAT_05'];
+    expect(quests(story).some(({ id }) => id === 'random')).toBe(false);
+    expect(journal(story)).toEqual([]);
+    story.catsDone = true;
+    expect(journal(story).map(({ text }) => text)).toEqual(['journal.random']);
+    expect(quests(story).find(({ id }) => id === 'random')?.kind).toBe('main');
+    // Najpierw ucieczka z Kosza, a RANDOM zostaje celem po rozdziale.
+    expect(currentObjective(story).key).toBe('obj.talkMol');
+    Object.assign(story, { talkedMol: true, returned: true });
+    expect(currentObjective(story).key).toBe('task.random');
+  });
+
+  it('każdy kot miauczy inną literę, a razem dają RANDOM', () => {
+    expect(CAT_WORD).toBe('RANDOM');
+    expect(new Set(Object.values(CAT_LETTERS)).size).toBe(6);
+    expect(meow('R')).toBe('01010010');
+    const decoded = CAT_CHORUS.split(' ').map((bits) => String.fromCharCode(parseInt(bits, 2)));
+    expect(decoded.join('')).toBe(CAT_WORD);
   });
 
   it('bity nie zajmują miejsca w plecaku', () => {

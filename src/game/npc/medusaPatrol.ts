@@ -12,7 +12,10 @@ const CLIMB_RATE = 1.6;
 /** Obrót: szybkość dochodzenia do kierunku lotu. */
 const TURN_RATE = 2.2;
 
-/** Lot jednej MEDUSY po własnej pętli z postojami na skanowanie. Nie reaguje na Pixa. */
+/** Tyle sekund jednostka skanuje jeszcze po tym, jak Pix jej uciekł. */
+const SEARCH_TIME = 1.5;
+
+/** Lot jednej MEDUSY po własnej pętli z postojami na skanowanie. */
 export class MedusaPatrol {
   x = 0;
   y = 0;
@@ -20,6 +23,8 @@ export class MedusaPatrol {
   yaw = 0;
   /** Bieżąca prędkość w m/s. */
   speed = 0;
+  /** Namierzony Pix. Jednostka zawisa wtedy w miejscu i obraca się za nim. */
+  prey: Vec2 | undefined;
   readonly #config: MedusaConfig;
   readonly #route: PatrolRoute;
   readonly #random: Random;
@@ -63,13 +68,17 @@ export class MedusaPatrol {
   }
 
   update(dt: number): void {
+    if (this.prey !== undefined) {
+      this.#activity = 'SCAN';
+      this.#timer = SEARCH_TIME;
+    }
     this.#timer -= dt;
     if (this.#timer <= 0) {
       this.#changeActivity();
     }
     const turn = shortestAngle(this.yaw, this.#heading());
     const limit = ((this.#config.turnSpeed * Math.PI) / 180) * dt;
-    if (this.#activity === 'PATROL' || this.speed > 0.05) {
+    if (this.#activity === 'PATROL' || this.speed > 0.05 || this.prey !== undefined) {
       this.yaw += Math.max(-limit, Math.min(limit, turn * (1 - Math.exp(-TURN_RATE * dt))));
     }
     // W ostrym zakręcie zwalnia, żeby nie lecieć bokiem.
@@ -110,6 +119,9 @@ export class MedusaPatrol {
   }
 
   #heading(): number {
+    if (this.prey !== undefined) {
+      return Math.atan2(this.prey.x - this.x, this.prey.z - this.z);
+    }
     return Math.atan2(this.#ahead.x - this.#here.x, this.#ahead.z - this.#here.z);
   }
 

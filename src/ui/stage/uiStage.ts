@@ -11,7 +11,7 @@ import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPi
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { createEnvironment, type LinearColor } from '../../game/environment.js';
-import { downloadEarly, parseModel } from '../../game/files.js';
+import { downloadEarly, parseModel, parsePix } from '../../game/files.js';
 import type { Quality } from '../../game/quality.js';
 import { Backdrop } from './backdrop.js';
 import { EmitterModel, Hologram } from './hologram.js';
@@ -122,7 +122,7 @@ export class UiStage {
     for (const hologram of this.#holograms) {
       hologram.addModel(model);
     }
-    const pix = new PixFigure(await parseModel(new Uint8Array(await files[1]), scene), scene);
+    const pix = new PixFigure(await parsePix(await files[1], scene), scene);
     this.#mirror.renderList = pix.meshes;
     this.#pix = pix;
   }

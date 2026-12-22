@@ -1,4 +1,5 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
@@ -26,6 +27,7 @@ export class MedusaSwarm {
   readonly meshes: AbstractMesh[] = [];
   readonly #effects: ScanEffects;
   readonly #heightAt: SurfaceHeight;
+  readonly #floorAt: SurfaceHeight;
 
   /** `files` to warianty modelu od najdokładniejszego. */
   constructor(
@@ -37,6 +39,7 @@ export class MedusaSwarm {
     heightAt: SurfaceHeight,
   ) {
     this.#heightAt = heightAt;
+    this.#floorAt = floorAt;
     const base = files.at(-1);
     if (base === undefined) {
       throw new Error('Brakuje modelu MEDUSY.');
@@ -70,14 +73,30 @@ export class MedusaSwarm {
     return this.units.map(({ node }) => ({ x: node.position.x, z: node.position.z }));
   }
 
-  update(dt: number, time: number, view: ViewArea, pixelsHigh: number): void {
+  /** `prey` to tułów Pixa, gdy można go atakować. Zwraca liczbę trafień w tej klatce. */
+  update(
+    dt: number,
+    time: number,
+    prey: Vector3 | undefined,
+    view: ViewArea,
+    pixelsHigh: number,
+  ): number {
+    let hits = 0;
     const domePixels = (DOME * pixelsHigh) / (view.halfHeight * 2);
     this.#effects.begin();
     for (const unit of this.units) {
+      if (unit.hunt(dt, prey, this.#heightAt)) {
+        hits++;
+      }
       if (unit.update(dt, view, domePixels) && unit.scan > 0) {
         unit.castBeams(this.#effects, this.#heightAt);
       }
+      // Laser widać także wtedy, gdy sama jednostka jest już poza kadrem.
+      if (unit.scan > 0) {
+        unit.castLaser(this.#effects, this.#heightAt, this.#floorAt);
+      }
     }
     this.#effects.end(time);
+    return hits;
   }
 }

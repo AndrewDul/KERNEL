@@ -158,7 +158,7 @@ function aim(
   scrap.update(0, view, pixelsHigh, away);
   devices.update(0, view, pixelsHigh, away);
   container.cull(view);
-  population.medusas.update(0, 0, view, pixelsHigh);
+  population.medusas.update(0, 0, undefined, view, pixelsHigh);
   lighting.update(view, center, 1);
   const moon = scene.getLightByName('moon');
   if (moon instanceof DirectionalLight) {

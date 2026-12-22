@@ -34,6 +34,8 @@ export class StoryProps {
   readonly note: TransformNode;
   readonly blocks: readonly TransformNode[];
   readonly plate: TransformNode;
+  /** Baterie w jaskiniach, w kolejności z pliku places.ts. */
+  readonly batteries: readonly TransformNode[];
   /** Rzeczy w szufladach od najniższej: kursor, notatki i bateria. */
   readonly drawerItems: readonly [TransformNode, TransformNode, TransformNode];
   readonly #scene: Scene;
@@ -119,6 +121,31 @@ export class StoryProps {
       return node;
     });
 
+    const charge = material('Battery glow', [0.01, 0.03, 0.02], 0, 0.3, [0.15, 1, 0.45]);
+    this.batteries = PLACES.batteries.map((place, index) => {
+      const node = new TransformNode(`Cave battery ${String(index + 1)}`, scene);
+      const layers = [
+        { diameter: 0.13, height: 0.16, y: 0.11, look: red },
+        { diameter: 0.136, height: 0.03, y: 0.03, look: brass },
+        { diameter: 0.136, height: 0.03, y: 0.19, look: brass },
+        { diameter: 0.134, height: 0.022, y: 0.11, look: charge },
+        { diameter: 0.05, height: 0.03, y: 0.22, look: brass },
+      ];
+      for (const { diameter, height, y, look } of layers) {
+        const layer = CreateCylinder('cell', { diameter, height, tessellation: 24 }, scene);
+        this.#part(layer, node, look, [0, y, 0]);
+      }
+      // Świecący krąg na podłodze, żeby baterię było widać w ciemnym pokoju.
+      this.#part(
+        CreateTorus('cell ring', { diameter: 0.34, thickness: 0.012, tessellation: 40 }, scene),
+        node,
+        charge,
+        [0, 0.012, 0],
+      );
+      this.#stand(node, place);
+      return node;
+    });
+
     this.plate = new TransformNode('Power plate', scene);
     this.#part(
       CreateCylinder(
@@ -171,7 +198,7 @@ export class StoryProps {
     body.rotation.z = Math.PI / 2;
     cap.rotation.z = Math.PI / 2;
     this.drawerItems = [cursor, notes, battery];
-    for (const node of [this.note, this.plate, ...this.blocks]) {
+    for (const node of [this.note, this.plate, ...this.blocks, ...this.batteries]) {
       node.scaling.setAll(ITEMS);
     }
     // Rzeczy w szufladach leżą w powiększonym już biurku.
@@ -180,7 +207,13 @@ export class StoryProps {
     }
 
     this.meshes = drawableMeshes(
-      [this.note, this.plate, ...this.blocks, ...this.drawerItems].flatMap((node) =>
+      [
+        this.note,
+        this.plate,
+        ...this.blocks,
+        ...this.batteries,
+        ...this.drawerItems,
+      ].flatMap((node) =>
         node.getChildMeshes(),
       ),
     );

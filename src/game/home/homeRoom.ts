@@ -69,11 +69,14 @@ export class Glow {
     }
     this.#level = level;
     // Zgaszony klosz nie jest czarny, tylko przygaszony jak szkło w półmroku.
-    this.material.emissiveColor = this.#colour.scale(0.02 + 0.98 * level);
-    this.material.albedoColor = Color3.Lerp(
+    // Zmiana składowych, a nie całego koloru, bo podstawienie nowego każe silnikowi sprawdzić
+    // od nowa wszystkie siatki sceny, a migoczący ekran robi to w każdej klatce.
+    this.#colour.scaleToRef(0.02 + 0.98 * level, this.material.emissiveColor);
+    Color3.LerpToRef(
       this.#colour.scale(0.25),
       this.#albedo,
       Math.min(1, level),
+      this.material.albedoColor,
     );
   }
 

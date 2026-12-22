@@ -1,7 +1,8 @@
+import { HEALTH } from '../game/health.js';
 import { inventory, type Item } from '../game/story/quests.js';
 import type { StoryState } from '../game/story/state.js';
 import { onLanguageChange, t } from '../i18n/index.js';
-import { create, setText } from './dom.js';
+import { button, create, setText } from './dom.js';
 
 /** Kolejność przedmiotów z wzorca. Nieznane przedmioty trafiają na koniec. */
 const ORDER = ['battery', 'frag1', 'frag2', 'block', 'cursor', 'notes', 'book', 'module'];
@@ -14,10 +15,12 @@ export class InventoryView {
   readonly #state: StoryState;
   readonly #info = create('div', 'kernel-info');
   readonly #grid = create('div', 'kernel-grid');
+  readonly #useBattery: () => void;
   #chosen: string | undefined;
 
-  constructor(state: StoryState) {
+  constructor(state: StoryState, useBattery: () => void) {
     this.#state = state;
+    this.#useBattery = useBattery;
     this.#info.setAttribute('aria-live', 'polite');
     this.element.append(this.#info, this.#grid);
     onLanguageChange(() => {
@@ -91,6 +94,9 @@ export class InventoryView {
       create('div', 'kernel-info-picture', ...(item === undefined ? [] : [picture(item)])),
       text,
       bits,
+      ...(item?.id === 'battery' && this.#state.health < HEALTH.max
+        ? [button('kernel-use', 'inv.use', this.#useBattery)]
+        : []),
     );
   }
 }

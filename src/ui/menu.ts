@@ -1,7 +1,7 @@
 import type { QualityName } from '../game/quality.js';
 import { language, onLanguageChange, setLanguage, t, type TextKey } from '../i18n/index.js';
 import { create, moveFocus, setText } from './dom.js';
-import { addArrowKeys, holoButton, INK } from './holo.js';
+import { addArrowKeys, holoButton, INK, setHoloText } from './holo.js';
 import type { MotionSetting } from './motion.js';
 
 export interface MenuActions {
@@ -18,6 +18,8 @@ export interface MenuState {
   quality: QualityName;
   motion: MotionSetting;
   isArrowOn: () => boolean;
+  /** Pod menu czeka wstrzymana gra. */
+  isPaused: () => boolean;
   /** Jest zapis albo wstrzymana gra, do której można wrócić. */
   canContinue: () => boolean;
 }
@@ -106,6 +108,7 @@ export class Menu {
 
   open(): void {
     this.#continue.disabled = !this.#state.canContinue();
+    setHoloText(this.#continue, this.#state.isPaused() ? 'nav.return' : 'menu.continue');
     this.#show('main');
   }
 

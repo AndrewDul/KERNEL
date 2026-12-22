@@ -45,6 +45,16 @@ const KINDS: Partial<Record<DeviceModel, InteractionKind>> = {
   Vending: 'vending-machine',
 };
 
+const NAMES: Readonly<Record<DeviceModel, TextKey>> = {
+  NPC_Printer: 'name.printer',
+  NPC_Calculator: 'name.calculator',
+  Vending: 'name.vending',
+  CRT_99: 'name.monitor',
+  CRT_404: 'name.monitor',
+  CRT_Update: 'name.monitor',
+  LCD_Broken: 'name.brokenScreen',
+};
+
 /** Zasięg przycisku akcji i rozmiar kadru podczas oglądania urządzenia. */
 const REACH = 1.35 * GAME_SCALE.pix;
 const SHOT_SIZE = 3.3 * GAME_SCALE.pix;
@@ -59,6 +69,7 @@ export function addDeviceInteractions(world: DeviceWorld): void {
     world.interactions.add({
       id: config.id,
       kind: KINDS[config.model] ?? 'monitor',
+      subject: { id: config.id, name: NAMES[config.model] },
       x: config.x,
       y: y + height / 2,
       z: config.z,

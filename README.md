@@ -6,7 +6,9 @@ KERNEL is a single-player 3D adventure game built with Babylon.js and TypeScript
 
 You play as Pix, a program that wakes up in Mól’s home deep inside the Recycle Bin. In **Chapter 1: The Bin**, talk to Mól, check the computer on the desk by the left wall and look for a way out.
 
-Six MEDUSA scanners patrol the Bin. Keep an eye out for Mól’s six mechanical cats, too. You’ll know them by the way they meow in binary.
+Six MEDUSA scanners patrol the Bin. If one spots Pix while scanning, it aims and fires a laser that takes 5 of Pix’s 100 life points. Run out of the red circle to escape. If Pix runs out of life, you can resume the game: Mól puts Pix back together at home, with full life, all items and all progress. Each battery restores 40 points, and you can find five of them in the caves.
+
+Keep an eye out for Mól’s six mechanical cats, too. You’ll know them by the way they meow in binary.
 
 The first chapter has a main quest and side quests. Your browser saves your progress. Open **Settings** to switch between English and Polish or change the graphics quality.
 
@@ -16,17 +18,27 @@ The first chapter has a main quest and side quests. Your browser saves your prog
 | --- | --- | --- |
 | Move | Use WASD or the arrow keys. You can also click or hold the left mouse button. | Tap to move or hold your finger down to keep moving |
 | Run | Press Shift or Ctrl, or click **Run** | Tap **Run** |
-| Interact | Click an object, press E or use the number shown next to an action | Tap an object or an action button |
-| Open the inventory | Press I | Tap the current objective, then **Inventory** |
-| Open the Quest Log | Press J | Tap the current objective at the top of the screen |
+| Dash | Press Space or click **Dash** | Tap **Dash** |
+| Heal | Press H, click **Heal**, or use a battery from the inventory | Tap **Heal** |
+| Interact | Walk up to something, choose its name tile, then choose an action. Press E or the number shown on a tile, or click it. | Tap the name tile, then tap an action |
+| Walk up to a character | Click the character | Tap the character |
+| Open the inventory | Press I | Tap **Menu**, then **Inventory** |
+| Open the Quest Log | Press J | Tap **Menu**, then **Quest Log**, or tap the current objective |
 | Open the full map | Click the minimap or open the **Map** tab | Tap the minimap or open the **Map** tab |
 | Show or hide the minimap | Press M | Tap **Map** next to the minimap |
 | Move the minimap to another corner | Click the button next to the minimap | Tap the button next to the minimap |
-| Open the menu | Press Esc | Tap **Menu** |
+| Open the main menu | Press Esc | Tap **Menu**, then **Main Menu** |
+| Return to the game | Press Esc or click **Return** | Tap **Return** |
 | Zoom | Scroll the mouse wheel | Pinch with two fingers |
-| Return to the default zoom | Press K | Not available |
+| Return to the default zoom | Press K | Tap **Menu**, then **Camera** |
 
 Hold **Shift** or **Ctrl** to run until you release the key. Tap either key to switch running on or off. If you use WASD, choose **Shift** because **Ctrl+W** can close the browser tab.
+
+The three-line **Menu** hologram in the top right corner shows and hides the inventory, Quest Log, camera and main menu buttons.
+
+A dash is a short leap forward. You can dash again after two seconds.
+
+Objects have light blue tiles and characters have greenish ones. When you choose a character’s name, the character stops and waits for you to pick an action.
 
 ## Run the game locally
 
@@ -48,7 +60,7 @@ Open <http://localhost:5173/KERNEL/> in your browser. Press **Ctrl+C** in the te
 
 ### If the game runs slowly
 
-Try a lower graphics quality in **Settings**. The game saves your progress before it reloads.
+The game lowers the resolution and turns off its most demanding effects when your graphics card can’t keep up. If it still runs slowly, try a lower graphics quality in **Settings**. The game saves your progress before it reloads.
 
 If your Windows laptop has two graphics cards, your browser may be using the integrated one. Go to **Settings → System → Display → Graphics**, select or add your browser, choose **High performance** and restart the browser.
 
@@ -74,6 +86,8 @@ If your Windows laptop has two graphics cards, your browser may be using the int
 | [`src/game/props/`](src/game/props/) | The Old Container. |
 | [`src/game/animation/`](src/game/animation/) | Code that plays and blends animations. |
 | [`src/game/story/`](src/game/story/) | Quests, story items, game state and saved progress. [`places.ts`](src/game/story/places.ts) sets the item locations. |
+| [`src/game/rebirth/`](src/game/rebirth/) | Scenes in which Pix falls, Mól puts Pix back together and Pix gets up. |
+| [`src/game/health.ts`](src/game/health.ts) | Rules for Pix’s life, laser damage and healing. The laser’s range and timing are under `MEDUSA` in [`population.config.ts`](src/game/population.config.ts). |
 | [`src/i18n/`](src/i18n/) | English and Polish text. Keep the same keys in `en.ts` and `pl.ts`. |
 | [`src/ui/`](src/ui/) | Main menu, inventory, Quest Log, settings, dialogue and on-screen buttons. |
 | [`src/ui/stage/`](src/ui/stage/) | The 3D scene behind the menus: Pix, projectors, beams and background. |
@@ -92,6 +106,8 @@ Use [`gameScale.ts`](src/game/gameScale.ts) to change the size of Pix, Mól, the
 When you resize a model, the game adjusts collision distances, step length, seating position, flight height and interaction range as needed. Movement speeds stay the same.
 
 The full map and the minimap use pictures of the Bin from `public/assets/map`. After you change the terrain or move large objects, start the development server, open the game, run `await kernelBakeMap()` in the browser console and replace the files in that folder with the downloaded ones.
+
+The small moving hologram of Pix in the corner is a set of picture strips in `public/assets/ui/avatar`. After you change Pix’s model, run `await kernelBakeAvatar()` in the same console and replace the strips with the downloaded ones.
 
 ### Camera and graphics
 

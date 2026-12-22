@@ -198,11 +198,22 @@ it('rozdzielczość spada przy niskiej płynności i wraca, gdy jest zapas', () 
   expect(governor.scale).toBe(1);
 });
 
+it('najdroższe efekty wyłączają się dopiero, gdy brakuje płynności', () => {
+  const governor = new ResolutionGovernor(60);
+  expect(governor.isLight).toBe(false);
+  for (let i = 0; i < 30 * 4; i++) {
+    governor.update(1 / 30);
+  }
+  expect(governor.isLight).toBe(true);
+  expect(new ResolutionGovernor(60, governor.step).isLight).toBe(true);
+});
+
 it('kliknięcie w pobliżu wybiera najbliższy obiekt interaktywny', () => {
   const interactions = new Interactions();
   const item = (id: string, x: number): Parameters<Interactions['add']>[0] => ({
     id,
     kind: 'chest',
+    subject: { id, name: 'name.desk' },
     x,
     z: 0,
     pickRadius: 1,
@@ -218,13 +229,14 @@ it('kliknięcie w pobliżu wybiera najbliższy obiekt interaktywny', () => {
   }).toThrow();
 });
 
-it('kliknięcie trafia w to, co widać w kadrze, a przyciski akcji pokazują to, co jest blisko', () => {
+it('kliknięcie trafia w to, co widać w kadrze, a kafelki pokazują to, co jest blisko', () => {
   const interactions = new Interactions();
   const performed: string[] = [];
   let isUsable = true;
   interactions.add({
     id: 'lampka',
     kind: 'other',
+    subject: { id: 'biurko', name: 'name.desk' },
     x: 0,
     y: 1,
     z: 0,

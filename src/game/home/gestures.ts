@@ -177,7 +177,7 @@ export function fitStance(actor: Actor, side: Side, grip: Grip): Stance {
 const HOLDING = 0.4;
 
 /** To samo dla jednej albo obu dłoni. Druga dłoń liczy się też wtedy, gdy już coś trzyma. */
-function fitHands({ puppet, body }: Actor, grips: Partial<Record<Side, Grip>>): Stance {
+export function fitHands({ puppet, body }: Actor, grips: Partial<Record<Side, Grip>>): Stance {
   const { walker, lift, pose } = puppet;
   const sin = Math.sin(walker.yaw);
   const cos = Math.cos(walker.yaw);

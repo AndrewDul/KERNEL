@@ -17,7 +17,7 @@ export interface Task {
   progress?: Progress;
 }
 
-export type QuestId = 'escape' | 'cats' | 'file';
+export type QuestId = 'escape' | 'random' | 'cats' | 'file';
 
 /** Misja z dziennika misji: nazwa, opis i cele, o których Pix już wie. */
 export interface Quest {
@@ -46,7 +46,7 @@ export function currentObjective(story: StoryState): Objective {
     return { key: 'obj.talkMol', goal: 'mol' };
   }
   if (story.returned) {
-    return { key: 'obj.done' };
+    return { key: story.catsDone ? 'task.random' : 'obj.done' };
   }
   if (story.hasModule) {
     return { key: 'obj.returnMol', goal: 'mol' };
@@ -145,6 +145,17 @@ export function quests(story: StoryState): Quest[] {
       isDone: story.returned,
     },
   ];
+  // Odpowiedź przyjdzie dopiero w dalszej części historii, więc misja zostaje otwarta.
+  if (story.catsDone) {
+    list.push({
+      id: 'random',
+      kind: 'main',
+      title: 'quest.random',
+      description: 'quest.randomDesc',
+      tasks: [{ key: 'task.random', isDone: false }],
+      isDone: false,
+    });
+  }
   if (cats.length > 0) {
     list.push({
       id: 'cats',

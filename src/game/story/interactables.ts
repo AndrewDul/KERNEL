@@ -31,6 +31,7 @@ export interface StoryActions {
   placeBlock: Action;
   useLock: Action;
   takeModule: Action;
+  takeBattery: (index: number) => Promise<void>;
   meetCat: (id: CatId) => Promise<void>;
   useComputer: Action;
   useLamp: Action;
@@ -84,6 +85,7 @@ function addCharacters(
   interactions.add({
     id: 'mol',
     kind: 'npc',
+    subject: { id: 'mol', name: 'name.mol' },
     get x() {
       return molPlace.x;
     },
@@ -122,6 +124,7 @@ function addCharacters(
   interactions.add({
     id: 'guardian',
     kind: 'npc',
+    subject: { id: 'guardian', name: 'name.guardian' },
     x: body.x,
     y: body.y + 0.6 * GUARDIAN,
     z: body.z,
@@ -142,6 +145,7 @@ function addCharacters(
     interactions.add({
       id: cat.id,
       kind: 'npc',
+      subject: { id: cat.id, name: 'name.cat' },
       get x() {
         return place.x;
       },
@@ -181,6 +185,7 @@ function addMissionItems(
   const { walker } = director.puppet;
   const onFloor = (
     id: string,
+    name: TextKey,
     { position }: TransformNode,
     { distance, pickRadius }: { distance: number; pickRadius: number },
     label: Label,
@@ -189,6 +194,7 @@ function addMissionItems(
     interactions.add({
       id,
       kind: 'item',
+      subject: { id, name },
       get x() {
         return position.x;
       },
@@ -212,6 +218,7 @@ function addMissionItems(
   const small = { distance: 0.42, pickRadius: 0.45 };
   onFloor(
     'note',
+    'name.note',
     props.note,
     small,
     () => (state.frag1 ? undefined : 'prompt.pickup'),
@@ -220,6 +227,7 @@ function addMissionItems(
   for (const [index, block] of props.blocks.entries()) {
     onFloor(
       `block ${String(index)}`,
+      'inv.block',
       block,
       small,
       () =>
@@ -229,8 +237,19 @@ function addMissionItems(
       () => actions.takeBlock(index),
     );
   }
+  for (const [index, battery] of props.batteries.entries()) {
+    onFloor(
+      `battery ${String(index)}`,
+      'inv.battery',
+      battery,
+      small,
+      () => (state.batteriesTaken.includes(index) ? undefined : 'prompt.pickup'),
+      () => actions.takeBattery(index),
+    );
+  }
   onFloor(
     'plate',
+    'map.goal.plate',
     props.plate,
     { distance: 0.6, pickRadius: 0.65 },
     () => (state.carriedBlock === null ? undefined : 'prompt.place'),
@@ -241,6 +260,7 @@ function addMissionItems(
   interactions.add({
     id: 'lock',
     kind: 'door',
+    subject: { id: 'lock', name: 'map.container' },
     x: lockSpot.x,
     z: lockSpot.z - 2,
     pickRadius: 3,
@@ -255,6 +275,7 @@ function addMissionItems(
   interactions.add({
     id: 'module',
     kind: 'item',
+    subject: { id: 'module', name: 'inv.module' },
     ...modulePoint,
     pickRadius: 0.4 * GAME_SCALE.restoreModule,
     reach: 1.5 * REACH,
@@ -283,6 +304,7 @@ function addDesk(
     interactions.add({
       id,
       kind: 'monitor',
+      subject: { id: 'desk', name: 'name.desk' },
       x,
       y,
       z,

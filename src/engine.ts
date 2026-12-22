@@ -27,6 +27,10 @@ export function startEngine(
     throw new Error('Przeglądarka nie udostępnia WebGL 2.');
   }
 
+  // Przeglądarka rozpakowuje obrazy w osobnych wątkach. Zwykłe <img> robi to dopiero przy
+  // wysyłaniu na kartę graficzną i zatrzymuje stronę na kilka sekund.
+  engine._features.forceBitmapOverHTMLImageElement = true;
+
   let resolution = 1;
   const resize = (): void => {
     const ratio = Math.min(maxPixelRatio, window.devicePixelRatio) * resolution;

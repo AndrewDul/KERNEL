@@ -121,13 +121,49 @@ export function saveQuality(name: QualityName): void {
   }
 }
 
+export interface DetailStep {
+  /** Ułamek pełnej rozdzielczości. */
+  scale: number;
+  /**
+   * Bez okluzji otoczenia i wielokrotnego próbkowania, z odbiciami odświeżanymi na przemian.
+   * Na słabszych kartach kosztuje to mniej ostrości niż dalsze zmniejszanie obrazu.
+   */
+  isLight: boolean;
+}
+
+const STEP_KEY = 'kernel-3d-detail';
+
+/** Stopień, na którym gra działała płynnie ostatnim razem, osobno dla każdej jakości. */
+export function loadStep(name: QualityName): number {
+  try {
+    const [saved, step] = (window.localStorage.getItem(STEP_KEY) ?? '').split(' ');
+    return saved === name ? Number(step) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveStep(name: QualityName, step: number): void {
+  try {
+    window.localStorage.setItem(STEP_KEY, `${name} ${String(step)}`);
+  } catch {
+    // Bez zapisu gra przy następnym uruchomieniu znów sama dobierze stopień.
+  }
+}
+
 /**
- * Pilnuje płynności: gdy klatki są stale za długie, zmniejsza rozdzielczość obrazu,
- * a gdy jest zapas, wraca krok po kroku do pełnej.
+ * Pilnuje płynności: gdy klatki są stale za długie, zmniejsza rozdzielczość obrazu i wyłącza
+ * najdroższe efekty, a gdy jest zapas, wraca krok po kroku do pełnego obrazu.
  */
 export class ResolutionGovernor {
-  static readonly STEPS = [1, 0.85, 0.72, 0.6] as const;
-  #step = 0;
+  static readonly STEPS: readonly DetailStep[] = [
+    { scale: 1, isLight: false },
+    { scale: 0.85, isLight: false },
+    { scale: 0.85, isLight: true },
+    { scale: 0.72, isLight: true },
+    { scale: 0.6, isLight: true },
+  ];
+  #step: number;
   #time = 0;
   #frames = 0;
   #calmTime = 0;
@@ -135,13 +171,26 @@ export class ResolutionGovernor {
   /** Po nieudanym powrocie do wyższej rozdzielczości następna próba czeka dłużej. */
   #patience = 8;
 
-  constructor(private readonly targetFps: number) {}
-
-  get scale(): number {
-    return ResolutionGovernor.STEPS[this.#step] ?? 1;
+  constructor(
+    private readonly targetFps: number,
+    firstStep = 0,
+  ) {
+    this.#step = Math.max(0, Math.min(ResolutionGovernor.STEPS.length - 1, firstStep));
   }
 
-  /** Zwraca true, gdy skala się zmieniła. */
+  get step(): number {
+    return this.#step;
+  }
+
+  get scale(): number {
+    return ResolutionGovernor.STEPS[this.#step]?.scale ?? 1;
+  }
+
+  get isLight(): boolean {
+    return ResolutionGovernor.STEPS[this.#step]?.isLight ?? false;
+  }
+
+  /** Zwraca true, gdy zmienił się stopień szczegółów. */
   update(elapsed: number): boolean {
     // Pojedyncze długie przerwy (ukryta karta, wczytywanie) nie świadczą o wydajności.
     if (elapsed > 0.25) {
@@ -165,7 +214,9 @@ export class ResolutionGovernor {
         this.#patience = Math.min(120, this.#patience * 2);
       }
       this.#calmTime = 0;
-      this.#step++;
+      // Przy bardzo niskiej płynności gracz nie czeka na kolejne małe kroki.
+      const drop = fps < this.targetFps * 0.6 ? 2 : 1;
+      this.#step = Math.min(ResolutionGovernor.STEPS.length - 1, this.#step + drop);
       return true;
     }
     this.#calmTime = fps >= this.targetFps * 0.97 ? this.#calmTime + window : 0;

@@ -81,6 +81,12 @@ varying vec2 vPulse;
 void main(){
   float d = length(vPoint);
   if (d > 1.0) { discard; }
+  // Ujemna faza oznacza granicę zasięgu: jeden stały okrąg zamiast rozchodzących się.
+  if (vPulse.x < 0.0) {
+    float line = (d - 0.98) * vPulse.y / 0.06;
+    gl_FragColor = vec4(vTint.rgb * (exp(-line * line) + 0.1 * d * d), vTint.a);
+    return;
+  }
   // Miękka plama światła i okręgi rozchodzące się od środka.
   float glow = exp(-d * d * 4.5) * 0.5;
   float width = 0.02 / vPulse.y + 0.012;
@@ -93,6 +99,9 @@ void main(){
   float light = (glow + rings * 0.85) * smoothstep(1.0, 0.8, d);
   gl_FragColor = vec4(vTint.rgb * light, vTint.a);
 }`;
+
+/** Faza plamy, która rysuje samą granicę zasięgu. */
+export const BORDER = -1;
 
 /** Jedna siatka z danymi wszystkich egzemplarzy. Całość rysuje się jednym wywołaniem. */
 class Batch {

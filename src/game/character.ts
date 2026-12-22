@@ -9,6 +9,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { BodyPoser, createBodyPose, isNeutral } from './animation/bodyPose.js';
+import { PixParts } from './animation/pixParts.js';
 import { canReach } from './animation/tail.js';
 import type { Atmosphere } from './atmosphere.js';
 import { Legs, PIX_RUN_STEP, PIX_STEP, updateMatrices, type FloorHeight } from './legs.js';
@@ -23,7 +24,7 @@ export const CHARACTER_GROUP = 1;
  * Tempo klipu Walk (powtórzenia na sekundę) przy danej prędkości w m/s. Większa postać
  * stawia dłuższe kroki, więc przy tej samej prędkości przebiera nogami wolniej.
  */
-function strideRate(speed: number, size: number): number {
+export function strideRate(speed: number, size: number): number {
   return Math.min(FASTEST_STRIDE, 1.1 + (0.75 * speed) / size);
 }
 
@@ -41,6 +42,8 @@ export class Character {
   readonly #walk: AnimationGroup | undefined;
   readonly #legs: Legs | undefined;
   readonly #poser: BodyPoser | undefined;
+  /** Głowa, ręce i nogi, które można odłączyć od ciała. */
+  readonly parts: PixParts | undefined;
   readonly #silhouette: readonly Mesh[];
   readonly #size: number;
   /** Ułożenie nakładane na klipy podczas interakcji, na przykład przy biurku. */
@@ -102,6 +105,7 @@ export class Character {
         size,
       );
       this.#poser = new BodyPoser(this.node, nodes);
+      this.parts = new PixParts(nodes);
     }
   }
 
@@ -147,6 +151,7 @@ export class Character {
     }
     this.#body.position.y = -(this.#legs?.crouch(this.#walkWeight) ?? 0) + this.#bounce();
     this.#body.rotation.x = RUN_LEAN * this.#runWeight;
+    this.parts?.restore();
     if (this.#isPosed) {
       this.#poser?.restore();
       this.#isPosed = false;
@@ -186,6 +191,7 @@ export class Character {
       this.#poser?.apply(this.pose);
       this.#isPosed = true;
     }
+    this.parts?.apply();
   }
 }
 

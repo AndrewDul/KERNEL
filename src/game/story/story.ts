@@ -1,4 +1,5 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Director } from '../animation/director.js';
 import { during, type Script } from '../animation/script.js';
 import {
@@ -26,6 +27,7 @@ import type { CatId } from '../population.config.js';
 import type { Population } from '../population.js';
 import type { RestoreContainer } from '../props/restoreContainer.js';
 import type { ViewArea } from '../view.js';
+import { CAT_CHORUS, CAT_LETTERS, CAT_WORD, meow } from './catCode.js';
 import { addStoryInteractions } from './interactables.js';
 import { carriedBlockPoint, holdBlock, liftBlock, petCat, touchPoint } from './pixScripts.js';
 import { PLACES } from './places.js';
@@ -119,6 +121,7 @@ export class Story {
       placeBlock: () => this.#placeBlock(),
       useLock: () => this.#useLock(),
       takeModule: () => this.#takeModule(),
+      takeBattery: (index) => this.#takeBattery(index),
       meetCat: (id) => this.#meetCat(id),
       useComputer: () => this.#useComputer(),
       useLamp: () => this.#useLamp(),
@@ -175,6 +178,40 @@ export class Story {
     saveStory(this.state);
   }
 
+  /** Padający Pix wypuszcza niesiony blok, który zostaje obok niego na podłodze. */
+  dropBlock(): void {
+    const block = this.#carriedBlock;
+    if (block !== undefined) {
+      const { puppet } = this.#world.director;
+      const { x, z } = puppet.walker;
+      block.position.set(x, puppet.walker.y, z);
+      block.position.addInPlace(new Vector3(Math.sin(puppet.walker.yaw), 0, Math.cos(puppet.walker.yaw)).scale(0.8));
+      puppet.pose.left.weight = 0;
+      puppet.pose.right.weight = 0;
+    }
+  }
+
+  /** Upuszczony blok wraca do Pixa, gdy ten znów stoi na nogach. Do tej chwili go nie widać. */
+  hideBlock(): void {
+    this.#carriedBlock?.setEnabled(false);
+  }
+
+  get #carriedBlock(): TransformNode | undefined {
+    const { carriedBlock } = this.state;
+    return carriedBlock === null ? undefined : this.#world.props.blocks[carriedBlock];
+  }
+
+  /** Pix pojawił się w innym miejscu, a koty, które za nim szły, razem z nim. */
+  arrive(): void {
+    const { director, population } = this.#world;
+    const { walker } = director.puppet;
+    this.#trail.reset(walker);
+    for (const id of this.state.catsFollow) {
+      population.cat(id).moveTo(walker);
+    }
+    this.#lineUpCats();
+  }
+
   /** Ustawia świat zgodnie z wczytanym postępem. */
   #restore(): void {
     const { state } = this;
@@ -197,6 +234,12 @@ export class Story {
     }
     if (state.tookBattery) {
       props.take(props.drawerItems[2]);
+    }
+    for (const index of state.batteriesTaken) {
+      const battery = props.batteries[index];
+      if (battery !== undefined) {
+        props.take(battery);
+      }
     }
     if (state.frag1) {
       props.take(props.note);
@@ -372,6 +415,26 @@ export class Story {
     await this.#ui.say([line('system', 'edge.note'), line('pix', 'edge.notePix')]);
   }
 
+  async #takeBattery(index: number): Promise<void> {
+    const { props, director } = this.#world;
+    const battery = props.batteries[index];
+    if (battery === undefined) {
+      return;
+    }
+    const target = battery.position.add(new Vector3(0, 0.12 * GAME_SCALE.items, 0));
+    const take = (): void => {
+      props.take(battery);
+    };
+    if (this.state.carriedBlock === null) {
+      await this.#play(touchPoint(director.puppet, target, take));
+    } else {
+      take();
+    }
+    this.state.batteriesTaken.push(index);
+    this.state.batteries++;
+    this.#ui.toast('toast.got_battery', 'reward');
+  }
+
   async #takeBlock(index: number): Promise<void> {
     const block = this.#world.props.blocks[index];
     if (block === undefined) {
@@ -496,12 +559,14 @@ export class Story {
       await this.#play(petCat(director.puppet, back));
       cat.hold(false);
     }
-    if (!state.catQuest) {
-      await this.#ui.say([line('system', this.#hasMetCat ? 'world.cat2' : 'world.cat')]);
+    // Kot, którego Pix nie zabiera ze sobą, miauczy swoją literę.
+    if (!state.catQuest || state.catsHome.includes(id)) {
+      const letter = CAT_LETTERS[id];
+      await this.#ui.say([
+        line('system', this.#hasMetCat ? 'world.cat2' : 'world.cat', { code: meow(letter) }),
+        line('pix', 'world.catPix', { letter }),
+      ]);
       this.#hasMetCat = true;
-      return;
-    }
-    if (state.catsHome.includes(id)) {
       return;
     }
     state.catsFollow.push(id);
@@ -568,6 +633,14 @@ export class Story {
     state.bits += 15;
     await this.#ui.say([line('mol', 'mol.catsAll1'), line('mol', 'mol.catsAll2')]);
     this.#ui.toast('toast.catsReward', 'reward');
+    await this.#ui.say([
+      line('mol', 'mol.meow1'),
+      line('system', 'world.catsAll', { code: CAT_CHORUS }),
+      line('mol', 'mol.meow2', { word: CAT_WORD }),
+      line('pix', 'mol.meow3'),
+    ]);
+    this.#ui.toast('toast.mainTask', 'quest');
+    this.#ui.toast('toast.journal', 'quest');
   }
 
   /** Zajmuje biurko na czas akcji. Gdy siedzi przy nim Mól, prosi go o zwolnienie krzesła. */

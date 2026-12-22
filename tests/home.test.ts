@@ -88,7 +88,12 @@ describe('dom Móla', () => {
 
 describe('przedmioty misji', () => {
   it('Pix dochodzi do każdego z nich z miejsca startu', () => {
-    for (const place of [PLACES.note, PLACES.plate, ...PLACES.blocks]) {
+    for (const place of [
+      PLACES.note,
+      PLACES.plate,
+      ...PLACES.blocks,
+      ...PLACES.batteries,
+    ]) {
       expect(pathfinder.find(PLACES.wakeUp, place)?.exact, JSON.stringify(place)).toBe(true);
     }
   });

@@ -42,6 +42,8 @@ export function keyboardDirection(pressed: ReadonlySet<string>): ScreenDirection
 /** Bieg trwa, dopóki klawisz jest wciśnięty. Krótsze naciśnięcie włącza albo wyłącza go na stałe. */
 const RUN_KEYS = new Set(['ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight']);
 const TAP_TIME = 250;
+/** Krótki skok do przodu. */
+const DASH_KEY = 'Space';
 /** Przywraca domyślną odległość kamery. */
 const ZOOM_RESET_KEY = 'KeyK';
 
@@ -62,6 +64,8 @@ export interface PointerActions {
 export interface InputActions extends PointerActions {
   /** Powrót kamery do domyślnej odległości. */
   onZoomReset: () => void;
+  /** Krótki skok do przodu. */
+  onDash: () => void;
 }
 
 /** Po tylu sekundach albo pikselach przytrzymanie zamienia się w ciągłe prowadzenie. */
@@ -197,6 +201,10 @@ export class GameInput {
     return [...RUN_KEYS].some((code) => this.#pressed.has(code));
   }
 
+  get isActive(): boolean {
+    return this.#isActive;
+  }
+
   /** Nieaktywne sterowanie pomija klawisze i dotyk, na przykład w menu. */
   set isActive(isActive: boolean) {
     if (this.#isActive !== isActive) {
@@ -240,6 +248,17 @@ export class GameInput {
           // Z wciśniętym Ctrl Pix biegnie, więc skróty przeglądarki z WASD nie działają w grze.
           this.#pressed.add(event.code);
           event.preventDefault();
+        } else if (
+          event.code === DASH_KEY &&
+          !event.metaKey &&
+          !event.altKey &&
+          // Spacja naciska przycisk zaznaczony klawiszem Tab.
+          !(event.target instanceof HTMLButtonElement)
+        ) {
+          event.preventDefault();
+          if (!event.repeat) {
+            actions.onDash();
+          }
         } else if (
           event.code === ZOOM_RESET_KEY &&
           !event.ctrlKey &&

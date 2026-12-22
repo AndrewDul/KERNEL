@@ -34,6 +34,9 @@ export const MOL_GAIT: Gait = {
 const FACE_RATE = 2.4;
 const HEAD_LIMIT = 0.9;
 
+/** W scenkach fabuły Mól się spieszy. */
+const STORY_BODY = { ...MOL_BODY, walkSpeed: 1.25 };
+
 /** Zajęcie Móla przy meblu: dojście, scenka i sprzątanie po niej. */
 export interface MolTask {
   id: string;
@@ -151,6 +154,30 @@ export class Mol {
     this.#retries = task.retries;
     this.#untilTask = 0;
     return true;
+  }
+
+  /** Siedzi, leży albo pracuje przy meblu i musi najpierw skończyć. */
+  get isOccupied(): boolean {
+    return this.#script !== undefined;
+  }
+
+  /** Odgrywa scenkę fabuły od podanego miejsca. Mól musi być wtedy wolny. */
+  act(from: Vec2 & { yaw: number }, play: (actor: Actor) => Script): void {
+    if (this.#script !== undefined) {
+      throw new Error('Mól jest jeszcze zajęty.');
+    }
+    this.#dropTask();
+    if (this.#desk.user === 'mol') {
+      this.#desk.user = undefined;
+    }
+    this.stroller.stop();
+    const { walker } = this.stroller;
+    Object.assign(walker, from, { y: this.#grid.floorHeight(from.x, from.z) ?? walker.y });
+    halt(walker);
+    this.#yaw = from.yaw;
+    this.#gait.reset();
+    this.#task = { id: 'story', spot: from, retries: 0, play, onEnd: () => undefined };
+    this.#script = play({ who: 'mol', puppet: this.#puppet, body: STORY_BODY });
   }
 
   /** Odwołuje Móla, który jest jeszcze w drodze do podanego zajęcia. */

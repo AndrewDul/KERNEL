@@ -10,8 +10,9 @@ import { MEDUSA } from '../population.config.js';
 import type { Random } from '../random.js';
 import { LodSwitch } from '../sharedBody.js';
 import { isInFrame, type ViewArea } from '../view.js';
+import { MedusaHunter } from './medusaHunter.js';
 import type { MedusaPatrol } from './medusaPatrol.js';
-import type { ScanEffects } from './scanEffects.js';
+import { BORDER, type ScanEffects } from './scanEffects.js';
 import { castToSurface, surfaceNormal, type SurfaceHeight } from './scanRay.js';
 
 const CLIP_FADE = 0.5;
@@ -55,12 +56,21 @@ const BEAMS: readonly (readonly [anchor: string, shape: BeamShape])[] = [
   ),
 ];
 
-export const BEAMS_PER_UNIT = BEAMS.length;
+/** Do promieni skanera dochodzi laser, a do plam zasięg na podłożu. */
+export const BEAMS_PER_UNIT = BEAMS.length + 1;
 /** Promienie wychodzą z punktów modelu, więc ich grubość, zasięg i plamy rosną razem z nim. */
 const BEAM_SCALE = GAME_SCALE.medusas;
 
+/** Laser: grubość celownika i strzału w metrach oraz czas widocznego strzału. */
+const LASER = { aim: 0.06, shot: 0.24, time: 0.45 } as const;
+/** Tyle metrów przed Pixem kończy się sprawdzanie osłon, bo sam stoi już przy podłodze. */
+const COVER_MARGIN = 0.7;
+/** Skan musi się rozświetlić, zanim zacznie wykrywać. */
+const DETECTING = 0.6;
+
 const DOWN = new Vector3(0, -1, 0);
 const RIGHT = new Vector3(1, 0, 0);
+const TOWARDS_CAMERA = new Vector3(1, 1, 1).normalize();
 /** Robocze wektory. Promienie liczą się co klatkę, więc nie tworzą nowych obiektów. */
 const origin = new Vector3();
 const direction = new Vector3();
@@ -77,6 +87,12 @@ export class MedusaUnit {
   readonly #emitters: { node: TransformNode; shape: BeamShape; phase: number }[];
   readonly #eye: TransformNode;
   readonly #tempo: number;
+  readonly #hunter = new MedusaHunter(MEDUSA.laser);
+  readonly #muzzle: TransformNode;
+  /** Punkt, w który celuje albo przed chwilą trafił laser. */
+  readonly #aim = new Vector3();
+  #flash = 0;
+  #range: number = MEDUSA.laser.detectRange;
   #scan = 0;
 
   /** `levels` to siatki wariantów modelu od najdokładniejszego. */
@@ -95,6 +111,7 @@ export class MedusaUnit {
     this.#mixer = new ClipMixer(clips, nodes);
     this.#mixer.play(patrol.activity, { fade: 0, phase: random(), speed: this.#tempo });
     this.#eye = requireNode(nodes, 'Eye');
+    this.#muzzle = requireNode(nodes, 'SCAN_FRONT');
     this.#emitters = BEAMS.map(([anchor, shape]) => ({
       node: requireNode(nodes, anchor),
       shape,
@@ -105,6 +122,42 @@ export class MedusaUnit {
   /** Siła skanowania od 0 do 1. */
   get scan(): number {
     return this.#scan;
+  }
+
+  /**
+   * Szuka Pixa i celuje do niego. `prey` to jego tułów albo undefined, gdy nie można go
+   * teraz atakować. Zwraca true w chwili trafienia.
+   */
+  hunt(dt: number, prey: Vector3 | undefined, heightAt: SurfaceHeight): boolean {
+    const { patrol } = this;
+    this.#flash = Math.max(0, this.#flash - dt / LASER.time);
+    let distance: number | undefined;
+    if (prey !== undefined) {
+      const flat = Math.hypot(prey.x - patrol.x, prey.z - patrol.z);
+      const isNear = flat <= MEDUSA.laser.escapeRange;
+      distance = !isNear || this.#sees(prey, heightAt) ? flat : undefined;
+    }
+    const isShot = this.#hunter.update(dt, distance, this.#scan >= DETECTING);
+    const { isLocked } = this.#hunter;
+    patrol.prey = isLocked ? prey : undefined;
+    if (prey !== undefined && isLocked) {
+      this.#aim.copyFrom(prey);
+    }
+    if (isShot) {
+      this.#flash = 1;
+    }
+    const range = isLocked ? MEDUSA.laser.escapeRange : MEDUSA.laser.detectRange;
+    this.#range += (range - this.#range) * (1 - Math.exp(-8 * dt));
+    return isShot;
+  }
+
+  /** Czy sterta, ściana albo dach nie zasłania Pixa. */
+  #sees(prey: Vector3, heightAt: SurfaceHeight): boolean {
+    origin.set(this.patrol.x, this.patrol.y, this.patrol.z);
+    prey.subtractToRef(origin, direction);
+    const reach = direction.length() - COVER_MARGIN;
+    direction.normalize();
+    return !castToSurface(origin, direction, reach, heightAt, hit);
   }
 
   /** Zwraca true, gdy jednostka jest w kadrze. */
@@ -136,6 +189,10 @@ export class MedusaUnit {
   /** Rysuje promienie z bieżących położeń punktów modelu. */
   castBeams(effects: ScanEffects, heightAt: SurfaceHeight): void {
     for (const { node, shape, phase } of this.#emitters) {
+      // Po namierzeniu Pixa czerwony promień oka zastępuje celownik lasera.
+      if (node === this.#muzzle && this.#hunter.isLocked) {
+        continue;
+      }
       // Punkty emisji są dziećmi animowanych kości i świecą wzdłuż lokalnej osi −Y.
       const world = node.computeWorldMatrix(true);
       world.getTranslationToRef(origin);
@@ -149,6 +206,25 @@ export class MedusaUnit {
         surfaceNormal(hit.x, hit.z, heightAt, normal);
         effects.spot(hit, shape.spot * BEAM_SCALE, normal, phase, shape.tint, this.#scan * 0.7);
       }
+    }
+  }
+
+  /** Rysuje na podłożu zasięg, z którego Pix ma uciec, a nad nim celownik i strzał. */
+  castLaser(effects: ScanEffects, heightAt: SurfaceHeight, floorAt: SurfaceHeight): void {
+    const { patrol } = this;
+    const { charge, isLocked } = this.#hunter;
+    hit.set(patrol.x, floorAt(patrol.x, patrol.z), patrol.z);
+    surfaceNormal(hit.x, hit.z, heightAt, normal);
+    effects.spot(hit, this.#range, normal, BORDER, RED, this.#scan * (isLocked ? 1.2 : 0.55));
+    if (!isLocked && this.#flash === 0) {
+      return;
+    }
+    this.#muzzle.computeWorldMatrix(true).getTranslationToRef(origin);
+    const width = LASER.aim + (LASER.shot - LASER.aim) * this.#flash;
+    const strength = Math.max(0.5 + charge, 5 * this.#flash);
+    effects.beam(origin, width, this.#aim, width, RED, strength);
+    if (this.#flash > 0) {
+      effects.spot(this.#aim, 0.9, TOWARDS_CAMERA, 0, RED, 3 * this.#flash);
     }
   }
 

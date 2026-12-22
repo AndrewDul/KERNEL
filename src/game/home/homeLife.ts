@@ -4,7 +4,7 @@ import type { TextKey } from '../../i18n/index.js';
 import type { Director } from '../animation/director.js';
 import { during, type Script } from '../animation/script.js';
 import type { Shot } from '../cameraRig.js';
-import type { InteractionKind, Interactions } from '../interactions.js';
+import type { InteractionKind, Interactions, Subject } from '../interactions.js';
 import type { Obstacle, Vec2 } from '../movement.js';
 import type { Cat } from '../npc/cat.js';
 import type { MolTask } from '../npc/mol.js';
@@ -121,12 +121,30 @@ const FRONT: Readonly<Record<string, number>> = {
   nightstand: 0.4,
 };
 
+/**
+ * Nazwy na kafelkach. Drobiazgi należą do mebla, na którym stoją, a zegar z półki do komody
+ * pod nią.
+ */
+const NAMES: Readonly<Record<string, TextKey>> = {
+  bench: 'name.bench',
+  sideboard: 'name.sideboard',
+  bookcase: 'name.bookcase',
+  wardrobe: 'name.wardrobe',
+  nightstand: 'name.nightstand',
+  bed: 'name.bed',
+  panel: 'name.panel',
+  crate: 'name.lantern',
+  banner: 'name.banner',
+};
+const SHELF_OWNER: Readonly<Record<string, string>> = { shelf: 'sideboard' };
+
 /** Lampy i radio, które Pix włącza i wyłącza. */
 const SWITCHED = ['lamp', 'lantern', 'radio', 'bench'] as const;
 type Switched = (typeof SWITCHED)[number];
 
 interface PickableSpec {
   id: string;
+  label: TextKey;
   /** Drzwi albo szuflada, które muszą być otwarte. */
   inside?: string;
   text: TextKey;
@@ -136,10 +154,11 @@ interface PickableSpec {
 
 /** Przedmioty do obejrzenia i odłożenia. */
 const PICKABLE: readonly PickableSpec[] = [
-  { id: 'notebook', text: 'home.notebook', height: 0.06 },
-  { id: 'mug', text: 'home.mug', height: 0.19, isUpright: true },
+  { id: 'notebook', label: 'prompt.seeNotebook', text: 'home.notebook', height: 0.06 },
+  { id: 'mug', label: 'prompt.seeMug', text: 'home.mug', height: 0.19, isUpright: true },
   {
     id: 'sideboard mug',
+    label: 'prompt.seeMug',
     inside: 'sideboard DoorL',
     text: 'home.mug',
     height: 0.19,
@@ -147,16 +166,17 @@ const PICKABLE: readonly PickableSpec[] = [
   },
   {
     id: 'wardrobe mug',
+    label: 'prompt.seeMug',
     inside: 'wardrobe DoorL',
     text: 'home.mug',
     height: 0.19,
     isUpright: true,
   },
-  { id: 'spare driver', inside: 'bench Drawer3', text: 'home.driver', height: 0.09 },
-  { id: 'spare board', inside: 'bench Drawer6', text: 'home.board', height: 0.07 },
-  { id: 'atlas', inside: 'bookcase Drawer1', text: 'home.atlas', height: 0.06 },
-  { id: 'diary', inside: 'nightstand Drawer3', text: 'home.diary', height: 0.06 },
-  { id: 'wardrobe log', inside: 'wardrobe Drawer2', text: 'home.log', height: 0.06 },
+  { id: 'spare driver', label: 'prompt.seeDriver', inside: 'bench Drawer3', text: 'home.driver', height: 0.09 },
+  { id: 'spare board', label: 'prompt.seeBoard', inside: 'bench Drawer6', text: 'home.board', height: 0.07 },
+  { id: 'atlas', label: 'prompt.seeAtlas', inside: 'bookcase Drawer1', text: 'home.atlas', height: 0.06 },
+  { id: 'diary', label: 'prompt.seeAtlas', inside: 'nightstand Drawer3', text: 'home.diary', height: 0.06 },
+  { id: 'wardrobe log', label: 'prompt.seeLog', inside: 'wardrobe Drawer2', text: 'home.log', height: 0.06 },
 ];
 
 /** Życie domu Móla: co Pix robi z meblami, co Mól robi sam i kto z czego teraz korzysta. */
@@ -215,9 +235,10 @@ export class HomeLife {
       this.#setLight(id, this.#isLit(id));
     }
     room.setPresent('special', !world.state.hasBook);
+    // Kolejność akcji na kafelkach mebla: najpierw główna.
+    this.#addStations();
     this.#addOpenables();
     this.#addPickables();
-    this.#addStations();
     this.#addDecor();
     population.mol.chooseTask = () => this.#chooseMolTask();
   }
@@ -403,8 +424,24 @@ export class HomeLife {
     }
   }
 
+  /** Mebel, do którego należy przedmiot, razem z nazwą na kafelek. */
+  #subjectOf(id: string): Subject {
+    const { parent } = this.#world.room.get(id).placement;
+    if (parent !== undefined) {
+      return this.#subjectOf(parent);
+    }
+    const owner = SHELF_OWNER[id] ?? id;
+    const name = NAMES[owner];
+    if (name === undefined) {
+      throw new Error(`Mebel ${owner} nie ma nazwy na kafelek.`);
+    }
+    return { id: `home ${owner}`, name };
+  }
+
   #add(item: {
     id: string;
+    /** Mebel albo przedmiot, z którego położenia wynika nazwa na kafelku. */
+    piece: string;
     kind: InteractionKind;
     place: () => Vector3;
     pickRadius: number;
@@ -415,11 +452,12 @@ export class HomeLife {
     isSuggested?: () => boolean;
   }): void {
     const { interactions, state, run } = this.#world;
-    const { id, kind, place, pickRadius, approach, label, action } = item;
+    const { id, piece, kind, place, pickRadius, approach, label, action } = item;
     const isSuggested = item.isSuggested ?? ((): boolean => true);
     interactions.add({
       id: `home ${id}`,
       kind,
+      subject: this.#subjectOf(piece),
       get x() {
         return place().x;
       },
@@ -469,19 +507,21 @@ export class HomeLife {
 
   #addDoor(door: Openable): void {
     this.#openables.set(door.id, door);
+    const side = door.part === 'DoorL' ? 'Left' : 'Right';
     const drawer = `${door.piece.id} Drawer${door.part === 'DoorL' ? '1' : '2'}`;
     this.#add({
       id: door.id,
+      piece: door.piece.id,
       kind: 'door',
       place: () => door.piece.point(door.handle),
       pickRadius: 0.4,
       approach: () => openableSpot(door, this.#pix),
       label: () => {
         if (!door.isOpen) {
-          return 'prompt.doorOpen';
+          return `prompt.doorOpen${side}`;
         }
         // Drzwi nie zamkną się na wysuniętej szufladzie.
-        return this.#openables.get(drawer)?.isOpen === true ? undefined : 'prompt.doorClose';
+        return this.#openables.get(drawer)?.isOpen === true ? undefined : `prompt.doorClose${side}`;
       },
       action: () => this.#move(door),
     });
@@ -490,9 +530,12 @@ export class HomeLife {
   #addDrawer(drawer: Openable, number: number): void {
     this.#openables.set(drawer.id, drawer);
     const { piece } = drawer;
+    const { x } = piece.find(drawer.part).position;
+    const side = Math.abs(x) < 0.1 ? '' : x < 0 ? 'Left' : 'Right';
     const door = piece.id === 'wardrobe' ? `wardrobe Door${number === 1 ? 'L' : 'R'}` : undefined;
     this.#add({
       id: drawer.id,
+      piece: piece.id,
       kind: 'chest',
       place: () => piece.point(drawer.handle),
       pickRadius: 0.24,
@@ -501,7 +544,7 @@ export class HomeLife {
         if (door !== undefined && !this.openable(door).isOpen) {
           return undefined;
         }
-        return drawer.isOpen ? 'prompt.drawerClose' : 'prompt.drawerOpen';
+        return drawer.isOpen ? `prompt.drawerClose${side}` : `prompt.drawerOpen${side}`;
       },
       action: () => this.#move(drawer),
       isSuggested: () => this.#leadsColumn(drawer),
@@ -536,7 +579,7 @@ export class HomeLife {
 
   #addPickables(): void {
     const { room } = this.#world;
-    for (const { id, inside, text, height, isUpright = false } of PICKABLE) {
+    for (const { id, label, inside, text, height, isUpright = false } of PICKABLE) {
       const piece = room.get(id);
       const item: Pickable = {
         piece,
@@ -548,12 +591,13 @@ export class HomeLife {
       };
       this.#add({
         id,
+        piece: id,
         kind: 'item',
         place: () => piece.node.getAbsolutePosition(),
         pickRadius: 0.2,
         approach: () => this.#spotFor(piece),
         label: () =>
-          inside === undefined || this.openable(inside).isOpen ? 'prompt.inspect' : undefined,
+          inside === undefined || this.openable(inside).isOpen ? label : undefined,
         action: () => this.#use(id, () => this.#inspect(item, text)),
       });
     }
@@ -600,6 +644,7 @@ export class HomeLife {
     const bench = room.get('bench');
     this.#add({
       id: 'bench',
+      piece: 'bench',
       kind: 'other',
       place: () => bench.at(0, 0.9, 0.4),
       pickRadius: 0.75,
@@ -610,6 +655,7 @@ export class HomeLife {
     const bed = room.get('bed');
     this.#add({
       id: 'bed',
+      piece: 'bed',
       kind: 'other',
       place: () => bed.at(-0.3, 0.6, 0.1),
       pickRadius: 1.1,
@@ -620,6 +666,7 @@ export class HomeLife {
     const panel = room.get('panel');
     this.#add({
       id: 'panel',
+      piece: 'panel',
       kind: 'door',
       place: () => panel.at(0, 1.25, 0.6),
       pickRadius: 1,
@@ -631,6 +678,7 @@ export class HomeLife {
       const piece = room.get(id);
       this.#add({
         id,
+        piece: id,
         kind: 'item',
         place: () => piece.at(0.12, 0.18, 0),
         pickRadius: 0.26,
@@ -1004,6 +1052,7 @@ export class HomeLife {
     ): void => {
       this.#add({
         id: `${id} switch`,
+        piece: id,
         kind: 'other',
         place: node,
         pickRadius: 0.3,
@@ -1048,11 +1097,12 @@ export class HomeLife {
     const spot = before('flowers', 0.16, 0.8);
     this.#add({
       id: 'flowers',
+      piece: 'flowers',
       kind: 'other',
       place: leaf,
       pickRadius: 0.35,
       approach: spot,
-      label: () => 'prompt.touch',
+      label: () => 'prompt.touchFlowers',
       action: () =>
         this.#use('flowers', async () => {
           const rustle = (): void => {
@@ -1063,20 +1113,34 @@ export class HomeLife {
         }),
     });
     const sideboard = room.get('sideboard');
-    for (const { id, y, owner, z, text } of [
-      { id: 'clock', y: 0.2, owner: sideboard, z: 1.25, text: 'home.clock' },
-      { id: 'banner', y: 0.6, owner: room.get('banner'), z: 1.5, text: 'home.banner' },
+    for (const { id, y, owner, z, label, text } of [
+      {
+        id: 'clock',
+        y: 0.2,
+        owner: sideboard,
+        z: 1.25,
+        label: 'prompt.seeClock',
+        text: 'home.clock',
+      },
+      {
+        id: 'banner',
+        y: 0.6,
+        owner: room.get('banner'),
+        z: 1.5,
+        label: 'prompt.inspect',
+        text: 'home.banner',
+      },
     ] as const) {
       const piece = room.get(id);
       this.#add({
         id,
+        piece: id,
         kind: 'other',
         place: () => piece.at(0, y, 0),
         pickRadius: 0.32,
         approach: () => frontSpot(owner, 0, z),
-        label: () => 'prompt.inspect',
+        label: () => label,
         action: () => ui.say([say(text)]),
-        isSuggested: () => false,
       });
     }
   }

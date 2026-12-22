@@ -1,15 +1,15 @@
-import { onLanguageChange, t, type TextKey, type TextValues } from '../i18n/index.js';
+import { t, type TextKey, type TextValues } from '../i18n/index.js';
 import { currentObjective, type Task } from '../game/story/quests.js';
 import type { StoryState } from '../game/story/state.js';
 import type { ToastTone } from '../game/story/storyUi.js';
+import type { TileView } from '../game/tiles.js';
+import { DASH } from '../game/dash.js';
+import { HEALTH } from '../game/health.js';
+import { Avatar } from './avatar.js';
+import type { PixActivity } from './avatarClips.js';
 import { button, create, icon, setText, translate } from './dom.js';
-
-/** Akcja dostępna w zasięgu Pixa. */
-export interface Prompt {
-  id: string;
-  label: TextKey;
-  perform: () => void;
-}
+import { drawing, holoIcon, projector } from './projector.js';
+import { TileBoard } from './tileBoard.js';
 
 /** Miejsce celu w kadrze: od −1 do 1 w prawo i w górę. Dalej cel jest poza ekranem. */
 export interface GoalMark {
@@ -20,6 +20,10 @@ export interface GoalMark {
 
 export interface HudActions {
   toggleRun: () => void;
+  dash: () => void;
+  useBattery: () => void;
+  resetCamera: () => void;
+  openInventory: () => void;
   openMissions: () => void;
   openMenu: () => void;
 }
@@ -28,33 +32,82 @@ const TOAST_TIME = 3600;
 const HELP_TIME = 14000;
 /** Margines strzałki od brzegów ekranu w pikselach. */
 const EDGE = { x: 44, y: 96 };
+/** Odstęp strzałki od hologramów i czas w milisekundach, po którym ich miejsca liczy się od nowa. */
+const ARROW_GAP = 30;
+const AREAS_AGE = 500;
+const LIFE = HEALTH.max;
+const SEGMENTS = 5;
 
-/** Elementy na ekranie podczas gry: cel, bieg, menu, akcje, powiadomienia i strzałka. */
+/** Elementy na ekranie podczas gry: hologramy Pixa, ruchu i menu, cel, kafelki i strzałka. */
 export class Hud {
   readonly element = create('div', 'hud');
   readonly #state: StoryState;
   readonly #objective = create('span');
+  readonly #count = create('b');
+  readonly #bits = create('span');
   readonly #run: HTMLButtonElement;
-  readonly #prompts = create('div', 'prompts');
+  readonly #dash: HTMLButtonElement;
+  readonly #dashWait = create('span', 'hud-wait');
+  readonly #avatar = new Avatar();
+  readonly #points = create('b', 'hud-points');
+  readonly #life = create(
+    'div',
+    'hud-life',
+    ...Array.from({ length: SEGMENTS }, () => create('i')),
+  );
+  /** Leczenie baterią. Widać je, gdy Pixowi brakuje życia i ma czym je uzupełnić. */
+  readonly #heal: HTMLButtonElement;
+  readonly #batteries = create('b');
+  readonly #menu: HTMLElement;
+  readonly #tiles = new TileBoard();
   readonly #toasts = create('div', 'toasts');
   readonly #arrow = create('div', 'goal');
   readonly #pointer = create('span', 'goal-pointer', icon('arrow'));
   readonly #distance = create('span', 'goal-distance');
   readonly #help: HTMLElement;
-  #offered: readonly Prompt[] = [];
-  #promptKey = '';
+  #blocks: readonly HTMLElement[] = [];
+  #areas: readonly DOMRect[] = [];
+  #areasAt = -Infinity;
+  /** Rozmiar ekranu. Odczyt w każdej klatce kazałby przeglądarce liczyć układ strony. */
+  #size = { width: 0, height: 0 };
   isArrowOn = true;
   #sideTask: Task | undefined;
 
   constructor(state: StoryState, actions: HudActions) {
     this.#state = state;
-    this.#run = button('glass run', undefined, actions.toggleRun);
-    this.#run.append(icon('run'), setText(create('span'), 'hud.run'));
+    this.#run = holoIcon({
+      picture: 'run',
+      label: 'hud.run',
+      key: { text: 'Shift' },
+      onClick: actions.toggleRun,
+    });
+    this.#run.classList.add('cyan');
     this.#run.setAttribute('aria-pressed', 'false');
-    const objective = button('glass objective', undefined, actions.openMissions);
-    objective.append(icon('list'), this.#objective);
-    const menu = button('glass icon-button', undefined, actions.openMenu);
-    menu.append(icon('menu'));
+    this.#dash = holoIcon({
+      picture: 'dash',
+      label: 'hud.dash',
+      key: 'hud.dashKey',
+      onClick: actions.dash,
+    });
+    this.#dash.classList.add('orange');
+    this.#dashWait.hidden = true;
+    this.#dash.append(this.#dashWait);
+    const moves = create('div', 'hud-moves', this.#run, this.#dash);
+    this.#menu = createMenu(actions, (isOpen) => {
+      if (isOpen) {
+        this.#avatar.look('menu', true);
+      } else {
+        this.#avatar.lookAway('menu');
+      }
+    });
+    this.#heal = button('hud-heal', undefined, actions.useBattery);
+    this.#heal.append(
+      drawing('battery'),
+      this.#batteries,
+      setText(create('span'), 'hud.heal'),
+      create('kbd', 'for-mouse', 'H'),
+    );
+    const status = this.#createStatus(actions);
     this.#help = create(
       'p',
       'help',
@@ -64,28 +117,57 @@ export class Hud {
     this.#arrow.append(this.#pointer, this.#distance);
     this.#arrow.hidden = true;
     this.#toasts.setAttribute('role', 'status');
+    this.#blocks = [status, moves, this.#menu];
     this.element.append(
       this.#arrow,
-      create('header', 'top-bar', objective, this.#run, menu),
+      status,
+      this.#menu,
+      moves,
       this.#toasts,
-      this.#help,
-      this.#prompts,
+      create('div', 'hud-bottom', this.#tiles.element, this.#help),
     );
-    const nameMenu = (): void => {
-      menu.setAttribute('aria-label', t('hud.menu'));
-    };
-    nameMenu();
-    onLanguageChange(nameMenu);
+    new ResizeObserver(([entry]) => {
+      if (entry !== undefined) {
+        const { width, height } = entry.contentRect;
+        this.#size = { width, height };
+      }
+    }).observe(this.element);
     this.refresh();
+  }
+
+  /** Hologram Pixa, a obok życie, Bity i cel. */
+  #createStatus(actions: HudActions): HTMLElement {
+    const figure = create('div', 'hud-figure', projector(FIGURE), this.#avatar.element);
+    this.#life.setAttribute('role', 'img');
+    this.setLife(this.#state.health);
+    const bits = create('p', 'hud-bits', drawing('bits'), this.#bits);
+    const objective = button('hud-objective', undefined, actions.openMissions);
+    objective.append(create('span', '', this.#objective, this.#count));
+    const life = create('div', 'hud-life-row', this.#life, this.#points, this.#heal);
+    return create('header', 'hud-status', figure, life, bits, objective);
   }
 
   refresh(): void {
     const { key, values } = this.#sideTask ?? currentObjective(this.#state);
     const progress = this.#sideTask?.progress;
     translate(this.#objective, () => {
-      const count = progress === undefined ? '' : ` (${String(progress.n)}/${String(progress.total)})`;
-      this.#objective.textContent = t(key, values) + count;
+      // Część celów ma licznik w samym tekście, na przykład „(1/2)”.
+      const [whole, text = whole, count] = /^(.*?)(?: \((\d+\/\d+)\))?$/.exec(t(key, values)) ?? [''];
+      this.#objective.textContent = text;
+      const shown =
+        progress === undefined ? count : `${String(progress.n)}/${String(progress.total)}`;
+      this.#count.textContent = shown === undefined ? '' : ` ${shown}`;
     });
+    this.#updateHeal();
+    translate(this.#bits, () => {
+      this.#bits.textContent = t('inv.bitsCount', { n: this.#state.bits });
+    });
+  }
+
+  #updateHeal(): void {
+    const { batteries, health: life } = this.#state;
+    this.#heal.hidden = batteries === 0 || life >= LIFE || life <= 0;
+    this.#batteries.textContent = `×${String(batteries)}`;
   }
 
   /** Cel śledzonej misji pobocznej. Bez niego widać najbliższy krok misji głównej. */
@@ -98,38 +180,73 @@ export class Hud {
     window.setTimeout(() => {
       this.#help.classList.add('faded');
     }, HELP_TIME);
+    // Kafelki schodzą na miejsce pomocy dopiero, gdy zniknie.
+    window.setTimeout(() => {
+      this.#help.classList.add('gone');
+    }, HELP_TIME + 1000);
+  }
+
+  /** Pokazuje życie na pasku i liczbą. Po ich utracie hologram Pixa się smuci. */
+  setLife(life: number): void {
+    this.#avatar.life = life;
+    this.#updateHeal();
+    for (const [index, segment] of [...this.#life.children].entries()) {
+      const share = (life / LIFE) * SEGMENTS - index;
+      (segment as HTMLElement).style.setProperty(
+        '--fill',
+        `${String(Math.max(0, Math.min(1, share)) * 100)}%`,
+      );
+      segment.classList.toggle('lost', share <= 0);
+    }
+    this.#points.textContent = String(life);
+    translate(this.#life, () => {
+      this.#life.setAttribute('aria-label', t('hud.life', { n: life, total: LIFE }));
+    });
+  }
+
+  /** Hologram Pixa powtarza to, co Pix robi w świecie. */
+  setActivity(activity: PixActivity, elapsed: number): void {
+    this.#avatar.update(activity, elapsed);
   }
 
   setRunning(isOn: boolean): void {
     const value = String(isOn);
     if (this.#run.getAttribute('aria-pressed') !== value) {
       this.#run.setAttribute('aria-pressed', value);
+      this.#avatar.look('moves');
     }
   }
 
-  setPrompts(prompts: readonly Prompt[]): void {
-    this.#offered = prompts;
-    const key = prompts.map(({ id, label }) => `${id}:${label}`).join();
-    if (key === this.#promptKey) {
-      return;
+  /** Sekundy do następnego zrywu. W tym czasie ikona blednie i widać odliczanie. */
+  setDashWait(seconds: number): void {
+    const isWaiting = seconds > 0;
+    if (isWaiting && this.#dashWait.hidden) {
+      this.#avatar.look('moves');
     }
-    this.#promptKey = key;
-    this.#prompts.replaceChildren(
-      ...prompts.map(({ label }, index) => {
-        const element = button(index === 0 ? 'glass accent' : 'glass', undefined, () => {
-          this.act(index);
-        });
-        element.append(
-          create('kbd', 'for-mouse', index === 0 ? 'E' : String(index + 1)),
-          setText(create('span'), label),
-        );
-        return element;
-      }),
-    );
+    this.#dash.classList.toggle('waiting', isWaiting);
+    this.#dashWait.hidden = !isWaiting;
+    if (isWaiting) {
+      const text = String(Math.ceil(seconds));
+      if (this.#dashWait.textContent !== text) {
+        this.#dashWait.textContent = text;
+      }
+      const share = (1 - seconds / DASH.cooldown).toFixed(2);
+      this.#dash.style.setProperty('--ready', share);
+    }
   }
 
+  setTiles(tiles: TileView): void {
+    this.#tiles.update(tiles);
+  }
+
+  /** Wybiera kafelek o podanym numerze od 0. */
   act(index: number): void {
-    this.#offered[index]?.perform();
+    this.#tiles.act(index);
+  }
+
+  /** Zwija akcje otwartego kafelka. Zwraca false, gdy nie było czego zwinąć. */
+  closeTile(): boolean {
+    return this.#tiles.close();
   }
 
   toast(key: TextKey, tone: ToastTone, values?: TextValues): void {
@@ -149,13 +266,15 @@ export class Hud {
     if (goal === undefined || !this.isArrowOn) {
       return;
     }
-    const width = this.element.clientWidth;
-    const height = this.element.clientHeight;
+    const { width, height } = this.#size;
     const x = ((goal.x + 1) / 2) * width;
     const y = ((1 - goal.y) / 2) * height;
     const left = Math.max(EDGE.x, Math.min(width - EDGE.x, x));
-    const top = Math.max(EDGE.y, Math.min(height - EDGE.y, y));
+    let top = Math.max(EDGE.y, Math.min(height - EDGE.y, y));
     const isOff = left !== x || top !== y;
+    if (isOff) {
+      top = this.#besideBlocks(left, top, height);
+    }
     if (isOff && this.isCovered(left, top)) {
       // Mini mapka pokazuje kierunek sama, a dwie strzałki w jednym miejscu są nieczytelne.
       this.#arrow.hidden = true;
@@ -171,4 +290,86 @@ export class Hud {
       this.#distance.textContent = text;
     }
   }
+
+  /** Przesuwa strzałkę z brzegu ekranu w pionie poza hologramy. */
+  #besideBlocks(x: number, y: number, height: number): number {
+    const now = performance.now();
+    if (now - this.#areasAt > AREAS_AGE) {
+      this.#areasAt = now;
+      this.#areas = this.#blocks.map((block) => block.getBoundingClientRect());
+    }
+    const area = this.#areas.find(
+      ({ left, right, top, bottom }) =>
+        x > left - ARROW_GAP &&
+        x < right + ARROW_GAP &&
+        y > top - ARROW_GAP &&
+        y < bottom + ARROW_GAP,
+    );
+    if (area === undefined) {
+      return y;
+    }
+    return area.top < height / 2 ? area.bottom + ARROW_GAP : area.top - ARROW_GAP;
+  }
+}
+
+/** Projektor pod Pixem. Rysunek ma szerokość hologramu Pixa. */
+const FIGURE = {
+  width: 200,
+  height: 244,
+  x: 138,
+  y: 226,
+  radius: 54,
+  spread: 76,
+  top: 20,
+  rays: 19,
+} as const;
+
+/** Trzy paski w rogu wysuwają w lewo hologramy ekwipunku, misji, kamery i menu głównego. */
+function createMenu(actions: HudActions, onToggle: (isOpen: boolean) => void): HTMLElement {
+  const items = create(
+    'div',
+    'hud-menu-items',
+    holoIcon({
+      picture: 'bag',
+      label: 'nav.inventory',
+      key: { text: 'I' },
+      onClick: actions.openInventory,
+    }),
+    holoIcon({
+      picture: 'quest',
+      label: 'nav.quests',
+      key: { text: 'J' },
+      onClick: actions.openMissions,
+    }),
+    holoIcon({
+      picture: 'camera',
+      label: 'hud.camera',
+      key: { text: 'K' },
+      onClick: actions.resetCamera,
+    }),
+    holoIcon({
+      picture: 'home',
+      label: 'nav.menu',
+      key: { text: 'Esc' },
+      onClick: actions.openMenu,
+    }),
+  );
+  const toggle = holoIcon({
+    picture: 'menu',
+    label: 'hud.menu',
+    onClick: () => {
+      show(items.inert);
+    },
+  });
+  const name = toggle.querySelector<HTMLElement>('.hud-holo-name');
+  const show = (isOpen: boolean): void => {
+    items.inert = !isOpen;
+    onToggle(isOpen);
+    toggle.setAttribute('aria-expanded', String(isOpen));
+    if (name !== null) {
+      setText(name, isOpen ? 'hud.fold' : 'hud.menu');
+    }
+  };
+  show(false);
+  return create('nav', 'hud-menu', items, toggle);
 }

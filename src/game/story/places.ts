@@ -12,6 +12,14 @@ export const PLACES = {
     { x: 30, z: -42.5 },
     { x: 53, z: -41 },
   ],
+  /** Baterie do leczenia: dwie w jaskini C02 i trzy w C03, z dala od wejść. */
+  batteries: [
+    { x: 58.3, z: -6.5 },
+    { x: 58.2, z: 6.2 },
+    { x: 58.3, z: 13 },
+    { x: 49.8, z: 27 },
+    { x: 58.3, z: 27 },
+  ],
   /** Miejsce startu nowej gry w domu Móla. */
   wakeUp: { x: -43.6, z: -56.4, yaw: -Math.PI / 4 },
 } as const;

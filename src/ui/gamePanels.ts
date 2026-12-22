@@ -1,8 +1,9 @@
 import type { StoryState } from '../game/story/state.js';
 import { onLanguageChange, t } from '../i18n/index.js';
-import { create, moveFocus, setText } from './dom.js';
+import { create, moveFocus } from './dom.js';
 import { addArrowKeys, holoButton, INK, setInk } from './holo.js';
 import { InventoryView } from './inventoryView.js';
+import { JournalView } from './journalView.js';
 import type { MapPlaces, MapState } from './map/mapState.js';
 import { MapView } from './map/mapView.js';
 import { QuestView, type Tracking } from './questView.js';
@@ -11,7 +12,10 @@ export type Panel = 'inventory' | 'quests' | 'map' | 'journal';
 const PANELS: readonly Panel[] = ['inventory', 'quests', 'map', 'journal'];
 
 export interface PanelActions extends Tracking {
+  /** Zamyka panele i wraca do gry. */
+  leave: () => void;
   openMenu: () => void;
+  useBattery: () => void;
   onChange: () => void;
   /** Położenia z ostatniej klatki gry. */
   mapState: () => MapState | undefined;
@@ -22,22 +26,20 @@ export class GamePanels {
   readonly element = create('div', 'kernel kernel-panels');
   readonly #actions: PanelActions;
   readonly #tabs: ReadonlyMap<Panel, HTMLButtonElement>;
+  readonly #leave: HTMLButtonElement;
   readonly #menu: HTMLButtonElement;
   readonly #inventory: InventoryView;
   readonly #quests: QuestView;
   readonly #map: MapView;
-  readonly #soon = create(
-    'div',
-    'kernel-window kernel-soon',
-    create('section', 'kernel-modal', setText(create('p'), 'nav.soon')),
-  );
+  readonly #journal: JournalView;
   #panel: Panel | undefined;
 
   constructor(state: StoryState, actions: PanelActions) {
     this.#actions = actions;
-    this.#inventory = new InventoryView(state);
+    this.#inventory = new InventoryView(state, actions.useBattery);
     this.#quests = new QuestView(state, actions);
     this.#map = new MapView(state, actions, actions.mapState);
+    this.#journal = new JournalView(state);
     this.#tabs = new Map(
       PANELS.map((panel) => [
         panel,
@@ -46,8 +48,9 @@ export class GamePanels {
         }),
       ]),
     );
+    this.#leave = holoButton('nav.return', INK.continue, false, actions.leave);
     this.#menu = holoButton('nav.menu', INK.idle, false, actions.openMenu);
-    const nav = create('nav', 'kernel-nav', ...this.#tabs.values(), this.#menu);
+    const nav = create('nav', 'kernel-nav', this.#leave, ...this.#tabs.values(), this.#menu);
     addArrowKeys(nav);
     const name = (): void => {
       nav.setAttribute('aria-label', t('nav.label'));
@@ -59,7 +62,7 @@ export class GamePanels {
       this.#inventory.element,
       this.#quests.element,
       this.#map.element,
-      this.#soon,
+      this.#journal.element,
     );
     this.element.hidden = true;
   }
@@ -74,6 +77,7 @@ export class GamePanels {
 
   get holograms(): HTMLElement[] {
     return [
+      this.#leave,
       ...this.#tabs.values(),
       this.#menu,
       ...(this.#panel === 'quests' ? this.#quests.holograms : []),
@@ -92,7 +96,7 @@ export class GamePanels {
     this.#inventory.element.hidden = panel !== 'inventory';
     this.#quests.element.hidden = panel !== 'quests';
     this.#map.element.hidden = panel !== 'map';
-    this.#soon.hidden = panel !== 'journal';
+    this.#journal.element.hidden = panel !== 'journal';
     if (panel === 'map' && !isSame) {
       this.#map.open();
     }
@@ -132,6 +136,8 @@ export class GamePanels {
       this.#quests.refresh();
     } else if (this.#panel === 'map') {
       this.#map.refresh();
+    } else if (this.#panel === 'journal') {
+      this.#journal.refresh();
     }
   }
 }

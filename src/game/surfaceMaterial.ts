@@ -1,5 +1,6 @@
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase.js';
 import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines.js';
+import type { Effect } from '@babylonjs/core/Materials/effect.js';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
@@ -218,6 +219,9 @@ finalColor.a = dot(vPositionW - kFocus, vec3(-0.57735));
 #endif
 `;
 
+/** Klatka, w której program karty dostał ostatnio stan otoczenia. */
+const SENT = new WeakMap<Effect, number>();
+
 /** Dodaje do materiału PBR z paczki mokrą podłogę, odsłanianie, poświatę neonów i mgłę. */
 export class SurfacePlugin extends MaterialPluginBase {
   constructor(
@@ -282,7 +286,7 @@ export class SurfacePlugin extends MaterialPluginBase {
 
   override bindForSubMesh(
     _buffer: UniformBuffer,
-    _scene: Scene,
+    scene: Scene,
     _engine: AbstractEngine,
     subMesh: SubMesh,
   ): void {
@@ -291,6 +295,18 @@ export class SurfacePlugin extends MaterialPluginBase {
     if (effect === null || state === undefined) {
       return;
     }
+    effect.setTexture('kSpillMap', state.spill);
+    effect.setTexture('kSurfaceMap', state.surface);
+    if (this.kind === 'wet-floor') {
+      effect.setTexture('kMirrorLow', state.mirrors[0]);
+      effect.setTexture('kMirrorHigh', state.mirrors[1]);
+    }
+    // Program karty pamięta te wartości, więc w jednej klatce wystarczy je wysłać raz.
+    const frame = scene.getFrameId();
+    if (SENT.get(effect) === frame) {
+      return;
+    }
+    SENT.set(effect, frame);
     effect.setFloat4('kScene', state.time, state.rain, state.viewWidth, state.heroRadius);
     effect.setVector3('kFocus', state.focus);
     effect.setVector3('kHero', state.hero);
@@ -298,11 +314,7 @@ export class SurfacePlugin extends MaterialPluginBase {
     effect.setFloatArray4('kCaveOpen', state.caveOpen);
     effect.setFloatArray4('kHomeLights', state.homeLights);
     effect.setFloatArray4('kHomeColours', state.homeColours);
-    effect.setTexture('kSpillMap', state.spill);
-    effect.setTexture('kSurfaceMap', state.surface);
     if (this.kind === 'wet-floor') {
-      effect.setTexture('kMirrorLow', state.mirrors[0]);
-      effect.setTexture('kMirrorHigh', state.mirrors[1]);
       effect.setMatrix('kMirrorLowMatrix', state.mirrorMatrices[0]);
       effect.setMatrix('kMirrorHighMatrix', state.mirrorMatrices[1]);
     }

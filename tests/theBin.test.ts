@@ -19,7 +19,7 @@ import {
   deviceFootprint,
 } from '../src/game/devices/devices.config.js';
 import { addDeviceCollisions } from '../src/game/devices/devices.js';
-import { readCaves, type BinLayout, type Cave } from '../src/game/layout.js';
+import { isInsideCave, readCaves, type BinLayout, type Cave } from '../src/game/layout.js';
 import { createWalker, PIX_RADIUS, stepWalker } from '../src/game/movement.js';
 import { Navigator } from '../src/game/navigator.js';
 import type { NavGrid } from '../src/game/navGrid.js';
@@ -134,6 +134,10 @@ describe('sterty', () => {
     }
     for (const { x, z } of [PLACES.note, ...PLACES.blocks]) {
       expect(isReachable(x, z)).toBe(true);
+    }
+    for (const { x, z } of PLACES.batteries) {
+      expect(isReachable(x, z), `bateria ${String(x)}, ${String(z)}`).toBe(true);
+      expect(caves.some((cave) => isInsideCave(cave, x, z, 0))).toBe(true);
     }
   });
 });

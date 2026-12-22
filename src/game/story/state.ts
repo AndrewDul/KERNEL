@@ -1,4 +1,5 @@
 import { isLedger, newLedger, type DeviceLedger } from '../devices/ledger.js';
+import { HEALTH } from '../health.js';
 import type { CatId } from '../population.config.js';
 
 /** Liczba kotów Móla i bloków danych potrzebnych robotowi. */
@@ -29,7 +30,11 @@ export interface StoryState {
   knowsLock: boolean;
   readNotes: boolean;
   hasCursor: boolean;
+  /** Życie Pixa od 0 do 100. */
+  health: number;
   batteries: number;
+  /** Numery baterii zabranych z jaskiń. */
+  batteriesTaken: number[];
   tookBattery: boolean;
   bits: number;
   isLampOn: boolean;
@@ -65,7 +70,9 @@ export function newStory(random: () => number = Math.random): StoryState {
     knowsLock: false,
     readNotes: false,
     hasCursor: false,
+    health: HEALTH.max,
     batteries: 0,
+    batteriesTaken: [],
     tookBattery: false,
     bits: 0,
     isLampOn: true,
@@ -78,7 +85,14 @@ export function newStory(random: () => number = Math.random): StoryState {
 }
 
 /** Pola dodane później. Starszy zapis ich nie ma, więc dostaje wartości z nowej gry. */
-const ADDED = ['homeLightsOff', 'hasBook', 'knowsPanel', 'devices'] as const;
+const ADDED = [
+  'homeLightsOff',
+  'hasBook',
+  'knowsPanel',
+  'devices',
+  'health',
+  'batteriesTaken',
+] as const;
 
 const STORAGE_KEY = 'kernel-3d-save';
 

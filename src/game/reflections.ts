@@ -33,6 +33,9 @@ export class Reflections {
   readonly #characters: AbstractMesh[] = [];
   readonly #visible: AbstractMesh[] = [];
   #frame = 0;
+  #turn = 0;
+  /** Rysuje dwa odbicia na przemian zamiast razem, więc klatki trwają równo. */
+  isLight = false;
 
   constructor(scene: Scene, quality: Quality) {
     this.#scene = scene;
@@ -99,7 +102,12 @@ export class Reflections {
     const plateauVisible =
       Math.abs(right) < view.halfWidth + PLATEAU.radius &&
       Math.abs(up) < floorHalfDepth(view) + PLATEAU.radius;
-    for (const index of plateauVisible ? ([0, 1] as const) : ([0] as const)) {
+    const visible = plateauVisible ? ([0, 1] as const) : ([0] as const);
+    const turn = this.#turn++;
+    for (const index of visible) {
+      if (this.isLight && turn % 2 !== index) {
+        continue;
+      }
       targets.push(this.mirrors[index]);
       // Punkt posadzki wypada w odbiciu w tym samym miejscu co w kadrze z chwili jego rysowania.
       atmosphere.mirrorMatrices[index].copyFrom(this.#scene.getTransformMatrix());

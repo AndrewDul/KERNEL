@@ -4,10 +4,18 @@ import type { Vec2 } from './movement.js';
 export type InteractionKind =
   'npc' | 'item' | 'chest' | 'monitor' | 'vending-machine' | 'door' | 'other';
 
+/** Mebel, urządzenie albo postać z nazwą. Jeden mebel może mieć kilka akcji. */
+export interface Subject {
+  id: string;
+  name: TextKey;
+}
+
 /** Obiekt, z którym Pix wykonuje akcję po kliknięciu, zwykle po podejściu do niego. */
 export interface Interactable extends Vec2 {
   id: string;
   kind: InteractionKind;
+  /** Do czego należy akcja. Ekran pokazuje najpierw tę nazwę. */
+  subject: Subject;
   /** Wysokość środka obiektu. Obiekt z wysokością klika się tam, gdzie widać go w kadrze. */
   y?: number;
   /** Promień klikalnego obszaru w metrach. */
@@ -18,7 +26,7 @@ export interface Interactable extends Vec2 {
   approach?: Vec2 & { yaw: number };
   /** Nazwa akcji na przycisku. Undefined oznacza, że teraz nie da się jej wykonać. */
   label?: () => TextKey | undefined;
-  /** Z tej odległości w metrach gra pokazuje przycisk akcji. Bez niej obiekt tylko się klika. */
+  /** Z tej odległości w metrach gra pokazuje kafelek. Bez niej obiekt tylko się klika. */
   reach?: number;
   /** Pix rusza w stronę obiektu albo z tego rezygnuje. Mól zatrzymuje się wtedy i czeka. */
   onSelect?: (isSelected: boolean) => void;
@@ -69,13 +77,20 @@ export class Interactions {
     return best;
   }
 
-  /** Obiekty z przyciskiem akcji w zasięgu Pixa, od najbliższego. */
-  nearby(pix: Vec2): Interactable[] {
+  /** Dostępne akcje jednego mebla, urządzenia albo postaci w stałej kolejności. */
+  of(subject: string): Interactable[] {
+    return [...this.#items.values()].filter(
+      (item) => item.subject.id === subject && (item.reach ?? 0) > 0 && isAvailable(item),
+    );
+  }
+
+  /** Obiekty z kafelkiem w zasięgu Pixa, od najbliższego. `stretch` powiększa zasięg. */
+  nearby(pix: Vec2, stretch = 1): Interactable[] {
     return [...this.#items.values()]
       .map((item) => ({ item, distance: distanceTo(item, pix) }))
       .filter(
         ({ item, distance }) =>
-          item.reach !== undefined && distance <= item.reach && isAvailable(item),
+          item.reach !== undefined && distance <= item.reach * stretch && isAvailable(item),
       )
       .sort((a, b) => a.distance - b.distance)
       .map(({ item }) => item);

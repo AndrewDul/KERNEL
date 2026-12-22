@@ -1,7 +1,10 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader.js';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
+import { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import '@babylonjs/loaders/glTF/2.0/index.js';
+import { shapeOnly } from './glb.js';
 import type { BinLayout } from './layout.js';
 import type { ScrapZone } from './scrap/zones.js';
 import THE_BIN_FILES from './theBinFiles.json';
@@ -67,29 +70,40 @@ export function downloadEarly(file: ModelFile): Promise<ArrayBuffer> {
   return bytes;
 }
 
-/** Pobiera pliki w podanej kolejności i zgłasza wspólny postęp od 0 do 1. */
+/**
+ * Pobiera pliki i zgłasza wspólny postęp od 0 do 1. Każdy plik ma osobną obietnicę, więc
+ * gra przygotowuje jedne modele, gdy inne jeszcze się pobierają.
+ */
 export function downloadModels(
-  files: readonly ModelFile[],
+  files: Iterable<ModelFile>,
   onProgress: (fraction: number) => void,
-): Promise<ArrayBuffer[]> {
-  const total = files.reduce((sum, file) => sum + FILE_SIZES[file], 0);
+): (file: ModelFile) => Promise<ArrayBuffer> {
+  const wanted = new Set(files);
+  const total = [...wanted].reduce((sum, file) => sum + FILE_SIZES[file], 0);
   const loaded = new Map<ModelFile, number>();
-  return Promise.all(
-    files.map(async (file) => {
-      const report = (bytes: number): void => {
-        loaded.set(file, Math.min(FILE_SIZES[file], bytes / 1e6));
-        onProgress([...loaded.values()].reduce((sum, size) => sum + size, 0) / total);
-      };
-      const started = early.get(file);
-      if (started === undefined) {
-        return download(MODELS + file, report);
-      }
-      const data = await started;
-      early.delete(file);
-      report(data.byteLength);
-      return data;
+  const start = async (file: ModelFile): Promise<ArrayBuffer> => {
+    const report = (bytes: number): void => {
+      loaded.set(file, Math.min(FILE_SIZES[file], bytes / 1e6));
+      onProgress([...loaded.values()].reduce((sum, size) => sum + size, 0) / total);
+    };
+    const started = early.get(file);
+    if (started === undefined) {
+      return download(MODELS + file, report);
+    }
+    const data = await started;
+    early.delete(file);
+    report(data.byteLength);
+    return data;
+  };
+  const downloads = new Map(
+    [...wanted].map((file) => {
+      const bytes = start(file);
+      // Błąd zgłasza dopiero to miejsce, które czeka na plik.
+      bytes.catch(() => undefined);
+      return [file, bytes];
     }),
   );
+  return (file) => downloads.get(file) ?? Promise.reject(new Error(`Brakuje modelu ${file}.`));
 }
 
 async function download(url: string, onBytes: (bytes: number) => void): Promise<ArrayBuffer> {
@@ -131,6 +145,69 @@ export function parseModel(
     // Powtarzane siatki rysuje grupowo BinWorld.
     pluginOptions: { gltf: { createInstances: false } },
   });
+}
+
+/** Pierwszy wczytany Pix. Druga scena bierze z niego gotowe tekstury. */
+let firstPix: Promise<AssetContainer> | undefined;
+
+/**
+ * Wczytuje Pixa do sceny gry albo interfejsu. Tekstury 2048 rozpakowują się i zajmują pamięć
+ * karty tylko raz, bo obie sceny mają ten sam silnik.
+ */
+export async function parsePix(bytes: ArrayBuffer, scene: Scene): Promise<AssetContainer> {
+  if (firstPix === undefined) {
+    firstPix = parseModel(new Uint8Array(bytes), scene);
+    return firstPix;
+  }
+  const [source, copy] = await Promise.all([
+    firstPix,
+    parseModel(shapeOnly(bytes, true), scene),
+  ]);
+  for (const material of copy.materials) {
+    const from = source.materials.find(({ name }) => name === material.name);
+    if (from instanceof PBRMaterial && material instanceof PBRMaterial) {
+      shareTextures(from, material, (texture) => shareTexture(texture, scene));
+    }
+  }
+  return copy;
+}
+
+function shareTexture(texture: BaseTexture, scene: Scene): BaseTexture {
+  const data = texture.getInternalTexture();
+  data?.incrementReferences();
+  const copy = new BaseTexture(scene, data);
+  copy.name = texture.name;
+  copy.wrapU = texture.wrapU;
+  copy.wrapV = texture.wrapV;
+  copy.coordinatesIndex = texture.coordinatesIndex;
+  copy.gammaSpace = texture.gammaSpace;
+  copy.hasAlpha = texture.hasAlpha;
+  copy.anisotropicFilteringLevel = texture.anisotropicFilteringLevel;
+  return copy;
+}
+
+/** Przepisuje tekstury razem z ustawieniami, które loader dobrał do ich kanałów. */
+export function shareTextures(
+  from: PBRMaterial,
+  to: PBRMaterial,
+  pick: (texture: BaseTexture) => BaseTexture = (texture) => texture,
+): void {
+  const of = (texture: BaseTexture | null): BaseTexture | null =>
+    texture === null ? null : pick(texture);
+  to.albedoTexture = of(from.albedoTexture);
+  to.metallicTexture = of(from.metallicTexture);
+  to.useRoughnessFromMetallicTextureGreen = from.useRoughnessFromMetallicTextureGreen;
+  to.useRoughnessFromMetallicTextureAlpha = from.useRoughnessFromMetallicTextureAlpha;
+  to.useMetallnessFromMetallicTextureBlue = from.useMetallnessFromMetallicTextureBlue;
+  to.metallic = from.metallic;
+  to.roughness = from.roughness;
+  to.bumpTexture = of(from.bumpTexture);
+  to.invertNormalMapX = from.invertNormalMapX;
+  to.invertNormalMapY = from.invertNormalMapY;
+  to.ambientTexture = of(from.ambientTexture);
+  to.useAmbientInGrayScale = from.useAmbientInGrayScale;
+  to.emissiveTexture = of(from.emissiveTexture);
+  to.emissiveColor = from.emissiveColor.clone();
 }
 
 export async function loadLayout(): Promise<BinLayout> {

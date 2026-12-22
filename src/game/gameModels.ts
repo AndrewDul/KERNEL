@@ -1,6 +1,6 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import type { Scene } from '@babylonjs/core/scene.js';
-import { downloadModels, parseModel, type ModelFile } from './files.js';
+import { downloadModels, parseModel, parsePix, type ModelFile } from './files.js';
 import { coloursOnly, shapeOnly } from './glb.js';
 import { batchLinks } from './glbBatch.js';
 import type { WorkstationModels } from './home/workstation.js';
@@ -14,7 +14,6 @@ export interface GameModels {
   map: AssetContainer;
   /** Macierze kopii powtarzanych elementów mapy według nazwy węzła. */
   mapCopies: ReadonlyMap<string, Float32Array>;
-  collision: AssetContainer;
   pix: AssetContainer;
   population: PopulationModels;
   container: AssetContainer;
@@ -26,95 +25,108 @@ export interface GameModels {
   theBin: TheBinModels;
 }
 
-/** Pobiera i przygotowuje wszystkie modele dla wybranej jakości. Każdy plik tylko raz. */
-export async function loadGameModels(
+export interface LoadingModels {
+  /** Kolizje są małe i przychodzą pierwsze, więc siatka ruchu liczy się podczas pobierania. */
+  collision: Promise<AssetContainer>;
+  all: Promise<GameModels>;
+}
+
+/**
+ * Pobiera i przygotowuje wszystkie modele dla wybranej jakości. Każdy plik tylko raz i od razu
+ * po pobraniu, bez czekania na pozostałe.
+ */
+export function loadGameModels(
   scene: Scene,
   quality: Quality,
   onProgress: (fraction: number) => void,
-): Promise<GameModels> {
+): LoadingModels {
   const { medusa, cats, guardian } = MODEL_FILES[quality.name];
   const colourFiles = Object.entries(cats.colours) as [CatId, ModelFile][];
-  const names = new Set<ModelFile>([
-    quality.map,
-    'The_Bin_Collision.glb',
-    'Pix.glb',
-    'Mol.glb',
-    ...cats.shapes.flat(),
-    ...colourFiles.map(([, file]) => file),
-    guardian,
-    'Restore_Container.glb',
-    'Restore_Module.glb',
-    'MH_Desk.glb',
-    'MH_Chair.glb',
-    'MH_Computer.glb',
-    'MH_Lamp.glb',
-    'MH_Mug.glb',
-    quality.home,
-    ...medusa,
-    ...theBinFiles(quality),
-  ]);
-  const files = await downloadModels([...names], onProgress);
-  const downloaded = new Map([...names].map((name, index) => [name, files[index]]));
-  const bytesOf = (name: ModelFile): ArrayBuffer => {
-    const bytes = downloaded.get(name);
-    if (bytes === undefined) {
-      throw new Error(`Brakuje modelu ${name}.`);
-    }
-    return bytes;
+  const bytesOf = downloadModels(
+    [
+      'The_Bin_Collision.glb',
+      quality.map,
+      'Pix.glb',
+      'Mol.glb',
+      ...cats.shapes.flat(),
+      ...colourFiles.map(([, file]) => file),
+      guardian,
+      'Restore_Container.glb',
+      'Restore_Module.glb',
+      'MH_Desk.glb',
+      'MH_Chair.glb',
+      'MH_Computer.glb',
+      'MH_Lamp.glb',
+      'MH_Mug.glb',
+      quality.home,
+      ...medusa,
+      ...theBinFiles(quality),
+    ],
+    onProgress,
+  );
+  const parse = async (name: ModelFile): Promise<AssetContainer> =>
+    parseModel(new Uint8Array(await bytesOf(name)), scene);
+  const parseMap = async (): Promise<Pick<GameModels, 'map' | 'mapCopies'>> => {
+    const { bytes, copies } = batchLinks(await bytesOf(quality.map));
+    return { map: await parseModel(bytes, scene), mapCopies: copies };
   };
-  const parse = (name: ModelFile): Promise<AssetContainer> =>
-    parseModel(new Uint8Array(bytesOf(name)), scene);
-
-  const { bytes, copies } = batchLinks(bytesOf(quality.map));
-  const [map, collision, pix, mol, guardianModel, container, restoreModule, medusas] =
-    await Promise.all([
-      parseModel(bytes, scene),
-      parse('The_Bin_Collision.glb'),
-      parse('Pix.glb'),
-      parse('Mol.glb'),
-      parse(guardian),
-      parse('Restore_Container.glb'),
-      parse('Restore_Module.glb'),
-      Promise.all(medusa.map(parse)),
-    ]);
-  const [desk, chair, computer, lamp, mug, home, theBin] = await Promise.all([
-    parse('MH_Desk.glb'),
-    parse('MH_Chair.glb'),
-    parse('MH_Computer.glb'),
-    parse('MH_Lamp.glb'),
-    parse('MH_Mug.glb'),
-    parse(quality.home),
-    parseTheBin(scene, quality, bytesOf),
-  ]);
-  const parseShape = (name: ModelFile): Promise<AssetContainer> =>
-    parseModel(shapeOnly(bytesOf(name)), scene);
-  const [[first, ...simpler], patched] = cats.shapes;
-  const [base, shapes, patchedShapes, colours] = await Promise.all([
-    parse(first),
-    Promise.all(simpler.map(parseShape)),
-    Promise.all(patched.map(parseShape)),
-    Promise.all(
-      colourFiles.map(
-        async ([id, name]) =>
-          [id, await parseModel(coloursOnly(bytesOf(name)), scene)] as const,
+  const parseCats = async (): Promise<PopulationModels['cats']> => {
+    const parseShape = async (name: ModelFile): Promise<AssetContainer> =>
+      parseModel(shapeOnly(await bytesOf(name)), scene);
+    const [[first, ...simpler], patched] = cats.shapes;
+    const [base, shapes, patchedShapes, colours] = await Promise.all([
+      parse(first),
+      Promise.all(simpler.map(parseShape)),
+      Promise.all(patched.map(parseShape)),
+      Promise.all(
+        colourFiles.map(
+          async ([id, name]) =>
+            [id, await parseModel(coloursOnly(await bytesOf(name)), scene)] as const,
+        ),
       ),
-    ),
-  ]);
-  return {
-    map,
-    mapCopies: copies,
-    collision,
-    pix,
-    population: {
-      mol,
-      guardian: guardianModel,
-      medusa: medusas,
-      cats: { shapes: [base, ...shapes], patchedShapes, colours: new Map(colours) },
-    },
-    container,
-    restoreModule,
-    workstation: { desk, chair, computer, lamp, mug },
-    home,
-    theBin,
+    ]);
+    return { shapes: [base, ...shapes], patchedShapes, colours: new Map(colours) };
   };
+  const parseAll = async (): Promise<GameModels> => {
+    const [map, pix, mol, guardianModel, container, restoreModule, medusas, catModels] =
+      await Promise.all([
+        parseMap(),
+        bytesOf('Pix.glb').then((bytes) => parsePix(bytes, scene)),
+        parse('Mol.glb'),
+        parse(guardian),
+        parse('Restore_Container.glb'),
+        parse('Restore_Module.glb'),
+        Promise.all(medusa.map(parse)),
+        parseCats(),
+      ]);
+    const [desk, chair, computer, lamp, mug, home, theBin] = await Promise.all([
+      parse('MH_Desk.glb'),
+      parse('MH_Chair.glb'),
+      parse('MH_Computer.glb'),
+      parse('MH_Lamp.glb'),
+      parse('MH_Mug.glb'),
+      parse(quality.home),
+      parseTheBin(scene, quality, bytesOf),
+    ]);
+    return {
+      ...map,
+      pix,
+      population: {
+        mol,
+        guardian: guardianModel,
+        medusa: medusas,
+        cats: catModels,
+      },
+      container,
+      restoreModule,
+      workstation: { desk, chair, computer, lamp, mug },
+      home,
+      theBin,
+    };
+  };
+  const collision = parse('The_Bin_Collision.glb');
+  const all = parseAll();
+  // Oba wyniki odbiera createGame, ale dopiero po kolei.
+  all.catch(() => undefined);
+  return { collision, all };
 }

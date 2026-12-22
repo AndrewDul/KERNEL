@@ -63,7 +63,10 @@ export class NavGrid {
   clearance(x: number, z: number): number {
     let distance = this.#mapClearance(x, z);
     for (const structure of this.#structures) {
-      if (Math.hypot(x - structure.x, z - structure.z) - structure.radius < distance) {
+      const dx = x - structure.x;
+      const dz = z - structure.z;
+      const reach = distance + structure.radius;
+      if (reach > 0 && dx * dx + dz * dz < reach * reach) {
         for (const box of structure.solids) {
           distance = Math.min(distance, distanceToBox(box, x, z));
         }
@@ -194,9 +197,24 @@ export class NavGrid {
 
   #markSolid(triangles: Float32Array, blocked: Uint8Array): void {
     const { minX, minZ, cell } = this.#options;
+    // Kilka milionów próbek przy wczytywaniu gry, stąd zmienne lokalne zamiast pól klasy.
+    const heights = this.#height;
+    const columns = this.#columns;
+    const rows = this.#rows;
     const spacing = cell * 0.6;
+    // Ściany nad głowami postaci nikogo nie blokują, więc nie trzeba ich próbkować.
+    let top = -Infinity;
+    for (const height of heights) {
+      if (height > top) {
+        top = height;
+      }
+    }
+    top += BODY_MAX;
     for (let i = 0; i + 8 < triangles.length; i += 9) {
       const [ax, ay, az, bx, by, bz, cx, cy, cz] = readTriangle(triangles, i);
+      if (Math.min(ay, by, cy) > top) {
+        continue;
+      }
       const longest = Math.max(
         Math.hypot(bx - ax, by - ay, bz - az),
         Math.hypot(cx - ax, cy - ay, cz - az),
@@ -209,10 +227,14 @@ export class NavGrid {
           const w = q / steps;
           const column = Math.floor((ax + v * (bx - ax) + w * (cx - ax) - minX) / cell);
           const row = Math.floor((az + v * (bz - az) + w * (cz - az) - minZ) / cell);
-          const above = ay + v * (by - ay) + w * (cy - ay) - this.#heightAt(column, row);
+          const index = row * columns + column;
+          if (column < 0 || column >= columns || row < 0 || row >= rows || blocked[index] === 1) {
+            continue;
+          }
+          const above = ay + v * (by - ay) + w * (cy - ay) - (heights[index] ?? Number.NaN);
           // Poza podłogą wysokość to NaN, więc porównania dają fałsz.
           if (above >= BODY_MIN && above <= BODY_MAX) {
-            blocked[row * this.#columns + column] = 1;
+            blocked[index] = 1;
           }
         }
       }

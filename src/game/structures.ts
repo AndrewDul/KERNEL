@@ -48,8 +48,8 @@ export function distanceToBox(box: BoxFootprint, x: number, z: number): number {
   const local = toLocal(box, x, z);
   const outsideX = Math.abs(local.x) - box.halfX;
   const outsideZ = Math.abs(local.z) - box.halfZ;
-  return (
-    Math.hypot(Math.max(outsideX, 0), Math.max(outsideZ, 0)) +
-    Math.min(Math.max(outsideX, outsideZ), 0)
-  );
+  const x0 = Math.max(outsideX, 0);
+  const z0 = Math.max(outsideZ, 0);
+  // Math.hypot jest wielokrotnie wolniejsze, a trasy pytają o to setki tysięcy razy.
+  return Math.sqrt(x0 * x0 + z0 * z0) + Math.min(Math.max(outsideX, outsideZ), 0);
 }
