@@ -169,6 +169,11 @@ kbd {
   text-align: center;
 }
 
+/* Menu i panele zasłaniają świat, więc nic pod nimi nie może przeświecać. */
+#ui.covered > :not(.kernel) {
+  visibility: hidden;
+}
+
 /* HUD */
 .hud {
   position: absolute;
@@ -408,8 +413,7 @@ kbd {
 }
 
 /* Okna na środku ekranu */
-.backdrop,
-.menu {
+.backdrop {
   position: absolute;
   inset: 0;
   display: grid;
@@ -436,69 +440,11 @@ kbd {
   letter-spacing: 0.12em;
 }
 
-#ui h3 {
-  margin-top: 0.4rem;
-  color: var(--accent);
-  font-size: 0.8rem;
-  letter-spacing: 0.12em;
-}
-
 .panel-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem;
-}
-
-.tasks,
-.items {
-  display: grid;
-  gap: 0.45rem;
-  list-style: none;
-}
-
-.tasks li:not(.muted) {
-  padding-left: 1.6rem;
-  text-indent: -1.6rem;
-}
-
-.tasks li:not(.muted)::before {
-  content: '○';
-  display: inline-block;
-  width: 1.6rem;
-  color: var(--amber);
-  text-indent: 0;
-}
-
-.tasks li.done {
-  color: rgb(214 224 240 / 60%);
-}
-
-.tasks li.done::before {
-  content: '✓';
-  color: #7de8a5;
-}
-
-.items li {
-  display: grid;
-  gap: 0.1rem;
-}
-
-.items .has-icon {
-  grid-template-columns: 3.4rem 1fr;
-  column-gap: 0.75rem;
-  align-items: center;
-}
-
-.items .item-icon {
-  grid-row: span 2;
-  width: 3.4rem;
-  height: 3.4rem;
-  object-fit: contain;
-}
-
-.items .muted {
-  font-size: 0.88rem;
 }
 
 /* Zamek kontenera */
@@ -566,77 +512,6 @@ kbd {
 
 .lock-status[data-state='right'] {
   color: #7de8a5;
-}
-
-/* Menu */
-.menu[data-parent='main'] {
-  background: linear-gradient(90deg, rgb(3 5 12 / 85%), rgb(3 5 12 / 45%) 60%, rgb(3 5 12 / 25%));
-}
-
-.menu-main {
-  display: grid;
-  gap: 0.6rem;
-  justify-items: center;
-  width: min(20rem, 100%);
-}
-
-.logo {
-  margin: 0;
-  background: linear-gradient(#fff, var(--accent));
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  font-size: clamp(2.6rem, 11vw, 4.2rem);
-  letter-spacing: 0.22em;
-  text-indent: 0.22em;
-}
-
-#ui .logo-subtitle {
-  margin-bottom: 1.2rem;
-  color: var(--amber);
-  font-weight: 700;
-  letter-spacing: 0.6em;
-  text-indent: 0.6em;
-}
-
-.menu-buttons {
-  display: grid;
-  gap: 0.6rem;
-  width: 100%;
-}
-
-.setting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-}
-
-.segments {
-  display: flex;
-  border: 1px solid rgb(255 255 255 / 22%);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-#ui .segment {
-  min-height: 2.5rem;
-  padding: 0.3rem 1rem;
-  background: rgb(0 0 0 / 25%);
-}
-
-#ui .segment:focus-visible {
-  outline-offset: -3px;
-}
-
-#ui .segment[aria-pressed='true'] {
-  background: rgb(20 150 190 / 70%);
-  font-weight: 700;
-}
-
-.note {
-  font-size: 0.85rem;
 }
 
 /* Dziennik systemu na początku gry */
@@ -711,14 +586,8 @@ kbd {
   #ui .dialog-text {
     font-size: 0.95rem;
   }
-
-  #ui .logo-subtitle {
-    margin-bottom: 0.2rem;
-  }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  #ui .goal-pointer svg {
-    animation: none;
-  }
+[data-motion='reduced'] #ui .goal-pointer svg {
+  animation: none;
 }

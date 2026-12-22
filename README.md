@@ -17,9 +17,11 @@ The first chapter has a main quest and side quests. Your browser saves your prog
 | Move | Use WASD or the arrow keys. You can also click or hold the left mouse button. | Tap to move or hold your finger down to keep moving |
 | Run | Press Shift or Ctrl, or click **Run** | Tap **Run** |
 | Interact | Click an object, press E or use the number shown next to an action | Tap an object or an action button |
-| View missions | Press J | Tap the current objective at the top of the screen |
+| Open the inventory | Press I | Tap the current objective, then **Inventory** |
+| Open the Quest Log | Press J | Tap the current objective at the top of the screen |
 | Open the menu | Press Esc | Tap **Menu** |
 | Zoom | Scroll the mouse wheel | Pinch with two fingers |
+| Return to the default zoom | Press K | Not available |
 
 Hold **Shift** or **Ctrl** to run until you release the key. Tap either key to switch running on or off. If you use WASD, choose **Shift** because **Ctrl+W** can close the browser tab.
 
@@ -70,7 +72,8 @@ If your Windows laptop has two graphics cards, your browser may be using the int
 | [`src/game/animation/`](src/game/animation/) | Code that plays and blends animations. |
 | [`src/game/story/`](src/game/story/) | Quests, story items, game state and saved progress. [`places.ts`](src/game/story/places.ts) sets the item locations. |
 | [`src/i18n/`](src/i18n/) | English and Polish text. Keep the same keys in `en.ts` and `pl.ts`. |
-| [`src/ui/`](src/ui/) | Menus, settings, dialogue, missions and on-screen buttons. |
+| [`src/ui/`](src/ui/) | Main menu, inventory, Quest Log, settings, dialogue and on-screen buttons. |
+| [`src/ui/stage/`](src/ui/stage/) | The 3D scene behind the menus: Pix, projectors, beams and background. |
 | [`public/assets/`](public/assets/) | Game assets, including the [3D models](public/assets/models/). |
 | [`tests/`](tests/) | Automated tests. |
 | [`incoming/`](incoming/) | ZIP files awaiting review. Git ignores these files. |

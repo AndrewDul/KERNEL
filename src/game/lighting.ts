@@ -1,17 +1,14 @@
-import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
 import { PointLight } from '@babylonjs/core/Lights/pointLight.js';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator.js';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent.js';
-import { HDRFiltering } from '@babylonjs/core/Materials/Textures/Filtering/hdrFiltering.js';
-import { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTexture.js';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
-import { CubeMapToSphericalPolynomialTools } from '@babylonjs/core/Misc/HighDynamicRange/cubemapToSphericalPolynomial.js';
 import type { Scene } from '@babylonjs/core/scene.js';
+import { createEnvironment } from './environment.js';
 import type { LocalLight } from './layout.js';
 import type { Quality } from './quality.js';
 import { floorHalfDepth, type ViewArea } from './view.js';
@@ -116,7 +113,7 @@ export class Lighting {
     mapInView: readonly (readonly AbstractMesh[])[],
   ): Promise<Lighting> {
     const lighting = new Lighting(scene, quality, sources, mapInView);
-    scene.environmentTexture = await createNightEnvironment(scene);
+    scene.environmentTexture = await createEnvironment(scene, nightColor);
     scene.environmentIntensity = 0.5;
     return lighting;
   }
@@ -250,56 +247,6 @@ const GLOWS: readonly Glow[] = [
  * Paczka nie zawiera mapy otoczenia, a metale PBR bez odbić są czarne.
  * Powstaje więc mała mapa HDR: ciemne niebo i barwne plamy neonów przy horyzoncie.
  */
-async function createNightEnvironment(scene: Scene): Promise<RawCubeTexture> {
-  const size = 64;
-  const face = (toDirection: (s: number, t: number) => Vector3): Float32Array => {
-    const data = new Float32Array(size * size * 4);
-    for (let row = 0; row < size; row++) {
-      for (let column = 0; column < size; column++) {
-        const s = ((column + 0.5) / size) * 2 - 1;
-        const t = ((row + 0.5) / size) * 2 - 1;
-        data.set(nightColor(toDirection(s, t).normalize()), (row * size + column) * 4);
-      }
-    }
-    return data;
-  };
-  const right = face((s, t) => new Vector3(1, -t, -s));
-  const left = face((s, t) => new Vector3(-1, -t, s));
-  const up = face((s, t) => new Vector3(s, 1, t));
-  const down = face((s, t) => new Vector3(s, -1, -t));
-  const front = face((s, t) => new Vector3(s, -t, 1));
-  const back = face((s, t) => new Vector3(-s, -t, -1));
-
-  const format = Constants.TEXTUREFORMAT_RGBA;
-  const type = Constants.TEXTURETYPE_FLOAT;
-  const texture = new RawCubeTexture(
-    scene,
-    [right, left, up, down, front, back],
-    size,
-    format,
-    type,
-    true,
-    false,
-    Constants.TEXTURE_TRILINEAR_SAMPLINGMODE,
-  );
-  texture.gammaSpace = false;
-  texture.sphericalPolynomial =
-    CubeMapToSphericalPolynomialTools.ConvertCubeMapToSphericalPolynomial({
-      size,
-      right,
-      left,
-      up,
-      down,
-      front,
-      back,
-      format,
-      type,
-      gammaSpace: false,
-    });
-  await new HDRFiltering(scene.getEngine()).prefilter(texture);
-  return texture;
-}
-
 function nightColor(direction: Vector3): [number, number, number, number] {
   const sky = Math.max(0, direction.y) * 0.5 + 0.5;
   const pixel: [number, number, number, number] = [0.07 * sky, 0.1 * sky, 0.22 * sky, 1];

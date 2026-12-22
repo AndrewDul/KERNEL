@@ -1,12 +1,15 @@
 import type { QualityName } from '../game/quality.js';
+import { quests, type QuestId } from '../game/story/quests.js';
 import type { StoryState } from '../game/story/state.js';
 import type { Choice, Line, StoryUi, ToastTone } from '../game/story/storyUi.js';
 import type { TextKey, TextValues } from '../i18n/index.js';
 import { Dialog } from './dialog.js';
+import { GamePanels, type Panel } from './gamePanels.js';
 import { Hud, type GoalMark, type Prompt } from './hud.js';
 import { LockPanel } from './lockPanel.js';
 import { Menu } from './menu.js';
-import { MissionsPanel } from './missionsPanel.js';
+import type { MotionSetting } from './motion.js';
+import type { StageView } from './stage/uiStage.js';
 
 const ARROW_KEY = 'kernel-3d-arrow';
 
@@ -14,57 +17,98 @@ export interface InterfaceActions {
   toggleRun: () => void;
   save: () => void;
   newGame: () => void;
+  /** Uruchamia grę z zapisu. */
+  continueGame: () => void;
   setQuality: (name: QualityName) => void;
+}
+
+/** Pełnoekranowy widok, który zasłania świat, i napisy z projektorami. */
+export interface Screen {
+  view: StageView;
+  holograms: HTMLElement[];
+}
+
+export interface InterfaceOptions {
+  quality: QualityName;
+  hasProgress: boolean;
+  motion: MotionSetting;
+  /** Otwarto, zmieniono albo zamknięto (undefined) pełnoekranowy widok. */
+  onScreen: (screen: Screen | undefined) => void;
 }
 
 /** Cały interfejs gry nad płótnem i jego skróty klawiszowe. */
 export class GameInterface implements StoryUi {
   readonly menu: Menu;
+  readonly #root: HTMLElement;
+  readonly #state: StoryState;
   readonly #hud: Hud;
   readonly #dialog = new Dialog();
   readonly #lock = new LockPanel();
-  readonly #missions: MissionsPanel;
-  /** Uzupełniane po wczytaniu gry. */
+  readonly #panels: GamePanels;
+  readonly #onScreen: InterfaceOptions['onScreen'];
+  #isArrowOn = loadArrow();
+  /** Śledzona misja poboczna. Główną prowadzi strzałka celu. */
+  #sideQuest: QuestId | undefined;
+  #hasStarted = false;
+  /** Uzupełniane po uruchomieniu silnika. */
   actions: InterfaceActions | undefined;
 
-  constructor(
-    root: HTMLElement,
-    state: StoryState,
-    options: { quality: QualityName; hasProgress: boolean },
-  ) {
-    this.#missions = new MissionsPanel(state);
+  constructor(root: HTMLElement, state: StoryState, options: InterfaceOptions) {
+    this.#root = root;
+    this.#state = state;
+    this.#onScreen = options.onScreen;
+    const onChange = (): void => {
+      this.#updateScreen();
+    };
+    const openMenu = (): void => {
+      this.openMenu();
+    };
+    this.#panels = new GamePanels(state, {
+      openMenu,
+      onChange,
+      isTracked: (quest) => this.#isTracked(quest),
+      toggle: (quest) => {
+        this.#toggleTracking(quest);
+      },
+    });
     this.#hud = new Hud(state, {
       toggleRun: () => this.actions?.toggleRun(),
       openMissions: () => {
-        this.#missions.toggle();
+        this.#panels.open('quests');
       },
-      openMenu: () => {
-        this.menu.open('pause');
-      },
+      openMenu,
     });
-    const isArrowOn = loadArrow();
-    this.#hud.isArrowOn = isArrowOn;
     this.menu = new Menu(
       {
         play: () => {
-          this.play();
+          if (this.#hasStarted) {
+            this.play();
+          } else {
+            this.actions?.continueGame();
+          }
         },
         newGame: () => this.actions?.newGame(),
         setQuality: (name) => this.actions?.setQuality(name),
         setArrow: (isOn) => {
-          this.#hud.isArrowOn = isOn;
-          saveArrow(isOn);
+          this.#sideQuest = isOn ? undefined : this.#sideQuest;
+          this.#setArrow(isOn);
         },
-        save: () => this.actions?.save(),
+        onChange,
       },
-      { ...options, isArrowOn },
+      {
+        quality: options.quality,
+        motion: options.motion,
+        isArrowOn: () => this.#isArrowOn,
+        canContinue: () => this.#hasStarted || options.hasProgress,
+      },
     );
+    this.#updateTracking();
     this.#hud.element.hidden = true;
     root.append(
       this.#hud.element,
       this.#dialog.element,
       this.#lock.element,
-      this.#missions.element,
+      this.#panels.element,
       this.menu.element,
     );
     window.addEventListener('keydown', (event) => {
@@ -76,23 +120,31 @@ export class GameInterface implements StoryUi {
 
   /** Gracz steruje Pixem: żadne okno ani menu nie zasłania gry. */
   get isPlaying(): boolean {
-    const isCovered = [this.menu, this.#missions, this.#lock, this.#dialog].some(
+    const isCovered = [this.menu, this.#panels, this.#lock, this.#dialog].some(
       ({ isOpen }) => isOpen,
     );
-    return this.hasStarted && !isCovered;
+    return this.#hasStarted && !isCovered;
   }
 
   /** Gra się rozpoczęła. Przed startem, w menu głównym, postęp się nie zapisuje. */
   get hasStarted(): boolean {
-    return !this.#hud.element.hidden;
+    return this.#hasStarted;
   }
 
   play(): void {
     this.menu.close();
-    if (!this.hasStarted) {
+    if (!this.#hasStarted) {
+      this.#hasStarted = true;
       this.#hud.element.hidden = false;
       this.#hud.showHelp();
     }
+  }
+
+  /** Wstrzymuje grę i otwiera menu główne. Postęp zapisuje się od razu. */
+  openMenu(): void {
+    this.actions?.save();
+    this.menu.open();
+    this.#panels.close();
   }
 
   say(lines: readonly Line[]): Promise<void> {
@@ -117,7 +169,8 @@ export class GameInterface implements StoryUi {
 
   refresh(): void {
     this.#hud.refresh();
-    this.#missions.refresh();
+    this.#panels.refresh();
+    this.#updateTracking();
   }
 
   setRunning(isOn: boolean): void {
@@ -132,13 +185,69 @@ export class GameInterface implements StoryUi {
     this.#hud.setGoal(goal);
   }
 
+  #updateScreen(): void {
+    const { panel } = this.#panels;
+    let screen: Screen | undefined;
+    if (this.menu.isOpen) {
+      const { holograms } = this.menu;
+      screen = { view: holograms.length > 0 ? 'menu' : 'plain', holograms };
+    } else if (panel !== undefined) {
+      const view = panel === 'inventory' || panel === 'quests' ? panel : 'plain';
+      screen = { view, holograms: this.#panels.holograms };
+    }
+    this.#root.classList.toggle('covered', screen !== undefined);
+    this.#onScreen(screen);
+  }
+
+  #isTracked(quest: QuestId): boolean {
+    return quest === 'escape'
+      ? this.#isArrowOn && this.#sideQuest === undefined
+      : this.#sideQuest === quest;
+  }
+
+  /** Śledzenie głównej misji włącza strzałkę celu, a pobocznej zmienia cel na górze ekranu. */
+  #toggleTracking(quest: QuestId): void {
+    const isTracked = this.#isTracked(quest);
+    if (quest === 'escape') {
+      this.#sideQuest = undefined;
+      this.#setArrow(!isTracked);
+    } else {
+      this.#sideQuest = isTracked ? undefined : quest;
+      this.#updateTracking();
+    }
+  }
+
+  #setArrow(isOn: boolean): void {
+    this.#isArrowOn = isOn;
+    saveArrow(isOn);
+    this.#updateTracking();
+  }
+
+  #updateTracking(): void {
+    const side = quests(this.#state).find(({ id }) => id === this.#sideQuest);
+    const task = side?.tasks.find(({ isDone }) => !isDone);
+    if (side?.isDone !== false || task === undefined) {
+      this.#sideQuest = undefined;
+    }
+    this.#hud.isArrowOn = this.#isTracked('escape');
+    this.#hud.sideTask = this.#sideQuest === undefined ? undefined : task;
+  }
+
+  #togglePanel(panel: Panel): void {
+    if (this.#panels.panel === panel) {
+      this.#panels.close();
+    } else {
+      this.#panels.open(panel);
+    }
+  }
+
   /** Zwraca true, gdy klawisz coś zrobił w interfejsie. */
   #handleKey(code: string): boolean {
     if (code === 'Escape') {
       this.#escape();
       return true;
     }
-    if (this.menu.isOpen || !this.hasStarted) {
+    if (this.menu.isOpen || !this.#hasStarted) {
       return false;
     }
     const digit = Number(/^(?:Digit|Numpad)([1-9])$/.exec(code)?.[1] ?? 0);
@@ -156,11 +265,11 @@ export class GameInterface implements StoryUi {
       }
       return false;
     }
-    if (code === 'KeyJ') {
-      this.#missions.toggle();
+    if (code === 'KeyJ' || code === 'KeyI') {
+      this.#togglePanel(code === 'KeyJ' ? 'quests' : 'inventory');
       return true;
     }
-    if (this.#missions.isOpen) {
+    if (this.#panels.isOpen) {
       return false;
     }
     if (code === 'KeyE' || digit > 1) {
@@ -184,13 +293,13 @@ export class GameInterface implements StoryUi {
 
   #escape(): void {
     if (this.menu.isOpen) {
-      this.menu.back();
-    } else if (this.#missions.isOpen) {
-      this.#missions.toggle(false);
+      this.menu.back(this.#hasStarted);
+    } else if (this.#panels.isOpen) {
+      this.#panels.close();
     } else if (this.#lock.isOpen) {
       this.#lock.close();
-    } else if (this.hasStarted) {
-      this.menu.open('pause');
+    } else if (this.#hasStarted) {
+      this.openMenu();
     }
   }
 }

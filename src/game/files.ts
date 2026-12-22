@@ -43,10 +43,29 @@ const FILE_SIZES = {
   'Medusa.glb': 28.6,
   'Medusa_LOD1.glb': 8.9,
   'Medusa_LOD2.glb': 3.1,
+  'ui/HoloEmitter.glb': 0.77,
   ...THE_BIN_FILES,
 } as const;
 
 export type ModelFile = keyof typeof FILE_SIZES;
+
+/** Pliki pobierane przez interfejs, zanim zacznie się wczytywać świat. */
+const early = new Map<ModelFile, Promise<ArrayBuffer>>();
+
+/** Pobiera jeden plik. Świat użyje potem tych samych bajtów zamiast pobierać je drugi raz. */
+export function downloadEarly(file: ModelFile): Promise<ArrayBuffer> {
+  const started = early.get(file);
+  if (started !== undefined) {
+    return started;
+  }
+  const bytes = download(MODELS + file, () => undefined);
+  early.set(file, bytes);
+  bytes.catch(() => {
+    // Świat spróbuje pobrać plik jeszcze raz i sam zgłosi błąd.
+    early.delete(file);
+  });
+  return bytes;
+}
 
 /** Pobiera pliki w podanej kolejności i zgłasza wspólny postęp od 0 do 1. */
 export function downloadModels(
@@ -56,12 +75,20 @@ export function downloadModels(
   const total = files.reduce((sum, file) => sum + FILE_SIZES[file], 0);
   const loaded = new Map<ModelFile, number>();
   return Promise.all(
-    files.map((file) =>
-      download(MODELS + file, (bytes) => {
+    files.map(async (file) => {
+      const report = (bytes: number): void => {
         loaded.set(file, Math.min(FILE_SIZES[file], bytes / 1e6));
         onProgress([...loaded.values()].reduce((sum, size) => sum + size, 0) / total);
-      }),
-    ),
+      };
+      const started = early.get(file);
+      if (started === undefined) {
+        return download(MODELS + file, report);
+      }
+      const data = await started;
+      early.delete(file);
+      report(data.byteLength);
+      return data;
+    }),
   );
 }
 

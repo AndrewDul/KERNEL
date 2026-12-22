@@ -1,8 +1,8 @@
 import { onLanguageChange, t, type TextKey, type TextValues } from '../i18n/index.js';
-import { currentObjective } from '../game/story/quests.js';
+import { currentObjective, type Task } from '../game/story/quests.js';
 import type { StoryState } from '../game/story/state.js';
 import type { ToastTone } from '../game/story/storyUi.js';
-import { button, create, icon, setText } from './dom.js';
+import { button, create, icon, setText, translate } from './dom.js';
 
 /** Akcja dostępna w zasięgu Pixa. */
 export interface Prompt {
@@ -44,6 +44,7 @@ export class Hud {
   #offered: readonly Prompt[] = [];
   #promptKey = '';
   isArrowOn = true;
+  #sideTask: Task | undefined;
 
   constructor(state: StoryState, actions: HudActions) {
     this.#state = state;
@@ -70,17 +71,27 @@ export class Hud {
       this.#help,
       this.#prompts,
     );
-    const translate = (): void => {
+    const nameMenu = (): void => {
       menu.setAttribute('aria-label', t('hud.menu'));
     };
-    translate();
-    onLanguageChange(translate);
+    nameMenu();
+    onLanguageChange(nameMenu);
     this.refresh();
   }
 
   refresh(): void {
-    const { key, values } = currentObjective(this.#state);
-    setText(this.#objective, key, values);
+    const { key, values } = this.#sideTask ?? currentObjective(this.#state);
+    const progress = this.#sideTask?.progress;
+    translate(this.#objective, () => {
+      const count = progress === undefined ? '' : ` (${String(progress.n)}/${String(progress.total)})`;
+      this.#objective.textContent = t(key, values) + count;
+    });
+  }
+
+  /** Cel śledzonej misji pobocznej. Bez niego widać najbliższy krok misji głównej. */
+  set sideTask(task: Task | undefined) {
+    this.#sideTask = task;
+    this.refresh();
   }
 
   showHelp(): void {

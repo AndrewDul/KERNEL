@@ -81,6 +81,8 @@ const EDGE_CELLS = 2;
 
 export interface Game {
   update: (elapsed: number) => void;
+  /** Wstrzymuje świat pod pełnoekranowym interfejsem. Wznawia go następne `update`. */
+  pause: () => void;
   toggleRun: () => void;
   save: () => void;
   dispose: () => void;
@@ -429,6 +431,9 @@ export async function createGame(
       onZoom: (factor) => {
         rig.zoomBy(factor, aspect());
       },
+      onZoomReset: () => {
+        rig.resetZoom();
+      },
     });
 
     // Stopy trzeba ustawić po obliczeniu animacji, a przed przygotowaniem szkieletu.
@@ -559,8 +564,21 @@ export async function createGame(
       ...props.meshes,
       ...devices.meshes,
     ]);
+    let isPaused = false;
     return {
-      update,
+      update: (elapsed) => {
+        if (isPaused) {
+          isPaused = false;
+          // Bez tego klipy przeskoczyłyby o cały czas spędzony w menu.
+          scene.resetLastAnimationTimeFrame();
+        }
+        update(elapsed);
+      },
+      pause: () => {
+        isPaused = true;
+        input.isActive = false;
+        ui.setPrompts([]);
+      },
       toggleRun: () => {
         input.isRunLocked = !input.isRunLocked;
       },

@@ -4,9 +4,28 @@ import { BLOCK_COUNT, CAT_COUNT, type StoryState } from './state.js';
 /** Miejsca i postacie, do których prowadzi strzałka celu. */
 export type GoalId = 'mol' | 'note' | 'guardian' | 'plate' | 'block' | 'container' | 'module';
 
+/** Licznik zadania, na przykład 1 z 3 bloków danych. */
+export interface Progress {
+  n: number;
+  total: number;
+}
+
 export interface Task {
   key: TextKey;
   values?: TextValues;
+  isDone: boolean;
+  progress?: Progress;
+}
+
+export type QuestId = 'escape' | 'cats' | 'file';
+
+/** Misja z dziennika misji: nazwa, opis i cele, o których Pix już wie. */
+export interface Quest {
+  id: QuestId;
+  kind: 'main' | 'side';
+  title: TextKey;
+  description: TextKey;
+  tasks: Task[];
   isDone: boolean;
 }
 
@@ -66,7 +85,7 @@ export function mainTasks(story: StoryState): Task[] {
     if (!story.frag2) {
       tasks.push({
         key: 'task.blocks',
-        values: { n: story.blocksPlaced.length },
+        progress: { n: story.blocksPlaced.length, total: BLOCK_COUNT },
         isDone: story.blocksPlaced.length >= BLOCK_COUNT,
       });
     }
@@ -88,7 +107,7 @@ export function sideTasks(story: StoryState): Task[] {
   if (story.catQuest) {
     tasks.push({
       key: 'side.cats',
-      values: { n: story.catsHome.length },
+      progress: { n: story.catsHome.length, total: CAT_COUNT },
       isDone: story.catsDone,
     });
     if (story.catsFollow.length > 0) {
@@ -106,6 +125,47 @@ export function sideTasks(story: StoryState): Task[] {
     );
   }
   return tasks;
+}
+
+const CAT_TASKS: ReadonlySet<TextKey> = new Set<TextKey>(['side.cats', 'side.catsFollow']);
+
+/** Misje w kolejności z dziennika. Poboczne pojawiają się dopiero, gdy Pix je dostanie. */
+export function quests(story: StoryState): Quest[] {
+  const side = sideTasks(story);
+  const cats = side.filter(({ key }) => CAT_TASKS.has(key));
+  const file = side.filter(({ key }) => !CAT_TASKS.has(key));
+  const list: Quest[] = [
+    {
+      id: 'escape',
+      kind: 'main',
+      title: 'quest.escape',
+      // Cel ucieczki zdradza dopiero pierwsza rozmowa z Mólem.
+      description: story.talkedMol ? 'quest.escapeDesc' : 'quest.escapeStart',
+      tasks: mainTasks(story),
+      isDone: story.returned,
+    },
+  ];
+  if (cats.length > 0) {
+    list.push({
+      id: 'cats',
+      kind: 'side',
+      title: 'quest.cats',
+      description: 'quest.catsDesc',
+      tasks: cats,
+      isDone: story.catsDone,
+    });
+  }
+  if (file.length > 0) {
+    list.push({
+      id: 'file',
+      kind: 'side',
+      title: 'quest.file',
+      description: 'quest.fileDesc',
+      tasks: file,
+      isDone: story.fileFixed,
+    });
+  }
+  return list;
 }
 
 /** Podpowiedź Móla dopasowana do miejsca, w którym utknął gracz. */
@@ -138,19 +198,29 @@ export interface Item {
   description: TextKey;
   values?: TextValues;
   count: number;
-  /** Obrazek z katalogu assets/icons. Większość przedmiotów ma tylko opis. */
+  /** Obrazek z katalogu assets/icons. */
   icon?: string;
 }
 
 /** Tyle różnych przedmiotów mieści plecak Pixa. */
 export const INVENTORY_SLOTS = 12;
-const ICONS: Readonly<Record<string, string>> = { book: 'book128.png' };
+const ICONS: Readonly<Record<string, string>> = {
+  battery: 'battery.png',
+  frag1: 'frag1.png',
+  frag2: 'frag2.png',
+  block: 'block.png',
+  cursor: 'cursor.png',
+  notes: 'notes.png',
+  book: 'book128.png',
+  module: 'module.png',
+};
 
 /** Czy Pix ma wolne miejsce i wolne ręce na nową rzecz. */
 export function hasRoom(story: StoryState): boolean {
   return story.carriedBlock === null && inventory(story).length < INVENTORY_SLOTS;
 }
 
+/** Przedmioty w plecaku. Bity to waluta, więc nie zajmują miejsca. */
 export function inventory(story: StoryState): Item[] {
   const items: Item[] = [];
   const add = (isOwned: boolean, name: string, count = 1, values?: TextValues): void => {
@@ -174,6 +244,5 @@ export function inventory(story: StoryState): Item[] {
   add(story.hasCursor, 'cursor');
   add(story.hasBook, 'book');
   add(story.batteries > 0, 'battery', story.batteries);
-  add(story.bits > 0, 'bits', story.bits);
   return items;
 }

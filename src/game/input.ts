@@ -42,6 +42,8 @@ export function keyboardDirection(pressed: ReadonlySet<string>): ScreenDirection
 /** Bieg trwa, dopóki klawisz jest wciśnięty. Krótsze naciśnięcie włącza albo wyłącza go na stałe. */
 const RUN_KEYS = new Set(['ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight']);
 const TAP_TIME = 250;
+/** Przywraca domyślną odległość kamery. */
+const ZOOM_RESET_KEY = 'KeyK';
 
 export interface Point {
   x: number;
@@ -55,6 +57,11 @@ export interface PointerActions {
   onCancel: () => void;
   /** Mnożnik wysokości kadru: poniżej 1 przybliża, powyżej 1 oddala. */
   onZoom: (factor: number) => void;
+}
+
+export interface InputActions extends PointerActions {
+  /** Powrót kamery do domyślnej odległości. */
+  onZoomReset: () => void;
 }
 
 /** Po tylu sekundach albo pikselach przytrzymanie zamienia się w ciągłe prowadzenie. */
@@ -172,9 +179,9 @@ export class GameInput {
   #isActive = true;
   #runPressedAt = 0;
 
-  constructor(canvas: HTMLCanvasElement, actions: PointerActions) {
+  constructor(canvas: HTMLCanvasElement, actions: InputActions) {
     this.#gestures = new PointerGestures(actions);
-    this.#listenToKeyboard();
+    this.#listenToKeyboard(actions);
     this.#listenToPointers(canvas, actions);
   }
 
@@ -215,7 +222,7 @@ export class GameInput {
     this.#listeners.abort();
   }
 
-  #listenToKeyboard(): void {
+  #listenToKeyboard(actions: InputActions): void {
     const { signal } = this.#listeners;
     window.addEventListener(
       'keydown',
@@ -233,6 +240,13 @@ export class GameInput {
           // Z wciśniętym Ctrl Pix biegnie, więc skróty przeglądarki z WASD nie działają w grze.
           this.#pressed.add(event.code);
           event.preventDefault();
+        } else if (
+          event.code === ZOOM_RESET_KEY &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey
+        ) {
+          actions.onZoomReset();
         }
       },
       { signal },

@@ -119,6 +119,11 @@ export class CameraRig {
     this.#wantedHeight = clampZoom(this.#wantedHeight * factor, aspect);
   }
 
+  /** Płynnie wraca do odległości, z którą zaczyna się gra. */
+  resetZoom(): void {
+    this.#wantedHeight = ZOOM.start;
+  }
+
   /** Na czas scenki przejmuje kadr. Undefined oddaje go graczowi. */
   frame(shot: Shot | undefined): void {
     this.#shot = shot;

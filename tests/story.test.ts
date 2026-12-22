@@ -9,10 +9,12 @@ import {
   currentObjective,
   inventory,
   mainTasks,
+  quests,
   sideTasks,
 } from '../src/game/story/quests.js';
 import { newStory, parseStory } from '../src/game/story/state.js';
 import { Trail } from '../src/game/story/trail.js';
+import { chooseReducedMotion } from '../src/ui/motion.js';
 
 const placeholders = (text: string): string[] => (text.match(/\{\w+\}/g) ?? []).sort();
 
@@ -122,5 +124,47 @@ describe('koty idące za Pixem', () => {
     // Droga jest zapisywana co 20 cm, więc kot lekko ścina zakręt.
     expect(Math.abs(far.x - 9)).toBeLessThan(0.1);
     expect(far.z).toBeCloseTo(0, 1);
+  });
+});
+
+describe('dziennik misji i plecak', () => {
+  it('na początku zna tylko główną misję i nie zdradza jej celu', () => {
+    const list = quests(newStory(() => 0.5));
+    expect(list.map(({ id }) => id)).toEqual(['escape']);
+    expect(list[0]?.description).toBe('quest.escapeStart');
+    expect(list[0]?.tasks).toHaveLength(1);
+  });
+
+  it('dzieli zadania na misje i liczy postęp', () => {
+    const story = newStory(() => 0.5);
+    Object.assign(story, {
+      talkedMol: true,
+      frag1: true,
+      blocksPlaced: [0],
+      catQuest: true,
+      catsHome: ['CAT_01', 'CAT_02'],
+      fileFound: true,
+    });
+    const [escape, cats, file] = quests(story);
+    expect(escape?.tasks.find(({ key }) => key === 'task.blocks')?.progress?.n).toBe(1);
+    expect(cats?.tasks[0]?.progress).toEqual({ n: 2, total: 6 });
+    expect(file?.tasks.map(({ isDone }) => isDone)).toEqual([true, false]);
+    expect([escape, cats, file].some((quest) => quest?.isDone)).toBe(false);
+    story.returned = true;
+    story.catsDone = true;
+    story.fileFixed = true;
+    expect(quests(story).every(({ isDone }) => isDone)).toBe(true);
+  });
+
+  it('bity nie zajmują miejsca w plecaku', () => {
+    const story = newStory(() => 0.5);
+    story.bits = 15;
+    expect(inventory(story)).toEqual([]);
+  });
+
+  it('wybór gracza ma pierwszeństwo przed systemowym ograniczeniem ruchu', () => {
+    expect(chooseReducedMotion(null, true)).toBe(true);
+    expect(chooseReducedMotion('full', true)).toBe(false);
+    expect(chooseReducedMotion('reduced', false)).toBe(true);
   });
 });

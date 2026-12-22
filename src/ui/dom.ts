@@ -12,6 +12,19 @@ export function create<Tag extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+let usesKeyboard = false;
+window.addEventListener('keydown', () => (usesKeyboard = true), true);
+window.addEventListener('pointerdown', () => (usesKeyboard = false), true);
+
+/** Przenosi zaznaczenie po zmianie widoku. Bez klawiatury nic nie jest zaznaczone na zapas. */
+export function moveFocus(element: HTMLElement | null | undefined): void {
+  if (usesKeyboard) {
+    element?.focus({ preventScroll: true });
+  } else if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
+
 const labels = new Map<HTMLElement, () => void>();
 onLanguageChange(() => {
   for (const [element, render] of labels) {
@@ -23,17 +36,21 @@ onLanguageChange(() => {
   }
 });
 
+/** Wywołuje `render` teraz i po każdej zmianie języka, dopóki element jest na stronie. */
+export function translate(element: HTMLElement, render: () => void): void {
+  render();
+  labels.set(element, render);
+}
+
 /** Wpisuje tekst i odświeża go po zmianie języka, dopóki element jest na stronie. */
 export function setText<Target extends HTMLElement>(
   element: Target,
   key: TextKey,
   values?: TextValues,
 ): Target {
-  const render = (): void => {
+  translate(element, () => {
     element.textContent = t(key, values);
-  };
-  render();
-  labels.set(element, render);
+  });
   return element;
 }
 
