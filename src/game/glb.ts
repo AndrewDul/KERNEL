@@ -18,7 +18,7 @@ export interface GltfNode {
   translation?: number[];
   rotation?: number[];
   scale?: number[];
-  extras?: { role?: string; group_id?: string };
+  extras?: { role?: string; group_id?: string; sector_path?: string };
 }
 
 interface GltfPrimitive {
@@ -61,12 +61,14 @@ export function editGlb(
 }
 
 /**
- * Sam kształt modelu: bez tekstur i animacji. Służy wariantom LOD, które korzystają
+ * Sam kształt modelu: bez tekstur i zwykle bez animacji. Służy wariantom LOD, które korzystają
  * z materiałów i szkieletu głównego pliku.
  */
-export function shapeOnly(source: ArrayBuffer): Uint8Array {
+export function shapeOnly(source: ArrayBuffer, keepsAnimations = false): Uint8Array {
   return editGlb(source, (document) => {
-    delete document.animations;
+    if (!keepsAnimations) {
+      delete document.animations;
+    }
     for (const material of document.materials ?? []) {
       delete material.pbrMetallicRoughness?.baseColorTexture;
       delete material.pbrMetallicRoughness?.metallicRoughnessTexture;

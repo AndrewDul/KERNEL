@@ -3,11 +3,13 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { BodyPoser, createBodyPose, isNeutral } from './animation/bodyPose.js';
+import { canReach } from './animation/tail.js';
 import type { Atmosphere } from './atmosphere.js';
 import { Legs, PIX_RUN_STEP, PIX_STEP, updateMatrices, type FloorHeight } from './legs.js';
 import { WALK_SPEED } from './movement.js';
@@ -99,10 +101,14 @@ export class Character {
         PIX_STEP,
         size,
       );
-      this.#poser = new BodyPoser(this.node, nodes, (metres) => {
-        this.#body.position.y -= metres;
-      });
+      this.#poser = new BodyPoser(this.node, nodes);
     }
+  }
+
+  /** Czy przewód sięga z obecnej postawy do podanego miejsca wtyczki. */
+  canPlugReach(point: Vector3): boolean {
+    const tail = this.#poser?.tail;
+    return tail !== undefined && canReach(tail.base, point, tail.lengths);
   }
 
   /** Zarys za zasłoną. Przy meblach zbędny, bo prześwitywałby przez krzesło i blat. */

@@ -58,13 +58,22 @@ export class LodSwitch {
   constructor(levels: readonly (readonly AbstractMesh[])[], limits: readonly number[]) {
     this.#levels = levels;
     this.#limits = levels.length > 1 ? limits.slice(1 - levels.length) : [];
+    // Model, który od początku jest poza kadrem, też ma się nie rysować.
+    for (const mesh of levels.flat()) {
+      mesh.setEnabled(false);
+    }
   }
 
   get level(): number {
     return this.#level;
   }
 
-  update(pixels: number): void {
+  /** Bez wielkości (undefined) żaden wariant się nie rysuje, bo model jest poza kadrem. */
+  update(pixels: number | undefined): void {
+    if (pixels === undefined) {
+      this.#show(-1);
+      return;
+    }
     let wanted = this.#limits.findIndex((limit, index) => {
       const isCurrent = this.#level >= 0 && this.#level <= index;
       return pixels >= (isCurrent ? limit * HYSTERESIS : limit);
@@ -72,6 +81,10 @@ export class LodSwitch {
     if (wanted < 0) {
       wanted = this.#levels.length - 1;
     }
+    this.#show(wanted);
+  }
+
+  #show(wanted: number): void {
     if (wanted === this.#level) {
       return;
     }

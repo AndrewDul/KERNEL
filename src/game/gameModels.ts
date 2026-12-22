@@ -8,6 +8,7 @@ import { MODEL_FILES } from './models.js';
 import type { CatId } from './population.config.js';
 import type { PopulationModels } from './population.js';
 import type { Quality } from './quality.js';
+import { parseTheBin, theBinFiles, type TheBinModels } from './theBinModels.js';
 
 export interface GameModels {
   map: AssetContainer;
@@ -19,6 +20,10 @@ export interface GameModels {
   container: AssetContainer;
   restoreModule: AssetContainer;
   workstation: WorkstationModels;
+  /** Meble i przedmioty domu Móla w jednym pliku. */
+  home: AssetContainer;
+  /** Sterty i urządzenia The Bin. */
+  theBin: TheBinModels;
 }
 
 /** Pobiera i przygotowuje wszystkie modele dla wybranej jakości. Każdy plik tylko raz. */
@@ -44,7 +49,9 @@ export async function loadGameModels(
     'MH_Computer.glb',
     'MH_Lamp.glb',
     'MH_Mug.glb',
+    quality.home,
     ...medusa,
+    ...theBinFiles(quality),
   ]);
   const files = await downloadModels([...names], onProgress);
   const downloaded = new Map([...names].map((name, index) => [name, files[index]]));
@@ -70,12 +77,14 @@ export async function loadGameModels(
       parse('Restore_Module.glb'),
       Promise.all(medusa.map(parse)),
     ]);
-  const [desk, chair, computer, lamp, mug] = await Promise.all([
+  const [desk, chair, computer, lamp, mug, home, theBin] = await Promise.all([
     parse('MH_Desk.glb'),
     parse('MH_Chair.glb'),
     parse('MH_Computer.glb'),
     parse('MH_Lamp.glb'),
     parse('MH_Mug.glb'),
+    parse(quality.home),
+    parseTheBin(scene, quality, bytesOf),
   ]);
   const parseShape = (name: ModelFile): Promise<AssetContainer> =>
     parseModel(shapeOnly(bytesOf(name)), scene);
@@ -105,5 +114,7 @@ export async function loadGameModels(
     container,
     restoreModule,
     workstation: { desk, chair, computer, lamp, mug },
+    home,
+    theBin,
   };
 }

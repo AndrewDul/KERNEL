@@ -20,6 +20,7 @@ import type { Shot } from '../cameraRig.js';
 import type { Interactions } from '../interactions.js';
 import { isInside, type Cave, type LocalLight } from '../layout.js';
 import type { Vec2 } from '../movement.js';
+import type { Cat } from '../npc/cat.js';
 import type { CatId } from '../population.config.js';
 import type { Population } from '../population.js';
 import type { RestoreContainer } from '../props/restoreContainer.js';
@@ -51,6 +52,8 @@ export interface StoryWorld {
   /** Koniec przewodu Pixa. */
   plug: () => Vector3;
   setLight: (light: LocalLight, isOn: boolean) => void;
+  /** Kot zamieszkał u Móla i dostaje legowisko. Z `isAsleep` już w nim śpi. */
+  welcomeCat: (cat: Cat, isAsleep: boolean) => void;
   /** Ustawia kadr scenki. Bez ujęcia wraca widok gracza. */
   frame: (shot?: Shot) => void;
 }
@@ -117,7 +120,7 @@ export class Story {
       useDrawer: (index) => this.#useDrawer(index),
       nextDrawer: () => this.#nextDrawer,
       run: (action) => {
-        void this.#run(action);
+        void this.run(action);
       },
     });
   }
@@ -148,7 +151,7 @@ export class Story {
     }
     const isHome = home.rooms.some((room) => isInside(room, walker.x, walker.z, -0.4));
     if (isHome && this.state.catsFollow.length > 0) {
-      void this.#run(() => this.#deliverCats());
+      void this.run(() => this.#deliverCats());
       return;
     }
     this.#untilSave -= dt;
@@ -206,6 +209,8 @@ export class Story {
       const corner = this.#catCorner(id);
       cat.moveTo(corner);
       cat.settle(corner);
+      // Po wczytaniu gry co drugi kot śpi, a reszta chodzi po pokojach.
+      this.#world.welcomeCat(cat, state.catsHome.indexOf(id) % 2 === 0);
     }
     for (const id of state.catsFollow) {
       population.cat(id).moveTo(director.puppet.walker);
@@ -214,7 +219,7 @@ export class Story {
   }
 
   /** Wykonuje jedną akcję naraz i zapisuje postęp po jej zakończeniu. */
-  async #run(action: () => Promise<void>): Promise<void> {
+  async run(action: () => Promise<void>): Promise<void> {
     if (this.#isBusy) {
       return;
     }
@@ -533,7 +538,9 @@ export class Story {
     state.catsFollow = [];
     for (const id of arrived) {
       state.catsHome.push(id);
-      population.cat(id).settle(this.#catCorner(id));
+      const cat = population.cat(id);
+      cat.settle(this.#catCorner(id));
+      this.#world.welcomeCat(cat, false);
     }
     population.refreshMoving();
     population.mol.attend(director.puppet.walker);

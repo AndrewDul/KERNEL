@@ -484,6 +484,19 @@ kbd {
   gap: 0.1rem;
 }
 
+.items .has-icon {
+  grid-template-columns: 3.4rem 1fr;
+  column-gap: 0.75rem;
+  align-items: center;
+}
+
+.items .item-icon {
+  grid-row: span 2;
+  width: 3.4rem;
+  height: 3.4rem;
+  object-fit: contain;
+}
+
 .items .muted {
   font-size: 0.88rem;
 }

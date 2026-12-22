@@ -10,9 +10,10 @@ import type { Atmosphere } from './atmosphere.js';
 import { isInside, isInsideCave, type Cave } from './layout.js';
 import { MeshMerger } from './meshMerger.js';
 import { NavGrid } from './navGrid.js';
+import { isReplacedCollision, zoneSolids, type ScrapZone } from './scrap/zones.js';
 import { SurfacePlugin } from './surfaceMaterial.js';
 import { SurfaceMap } from './surfaceMap.js';
-import { floorHalfDepth, planeOffset, type ViewArea } from './view.js';
+import { isNearFrame, type ViewArea } from './view.js';
 
 interface GltfExtras {
   role?: string;
@@ -31,8 +32,7 @@ function extrasOf(node: Node): GltfExtras {
 
 /** Czas zanikania dachu i elementów zasłaniających wnętrze, w sekundach. */
 const FADE_TIME = 0.45;
-/** Zapas w metrach poza kadrem. Przy ruchu kamery lista obiektów zmienia się rzadziej. */
-const CULL_MARGIN = 5;
+/** Lista obiektów zmienia się dopiero po takim ruchu kamery, w metrach. */
 const CULL_STEP = 2;
 const SURFACE_AREA = { minX: -64, minZ: -64, size: 128, cells: 640 } as const;
 /**
@@ -116,7 +116,7 @@ export class BinWorld {
       if (all === undefined) {
         continue;
       }
-      const group = extrasOf(node).group_id ?? '';
+      const { group_id: group = '' } = extrasOf(node);
       const parts = [node, ...node.getChildMeshes()].filter(
         (part): part is Mesh => part instanceof Mesh && part.getTotalVertices() > 0,
       );
@@ -262,37 +262,28 @@ export class BinWorld {
       return;
     }
     this.#culled = { ...view };
-    const halfWidth = view.halfWidth + CULL_MARGIN;
-    const halfDepth = floorHalfDepth(view) + CULL_MARGIN;
-    const isVisible = (x: number, y: number, z: number, radius: number): boolean => {
-      const { right, up } = planeOffset(view, x, y, z);
-      // W odbiciu przedmiot o wysokości y widać tak, jakby był na wysokości −y.
-      const mirrored = up - Math.max(0, y) * 2 * Math.SQRT2;
-      return (
-        Math.abs(right) < halfWidth + radius &&
-        mirrored < halfDepth + radius * 2 &&
-        up > -halfDepth - radius * 2
-      );
-    };
-
     this.inView.length = 0;
     for (const { mesh, center, radius } of this.#static) {
-      if (mesh.isEnabled() && isVisible(center.x, center.y, center.z, radius)) {
+      if (mesh.isEnabled() && isNearFrame(view, center, radius)) {
         this.inView.push(mesh);
       }
     }
   }
 }
 
-/** Buduje siatkę ruchu z pliku The_Bin_Collision.glb. */
-export function createNavGrid(container: AssetContainer, size: number): NavGrid {
+/** Buduje siatkę ruchu z pliku The_Bin_Collision.glb i brył stert w strefach Z01–Z17. */
+export function createNavGrid(
+  container: AssetContainer,
+  size: number,
+  zones: readonly ScrapZone[],
+): NavGrid {
   const walk: number[] = [];
   const solid: number[] = [];
   const point = new Vector3();
   for (const mesh of container.meshes) {
     const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
     const indices = mesh.getIndices();
-    if (positions === null || indices === null) {
+    if (positions === null || indices === null || isReplacedCollision(mesh.name)) {
       continue;
     }
     const matrix = mesh.computeWorldMatrix(true);
@@ -307,6 +298,9 @@ export function createNavGrid(container: AssetContainer, size: number): NavGrid 
       );
       target.push(point.x, point.y, point.z);
     }
+  }
+  for (const value of zoneSolids(zones)) {
+    solid.push(value);
   }
   return new NavGrid(
     { walk: new Float32Array(walk), solid: new Float32Array(solid) },

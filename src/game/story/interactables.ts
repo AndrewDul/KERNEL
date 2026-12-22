@@ -96,6 +96,11 @@ function addCharacters(
     pickRadius: 0.5 * MOL,
     reach: 1.7 * REACH,
     get approach() {
+      const { talkSpot } = mol;
+      if (talkSpot !== undefined) {
+        const yaw = Math.atan2(molPlace.x - talkSpot.x, molPlace.z - talkSpot.z);
+        return { ...talkSpot, yaw };
+      }
       if (!mol.isAtDesk) {
         return beside(walker, molPlace, TALK_DISTANCE);
       }

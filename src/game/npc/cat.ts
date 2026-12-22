@@ -18,7 +18,9 @@ import { LodSwitch } from '../sharedBody.js';
 import { isInFrame, type ViewArea } from '../view.js';
 import type { CatBodies } from './catBodies.js';
 import { CatBehaviour, type CatActivity } from './catBehaviour.js';
+import { sleepInNest, type CatNest } from './catNest.js';
 import { Stroller } from './stroller.js';
+import type { Script } from '../animation/script.js';
 
 /** Klip dla każdego zajęcia. */
 const CLIPS: Readonly<Record<CatActivity, string>> = {
@@ -73,13 +75,19 @@ const HIDDEN_STEP = 0.1;
 /** Margines kadru w metrach: obejmuje odbicie kota i szybkie przesunięcie kamery. */
 const VIEW_MARGIN = 2 * SIZE;
 
+/** Przerwy między drzemkami w legowisku i ich długość w sekundach. */
+const NEST_EVERY = [24, 70] as const;
+const NEST_TIME = [22, 60] as const;
+
 /** Tworzy chód kota po jego obszarze. Osobno, bo testy sprawdzają go bez modelu. */
 export function createCatLife(
   config: CatConfig,
   random: Random,
   grid: NavGrid,
   pathfinder: Pathfinder,
-): { stroller: Stroller; behaviour: CatBehaviour } {
+): { stroller: Stroller; behaviour: CatBehaviour; roam: { isFree: boolean } } {
+  // W drodze do legowiska kot może wyjść poza swój obszar.
+  const roam = { isFree: false };
   const { x, z } = config.home;
   let territory = (): Territory => config.home;
   const isInside = (px: number, pz: number): boolean => {
@@ -94,11 +102,12 @@ export function createCatLife(
     (px, pz) =>
       grid.clearance(px, pz) >= CAT_MOTION.clearance &&
       // Po zmianie obszaru kot jest jeszcze poza nim i musi móc do niego dojść.
-      (isInside(px, pz) || !isInside(stroller.walker.x, stroller.walker.z)),
+      (roam.isFree ||
+        isInside(px, pz) || !isInside(stroller.walker.x, stroller.walker.z)),
   );
   const behaviour = new CatBehaviour(config, random, stroller);
   territory = () => behaviour.territory;
-  return { stroller, behaviour };
+  return { stroller, behaviour, roam };
 }
 
 /** Jeden z kotów Kosza. Każdy ma własny szkielet, stan i rytm dnia. */
@@ -125,6 +134,12 @@ export class Cat {
   #activity: CatActivity = 'idle';
   #stillFor = 0;
   #isHeld = false;
+  readonly #roam: { isFree: boolean };
+  #nest: CatNest | undefined;
+  /** Trwający pobyt w legowisku. */
+  #ritual: Script | undefined;
+  #untilNest = 0;
+  #lift = 0;
 
   constructor(
     config: CatConfig,
@@ -145,6 +160,7 @@ export class Cat {
     const life = createCatLife(config, this.#random, grid, pathfinder);
     this.stroller = life.stroller;
     this.behaviour = life.behaviour;
+    this.#roam = life.roam;
     this.obstacle = { x: config.home.x, z: config.home.z, radius: 0.16 * SIZE };
     this.#mixer = new ClipMixer(bodies.clips, nodesByName([this.#node]));
     this.#mixer.play(CLIPS[this.behaviour.activity], { fade: 0, phase: this.#random() });
@@ -163,6 +179,25 @@ export class Cat {
     return this.#place !== undefined;
   }
 
+  get isInNest(): boolean {
+    return this.#ritual !== undefined;
+  }
+
+  /** Daje kotu własne legowisko. Z `isAsleep` kot już w nim śpi, na przykład po wczytaniu. */
+  moveIn(nest: CatNest, isAsleep: boolean): void {
+    this.#nest = nest;
+    this.#untilNest = between(this.#random, [4, NEST_EVERY[0]]);
+    if (isAsleep) {
+      this.stroller.stop();
+      this.#ritual = this.#sleep(nest, true);
+    }
+  }
+
+  /** Wysyła kota do legowiska przy najbliższej okazji. */
+  napSoon(): void {
+    this.#untilNest = 0;
+  }
+
   /** Kot idzie za Pixem do miejsca podawanego przez `place`. */
   follow(place: () => Vec2): void {
     this.stroller.stop();
@@ -174,6 +209,7 @@ export class Cat {
   /** Zatrzymuje kota na czas głaskania. */
   hold(isHeld: boolean): void {
     this.#isHeld = isHeld;
+    this.#roam.isFree = false;
     this.stroller.stop();
   }
 
@@ -204,8 +240,15 @@ export class Cat {
     const dt = Math.min(this.#pending, HIDDEN_STEP);
     this.#pending = 0;
 
-    if (this.#place === undefined) {
-      if (!this.#isHeld) {
+    if (this.#ritual !== undefined) {
+      if (this.#ritual.next(dt).done === true) {
+        this.#ritual = undefined;
+        this.#lift = 0;
+        this.#untilNest = between(this.#random, NEST_EVERY);
+      }
+      this.#mixer.advance(dt);
+    } else if (this.#place === undefined) {
+      if (!this.#isHeld && !this.#headForNest(dt)) {
         this.behaviour.update(dt, this.#mixer.isFinished);
       }
       this.stroller.update(dt, isVisible ? undefined : HIDDEN_STEP);
@@ -223,11 +266,74 @@ export class Cat {
     this.obstacle.z = walker.z;
     this.#node.setEnabled(isVisible);
     if (isVisible) {
-      this.#node.position.set(walker.x, walker.y, walker.z);
-      this.#node.rotation.set(this.#slope(dt), walker.yaw, 0);
+      this.#node.position.set(walker.x, walker.y + this.#lift, walker.z);
+      this.#node.rotation.set(this.#lift > 0 ? 0 : this.#slope(dt), walker.yaw, 0);
       this.#lod.update((HEIGHT * pixelsHigh) / (view.halfHeight * 2));
       this.#mixer.apply();
     }
+  }
+
+  /** Co jakiś czas prowadzi kota do legowiska. Zwraca true, gdy kot właśnie tam idzie. */
+  #headForNest(dt: number): boolean {
+    const nest = this.#nest;
+    if (nest === undefined) {
+      return false;
+    }
+    const { stroller, behaviour } = this;
+    const { walker } = stroller;
+    if (this.#roam.isFree) {
+      if (stroller.isMoving) {
+        return true;
+      }
+      this.#roam.isFree = false;
+      if (Math.hypot(nest.approach.x - walker.x, nest.approach.z - walker.z) < 0.5) {
+        this.#ritual = this.#sleep(nest, false);
+      } else {
+        this.#untilNest = 6;
+      }
+      behaviour.rest();
+      return false;
+    }
+    this.#untilNest -= dt;
+    if (this.#untilNest > 0 || behaviour.activity !== 'idle' || stroller.isMoving) {
+      return false;
+    }
+    this.#roam.isFree = true;
+    if (!stroller.goTo(nest.approach)) {
+      this.#roam.isFree = false;
+      this.#untilNest = 5;
+      return false;
+    }
+    stroller.gait.speed = CAT_MOTION.walkSpeed;
+    behaviour.walk();
+    return true;
+  }
+
+  #sleep(nest: CatNest, isAsleep: boolean): Script {
+    const { walker } = this.stroller;
+    return sleepInNest(
+      {
+        walker,
+        setLift: (metres) => {
+          this.#lift = metres;
+        },
+        play: (clip, options) => {
+          // Ruchy scenki grają raz, bo następny zaczyna się dopiero po końcu poprzedniego.
+          this.#mixer.play(clip, { loop: false, ...options });
+        },
+        overlay: (clip) => {
+          this.#mixer.overlay(clip);
+        },
+        isClipDone: () => this.#mixer.isFinished,
+        random: this.#random,
+        isHeld: () => this.#isHeld,
+        walkSpeed: CAT_MOTION.walkSpeed,
+        pawSpeed: PAW_SPEED.WALK,
+      },
+      nest,
+      between(this.#random, NEST_TIME),
+      isAsleep,
+    );
   }
 
   /** Dogania swoje miejsce za Pixem. Zwraca prędkość w m/s. */

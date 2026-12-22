@@ -1,0 +1,266 @@
+/// <reference types="node" />
+import { readFile } from 'node:fs/promises';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader.js';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { Scene } from '@babylonjs/core/scene.js';
+import '@babylonjs/loaders/glTF/2.0/index.js';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { canReach, layTail } from '../src/game/animation/tail.js';
+import { editGlb } from '../src/game/glb.js';
+import { EscapeLink, isCrossed, isSeated, READY_AT } from '../src/game/home/escapeLink.js';
+import { HOME_LAYOUT, NEST_APPROACH, nestOf } from '../src/game/home/homeLayout.js';
+import { HomeRoom } from '../src/game/home/homeRoom.js';
+import { createDeskStructure } from '../src/game/home/workstation.js';
+import { pluggedPose, plugPins, socketPins } from '../src/game/home/panelScripts.js';
+import { Reservations } from '../src/game/home/reservations.js';
+import type { BinLayout } from '../src/game/layout.js';
+import { GAME_SCALE } from '../src/game/gameScale.js';
+import { PIX_RADIUS, type Vec2 } from '../src/game/movement.js';
+import type { NavGrid } from '../src/game/navGrid.js';
+import { CAT_MOTION } from '../src/game/population.config.js';
+import { Pathfinder } from '../src/game/pathfinder.js';
+import { hasRoom, inventory } from '../src/game/story/quests.js';
+import { newStory, parseStory } from '../src/game/story/state.js';
+import { PLACES } from '../src/game/story/places.js';
+import type { ViewArea } from '../src/game/view.js';
+import { createNavGrid } from '../src/game/world.js';
+import { ZONES } from './zones.js';
+
+const MODELS = new URL('../public/assets/models/', import.meta.url);
+const CATS = ['CAT_01', 'CAT_02', 'CAT_03', 'CAT_04', 'CAT_05', 'CAT_06'];
+/** Kadr, w którym nic nie jest widoczne. Ruch mebli i kolizje od niego nie zależą. */
+const VIEW: ViewArea = { x: 0, y: 0, z: 0, halfWidth: 1, halfHeight: 1 };
+
+let room: HomeRoom;
+let grid: NavGrid;
+let size: number;
+
+const run = (seconds: number): void => {
+  for (let time = 0; time < seconds; time += 1 / 60) {
+    room.update(1 / 60, VIEW, 900);
+  }
+};
+
+beforeAll(async () => {
+  const scene = new Scene(new NullEngine());
+  scene.useRightHandedSystem = true;
+  const load = async (bytes: Uint8Array) =>
+    LoadAssetContainerAsync(bytes, scene, { pluginExtension: '.glb' });
+  const file = await readFile(new URL('home/Mol_Home_Lite.glb', MODELS));
+  // Bez tekstur, których środowisko testów nie potrafi zdekodować.
+  const furniture = editGlb(new Uint8Array(file).buffer, (document) => {
+    for (const material of document.materials ?? []) {
+      delete material.pbrMetallicRoughness?.baseColorTexture;
+      delete material.pbrMetallicRoughness?.metallicRoughnessTexture;
+      delete material.normalTexture;
+      delete material.occlusionTexture;
+      delete material.emissiveTexture;
+    }
+  });
+  room = new HomeRoom(await load(furniture), scene, () => {
+    throw new Error('Test niczego nie rysuje.');
+  });
+  const layout = JSON.parse(
+    await readFile(new URL('The_Bin_layout.json', MODELS), 'utf8'),
+  ) as BinLayout;
+  [size] = layout.grid.size_uv;
+  const collision = await readFile(new URL('The_Bin_Collision.glb', MODELS));
+  grid = createNavGrid(await load(new Uint8Array(collision)), size, ZONES);
+  grid.addStructure(createDeskStructure());
+  room.addTo(grid);
+}, 60_000);
+
+beforeEach(() => {
+  room.actors = [];
+});
+
+describe('meble w domu Móla', () => {
+  it('każda rzecz z planu ma model, a każdy kot swoje legowisko', () => {
+    for (const { id } of HOME_LAYOUT) {
+      expect(room.get(id).id).toBe(id);
+    }
+    expect(new Set(CATS.map(nestOf)).size).toBe(6);
+  });
+
+  it('Pix dochodzi z wejścia do każdego mebla, a koty do każdego legowiska', () => {
+    const pathfinder = new Pathfinder(grid, size);
+    const distance = (spot: Vec2): number => {
+      const end = pathfinder.find(PLACES.wakeUp, spot)?.points.at(-1);
+      return end === undefined ? Infinity : Math.hypot(end.x - spot.x, end.z - spot.z);
+    };
+    for (const [id, x, z] of [
+      ['bench', 0.5, 1.75],
+      ['sideboard', 0, 1.25],
+      ['panel', 0, 1.7],
+      ['bookcase', 0, 1.2],
+      ['wardrobe', 0, 1.3],
+      ['bed', -1.9, 0.5],
+      ['nightstand', 0, 1.15],
+      ...CATS.map((cat) => [nestOf(cat), 0, NEST_APPROACH] as const),
+    ] as const) {
+      expect(distance(room.get(id).at(x, 0, z)), id).toBeLessThan(0.5);
+    }
+  });
+
+  it('przed każdym legowiskiem kot ma dość miejsca, żeby dojść do niego sam', () => {
+    for (const cat of CATS) {
+      const { x, z } = room.get(nestOf(cat)).at(0, 0, NEST_APPROACH);
+      expect(grid.clearance(x, z), cat).toBeGreaterThanOrEqual(CAT_MOTION.clearance);
+    }
+  });
+
+  it('po dywanie się chodzi', () => {
+    const { x, z } = room.get('rug').node.getAbsolutePosition();
+    expect(grid.clearance(x, z)).toBeGreaterThan(PIX_RADIUS);
+  });
+
+  it('drzwi stają przed postacią, ruszają po jej odejściu i zmieniają kolizje', () => {
+    const wardrobe = room.get('wardrobe');
+    const edge = (): Vector3 => wardrobe.point('DoorL_Hand');
+    const closed = edge();
+    const { x, z } = wardrobe.at(-0.95, 0, 1.15);
+    room.actors = [{ x, z, radius: 0.3 }];
+    const track = wardrobe.run('DoorL_Open');
+    run(4);
+    expect(track.isDone).toBe(false);
+    expect(track.isBlocked).toBe(true);
+    const stopped = edge();
+    expect(Vector3.Distance(stopped, closed)).toBeGreaterThan(0.1);
+    expect(Math.hypot(stopped.x - x, stopped.z - z)).toBeGreaterThan(0.25);
+    const before = grid.clearance(edge().x, edge().z);
+    room.actors = [];
+    run(4);
+    expect(track.isDone).toBe(true);
+    expect(Vector3.Distance(edge(), stopped)).toBeGreaterThan(0.1);
+    expect(before).toBeLessThan(0.2);
+    wardrobe.run('DoorL_Close');
+    run(4);
+    expect(Vector3.Distance(edge(), closed)).toBeLessThan(0.001);
+  });
+
+  it('szuflady otwierają się niezależnie, a ich zawartość jedzie z nimi', () => {
+    const bench = room.get('bench');
+    const item = room.get('spare driver');
+    const start = item.node.getAbsolutePosition().clone();
+    const other = bench.point('Hand_1');
+    bench.run('Drawer3_Open');
+    run(3);
+    expect(Vector3.Distance(item.node.getAbsolutePosition().clone(), start)).toBeGreaterThan(0.3);
+    expect(Vector3.Distance(bench.point('Hand_1'), other)).toBeLessThan(1e-4);
+    bench.run('Drawer3_Close');
+    run(3);
+    expect(Vector3.Distance(item.node.getAbsolutePosition().clone(), start)).toBeLessThan(0.001);
+  });
+
+  it('odłożony przedmiot wraca dokładnie na miejsce', () => {
+    const book = room.get('read');
+    const { position } = book.homePose();
+    book.hold(new Vector3(-40, 1, -55), Quaternion.Identity());
+    expect(Vector3.Distance(book.node.getAbsolutePosition(), position)).toBeGreaterThan(1);
+    book.putBack();
+    expect(Vector3.Distance(book.node.getAbsolutePosition(), position)).toBeLessThan(1e-4);
+  });
+});
+
+describe('szafa połączeniowa', () => {
+  const plugged = (crossed: boolean, shift = 0) => {
+    const pose = pluggedPose(room.get('panel'), GAME_SCALE.pix, crossed);
+    pose.position.x += shift;
+    return plugPins(pose, GAME_SCALE.pix);
+  };
+
+  it('uznaje tylko oba bolce we właściwych gniazdach, do 2 mm', () => {
+    const socket = socketPins(room.get('panel'));
+    expect(isSeated(plugged(false), socket)).toBe(true);
+    expect(isSeated(plugged(false, 0.0014), socket)).toBe(true);
+    expect(isSeated(plugged(false, 0.003), socket)).toBe(false);
+    expect(isSeated(plugged(true), socket)).toBe(false);
+    expect(isCrossed(plugged(true), socket)).toBe(true);
+  });
+
+  it('zgłasza gotowość raz na podłączenie i tylko przy obu kontaktach', () => {
+    const onReady = vi.fn();
+    const link = new EscapeLink(() => undefined, onReady);
+    const hold = (seconds: number, pins: boolean, lever: boolean): void => {
+      for (let time = 0; time < seconds; time += 0.02) {
+        link.update(0.02, pins, lever);
+      }
+    };
+    // Sam klip albo jedna strona nie wystarczą.
+    hold(READY_AT * 3, true, false);
+    hold(READY_AT * 3, false, true);
+    // Zerwany styk zeruje rozruch.
+    hold(READY_AT * 0.8, true, true);
+    hold(0.1, false, true);
+    hold(READY_AT * 0.8, true, true);
+    expect(onReady).not.toHaveBeenCalled();
+    hold(READY_AT * 4, true, true);
+    expect(link.state).toBe('ready');
+    expect(onReady).toHaveBeenCalledTimes(1);
+    // Ponowne chwycenie dźwigni w tym samym podłączeniu nie zgłasza jej drugi raz.
+    hold(0.1, true, false);
+    hold(READY_AT * 2, true, true);
+    expect(onReady).toHaveBeenCalledTimes(1);
+    hold(0.1, false, false);
+    hold(READY_AT * 2, true, true);
+    expect(onReady).toHaveBeenCalledTimes(2);
+  });
+
+  it('przewód zachowuje długość odcinków i trafia w cel', () => {
+    const lengths = Array.from({ length: 16 }, () => 0.09);
+    const base = new Vector3(0, 0.7, 0);
+    const tip = new Vector3(0.5, 0.95, -0.6);
+    const points = layTail(
+      base,
+      new Vector3(0, 0, 1),
+      tip,
+      new Vector3(0, 0, -1),
+      lengths,
+      0.04,
+    );
+    for (const [index, length] of lengths.entries()) {
+      const from = points[index] ?? Vector3.Zero();
+      const to = points[index + 1] ?? Vector3.Zero();
+      expect(Vector3.Distance(from, to)).toBeCloseTo(length, 4);
+    }
+    expect(Vector3.Distance(points.at(-1) ?? base, tip)).toBeLessThan(0.0005);
+    expect(canReach(base, new Vector3(0, 0.7, 3), lengths)).toBe(false);
+  });
+});
+
+describe('rezerwacje mebli', () => {
+  it('z mebla korzysta jedna osoba, a zwolnić go może tylko ona', () => {
+    const reservations = new Reservations<'pix' | 'mol'>();
+    expect(reservations.claim('bed', 'mol')).toBe(true);
+    expect(reservations.claim('bed', 'pix')).toBe(false);
+    expect(reservations.claim('bench', 'pix')).toBe(true);
+    reservations.release('bed', 'pix');
+    expect(reservations.userOf('bed')).toBe('mol');
+    reservations.releaseAll('mol');
+    expect(reservations.claim('bed', 'pix')).toBe(true);
+    expect(reservations.userOf('bench')).toBe('pix');
+  });
+});
+
+describe('książka i zapis', () => {
+  it('starszy zapis bez pól domu dalej działa', () => {
+    const { homeLightsOff, hasBook, knowsPanel, ...old } = newStory();
+    const story = parseStory(JSON.stringify(old));
+    expect(story?.homeLightsOff).toEqual(homeLightsOff);
+    expect(story?.hasBook).toBe(hasBook);
+    expect(story?.knowsPanel).toBe(knowsPanel);
+  });
+
+  it('zabrana książka zostaje w ekwipunku po wczytaniu i ma ikonę', () => {
+    const story = parseStory(JSON.stringify({ ...newStory(), hasBook: true }));
+    const books = story === undefined ? [] : inventory(story).filter(({ id }) => id === 'book');
+    expect(books).toHaveLength(1);
+    expect(books[0]?.icon).toBe('book128.png');
+  });
+
+  it('z zajętymi rękami Pix książki nie weźmie', () => {
+    expect(hasRoom(newStory())).toBe(true);
+    expect(hasRoom({ ...newStory(), carriedBlock: 1 })).toBe(false);
+  });
+});

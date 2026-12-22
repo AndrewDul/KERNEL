@@ -9,6 +9,7 @@ import { GAME_SCALE } from '../gameScale.js';
 import { Model, requireNode, type AtmosphereSource } from '../models.js';
 import { PIX_RADIUS, type Vec2 } from '../movement.js';
 import { toWorld } from '../structures.js';
+import { isNearFrame, type ViewArea } from '../view.js';
 import { ContainerShape, type ContainerStage, type Placement } from './containerShape.js';
 import events from './restore/Events.json';
 import interaction from './restore/Interaction.json';
@@ -26,6 +27,9 @@ const SKIP_STEP = 0.05;
 /** Różne progi wejścia i wyjścia zapobiegają migotaniu dachu na granicy. */
 const REVEAL_IN = -0.1;
 const REVEAL_OUT = 0.35;
+
+/** Kula, w której mieści się kontener z otwartymi drzwiami i rampą. */
+const CULL_RADIUS = 5.5;
 
 const CABIN_LIGHT: LocalLight['rgb'] = [1, 0.62, 0.3];
 
@@ -161,6 +165,12 @@ export class RestoreContainer {
   /** Czy punkt leży we wnętrzu, którego dach jest teraz ukryty. */
   isOpenInterior(x: number, z: number): boolean {
     return this.#isRevealed && this.shape.contains(x, z);
+  }
+
+  /** Poza kadrem, jego cieniami i odbiciami kontener się nie rysuje. */
+  cull(view: ViewArea): void {
+    const { x, y, z } = this.#place;
+    this.#root.node.setEnabled(isNearFrame(view, { x, y: y + 1.5, z }, CULL_RADIUS));
   }
 
   update(dt: number, pix: Vec2): void {

@@ -208,7 +208,8 @@ export function bendLimb(
   setWorldRotation(limb.ankle, rotation);
 }
 
-function rotateTowards(node: TransformNode, from: Vector3, to: Vector3): void {
+/** Obraca węzeł najkrótszą drogą, żeby kierunek `from` przeszedł na `to`. */
+export function rotateTowards(node: TransformNode, from: Vector3, to: Vector3): void {
   const turn = new Quaternion();
   Quaternion.FromUnitVectorsToRef(from.normalize(), to.normalize(), turn);
   setWorldRotation(node, turn.multiply(node.absoluteRotationQuaternion));

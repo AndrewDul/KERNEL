@@ -1,6 +1,7 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
+import type { ClipLibrary } from './animation/clips.js';
 import { readAnchor, type BinLayout, type Cave } from './layout.js';
 import type { AtmosphereSource } from './models.js';
 import type { Obstacle, Vec2 } from './movement.js';
@@ -80,6 +81,7 @@ export class Population {
     surfaceHeight: (x: number, z: number) => number,
     pixRadius: number,
     desk: Workstation,
+    nestClips: ClipLibrary,
   ) {
     const mapSize = layout.grid.size_uv[0];
     const place = resolvePlacement(layout, grid, GUARDIAN);
@@ -92,7 +94,7 @@ export class Population {
     const paths = new Pathfinder(grid, mapSize);
     paths.setObstacles(this.fixed);
     this.#paths = paths;
-    const bodies = new CatBodies(models.cats, scene, atmosphere);
+    const bodies = new CatBodies(models.cats, scene, atmosphere, nestClips);
     this.cats = CATS.map((config) => new Cat(config, bodies, scene, grid, paths));
     const home = caves.find(({ id }) => id === MOL.cave);
     if (home === undefined) {
@@ -135,6 +137,11 @@ export class Population {
     for (const self of this.moving) {
       this.#others.set(self, [this.#pix, ...this.moving.filter((other) => other !== self)]);
     }
+  }
+
+  /** Przelicza trasy wokół drzwi, szuflady albo taboretu, które zmieniły położenie. */
+  refreshPaths(center: Vec2, radius: number): void {
+    this.#paths.refresh(center, radius);
   }
 
   update(dt: number, time: number, pix: Vec2, view: ViewArea, pixelsHigh: number): void {

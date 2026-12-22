@@ -53,47 +53,47 @@ export const MEDUSA: MedusaConfig = {
   scanTime: [6, 11],
   eyePitch: 30,
   routes: [
-    // Północny zachód, na południe od domu Móla.
+    // Północny zachód, w zatoce sterty Z02.
     [
-      [-39, -39],
-      [-24, -40],
-      [-18, -30],
-      [-32, -29],
+      [-24.5, -33],
+      [-18, -35],
+      [-16.5, -24],
+      [-20, -28],
     ],
     // Środek północy.
     [
-      [-8, -33],
-      [2, -27],
+      [-4, -36],
+      [-2, -27],
       [10, -14],
       [-4, -16],
     ],
     // Platforma w prawym górnym rogu.
     [
-      [22, -38],
+      [27, -32],
       [36, -40],
-      [46, -32],
-      [32, -29],
+      [41, -37],
+      [33, -27],
     ],
-    // Zachód i środek mapy.
+    // Zachód i środek mapy, na północ od sterty Z11.
     [
-      [-25, -10],
-      [-10, -6],
-      [-12, 8],
-      [-28, 10],
+      [-23.5, -6.5],
+      [-10, -8.5],
+      [-9, -15],
+      [-15, -12.5],
     ],
     // Środek wschodu, okolice startu Pixa.
     [
-      [10, 2],
+      [8, 2],
       [25, 1],
-      [22, 13],
-      [8, 16],
+      [22.5, 12],
+      [20, 4],
     ],
     // Południe, od zachodniej ściany po otoczenie kontenera.
     [
-      [-28, 36],
-      [-14, 24],
+      [-26, 39.5],
+      [-9, 26],
       [2, 32],
-      [-12, 38],
+      [1, 38],
     ],
   ],
 };
@@ -147,7 +147,7 @@ export const CATS: readonly CatConfig[] = [
   {
     // Czarny, spokojny: częściej siedzi. Północny zachód, przed domem Móla.
     id: 'CAT_02',
-    home: { x: -30, z: -38, radius: 4 },
+    home: { x: -42, z: -38.5, radius: 4 },
     start: 'sit',
     habits: { walk: 24, run: 4, sit: 58, sleep: 14 },
     idleTime: [2.5, 7],
@@ -169,7 +169,7 @@ export const CATS: readonly CatConfig[] = [
   {
     // Trójkolorowy, często zmienia miejsce. Zachodnia część środka mapy.
     id: 'CAT_04',
-    home: { x: -20, z: 8, radius: 8 },
+    home: { x: -20.5, z: -8.5, radius: 5.5 },
     start: 'idle',
     habits: { walk: 66, run: 22, sit: 8, sleep: 4 },
     idleTime: [0.6, 2],
@@ -180,7 +180,7 @@ export const CATS: readonly CatConfig[] = [
   {
     // Niebieski, spokojny: częściej śpi. Południowy zachód.
     id: 'CAT_05',
-    home: { x: -16, z: 33, radius: 4.5 },
+    home: { x: -15.2, z: 32, radius: 4 },
     start: 'sleep',
     habits: { walk: 24, run: 4, sit: 14, sleep: 58 },
     idleTime: [2.5, 6],
@@ -222,10 +222,10 @@ export const MOL: MolConfig = {
   deskTime: [22, 45],
 };
 
-/** VAULT-07 siedzi trzy metry za punktem GUARDIAN, bo tam zwał elektrośmieci podpiera mu plecy. */
+/** VAULT-07 siedzi 2,6 metra za punktem GUARDIAN, plecami tuż przed stertą Z01. */
 export const GUARDIAN: PlacementConfig & { obstacleRadius: number } = {
   anchor: 'GUARDIAN',
-  offset: { x: -0.85, z: -3.02 },
+  offset: { x: -0.85, z: -2.6 },
   yawDegrees: 8,
   obstacleRadius: 0.75 * GAME_SCALE.guardian,
 };

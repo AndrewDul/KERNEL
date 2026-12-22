@@ -24,6 +24,7 @@ import { ContainerShape } from '../src/game/props/containerShape.js';
 import { PLACES } from '../src/game/story/places.js';
 import { toWorld } from '../src/game/structures.js';
 import { createNavGrid } from '../src/game/world.js';
+import { ZONES } from './zones.js';
 
 const MODELS = new URL('../public/assets/models/', import.meta.url);
 
@@ -43,7 +44,7 @@ beforeAll(async () => {
     pluginExtension: '.glb',
   });
   const size = layout.grid.size_uv[0];
-  grid = createNavGrid(container, size);
+  grid = createNavGrid(container, size, ZONES);
   grid.addStructure(new ContainerShape(resolvePlacement(layout, grid, CONTAINER)).structure);
   grid.addStructure(createDeskStructure());
   pathfinder = new Pathfinder(grid, size);

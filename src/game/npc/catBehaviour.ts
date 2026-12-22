@@ -53,6 +53,17 @@ export class CatBehaviour {
     return this.#activity;
   }
 
+  /** Kot wyrusza w miejsce wybrane przez kogo innego, na przykład do legowiska. */
+  walk(): void {
+    this.#start('walk');
+  }
+
+  /** Kot staje po dojściu albo po wyjściu z legowiska. */
+  rest(): void {
+    this.#hasRested = true;
+    this.#start('idle');
+  }
+
   /** `isClipDone` mówi, czy skończył się ruch jednorazowy odpowiadający zajęciu. */
   update(dt: number, isClipDone: boolean): void {
     const next = FOLLOWED_BY[this.#activity];

@@ -119,8 +119,18 @@ export class Pathfinder {
     }
   }
 
-  /** Trasa z `from` do `to`, a gdy to niemożliwe, do najbliższego dostępnego miejsca. */
-  find(from: Vec2, to: Vec2): Route | undefined {
+  /**
+   * Trasa z `from` do `to`, a gdy to niemożliwe, do najbliższego dostępnego miejsca.
+   * Z `ignoresMoving` prowadzi też tam, gdzie stoi teraz kot albo Mól.
+   */
+  find(from: Vec2, to: Vec2, ignoresMoving = false): Route | undefined {
+    if (ignoresMoving) {
+      const moving = this.#moving;
+      this.#moving = [];
+      const route = this.find(from, to);
+      this.#moving = moving;
+      return route;
+    }
     const start = this.#nearest(from, () => true);
     if (start < 0) {
       return undefined;

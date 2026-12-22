@@ -75,6 +75,21 @@ Adres: <http://localhost:5173/KERNEL/>. Serwer zatrzymuje Ctrl+C.
 - `src/game/npc/` – zachowanie postaci, `src/game/props/` – kontener,
   `src/game/animation/` – odtwarzanie i mieszanie klipów
 - `src/game/home/` – biurko Móla: ekran monitora, pisanie, siadanie, szuflady, lampka i kubek
+  oraz meble obu pokoi. Położenie każdego mebla jest w `homeLayout.ts`, ruch drzwi i szuflad
+  w `furniture.ts`, światła w `homeRoom.ts`, a scenki Pixa i Móla w plikach `*Scripts.ts`.
+  Szafa połączeniowa zgłasza zdarzenie `escape_ready`, a książka na regale `book_collected`.
+- `tools/packMolHome.ts` – składa modele mebli z paczki źródłowej w `Mol_Home.glb`
+  i `Mol_Home_Lite.glb`. Gra go nie używa.
+- `src/game/scrap/` – sterty elektrośmieci w strefach Z01–Z17. Rozmieszczenie i kolizje są
+  w `public/assets/models/the-bin/zones.json`. Modele leżą w dwóch katalogach obok, `assets/`
+  i `quality-lab/`, bo atlasy obu paczek mają te same nazwy, ale inną zawartość.
+- `src/game/devices/` – drukarka, kalkulator, trzy automaty i cztery ekrany. Stałe miejsca są
+  w `devices.config.ts`. `ledger.ts` pilnuje, żeby chip i wydruk dało się odebrać tylko raz.
+  Misja podłączy się przez `dispense`, `feed`, `onPayout` i `onPrint`. W trybie deweloperskim
+  działa podgląd z konsoli: `kernelDevices.dispense('VENDING_01', 'test-1')` oraz
+  `kernelDevices.feed('test-1')`.
+- `tools/importTheBin.ts` – kopiuje modele obu paczek bez zmian i zapisuje `zones.json`:
+  `node tools/importTheBin.ts <folder Assets> <folder Quality Lab>`. Gra go nie używa.
 - `src/game/story/` – misje, stan i zapis gry, przedmioty fabularne (`places.ts` to ich miejsca)
 - `src/i18n/` – teksty: `pl.ts` i `en.ts` mają te same klucze
 - `src/ui/` – menu, ustawienia, dialogi, misje i przyciski na ekranie

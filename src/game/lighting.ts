@@ -50,7 +50,7 @@ export class Lighting {
     scene: Scene,
     quality: Quality,
     sources: readonly LocalLight[],
-    mapInView: readonly AbstractMesh[],
+    mapInView: readonly (readonly AbstractMesh[])[],
   ) {
     this.#sources = [...sources];
     this.#shadowSize = quality.shadowSize;
@@ -91,7 +91,7 @@ export class Lighting {
           }
         }
         if (quality.mapShadows) {
-          for (const mesh of mapInView) {
+          for (const mesh of mapInView.flat()) {
             if (mesh.material?.name !== 'Deck' && mesh.visibility > 0.5) {
               this.#casters.push(mesh);
             }
@@ -113,7 +113,7 @@ export class Lighting {
     scene: Scene,
     quality: Quality,
     sources: readonly LocalLight[],
-    mapInView: readonly AbstractMesh[],
+    mapInView: readonly (readonly AbstractMesh[])[],
   ): Promise<Lighting> {
     const lighting = new Lighting(scene, quality, sources, mapInView);
     scene.environmentTexture = await createNightEnvironment(scene);

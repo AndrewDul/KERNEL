@@ -1,6 +1,12 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
-import { sampleChannel, type Clip, type ClipLibrary, type ClipProperty } from './clips.js';
+import {
+  sampleChannel,
+  type Channel,
+  type Clip,
+  type ClipLibrary,
+  type ClipProperty,
+} from './clips.js';
 
 export interface PlayOptions {
   loop?: boolean;
@@ -22,8 +28,7 @@ interface Layer {
 
 interface Slot {
   node: TransformNode;
-  property: ClipProperty;
-  size: 3 | 4;
+  property: Exclude<ClipProperty, 'influence'>;
 }
 
 /**
@@ -48,7 +53,10 @@ export class ClipMixer {
     const known = new Map<string, number>();
     for (const clip of clips.values()) {
       const slots = new Int16Array(clip.channels.length);
-      for (const [index, { node: name, property, size }] of clip.channels.entries()) {
+      for (const [index, { node: name, property }] of clip.channels.entries()) {
+        if (property === 'influence') {
+          throw new Error(`Klip ${clip.name} ugina siatkę, a tu działają tylko ruchy kości.`);
+        }
         const key = `${name}|${property}`;
         let slot = known.get(key);
         if (slot === undefined) {
@@ -57,7 +65,7 @@ export class ClipMixer {
             throw new Error(`Klip ${clip.name} porusza nieistniejącym węzłem ${name}.`);
           }
           slot = this.#slots.length;
-          this.#slots.push({ node, property, size });
+          this.#slots.push({ node, property });
           known.set(key, slot);
         }
         slots[index] = slot;
@@ -209,7 +217,7 @@ function add(
   sum: Float32Array,
   at: number,
   sample: Float32Array,
-  size: 3 | 4,
+  size: Channel['size'],
   weight: number,
 ): void {
   let share = weight;

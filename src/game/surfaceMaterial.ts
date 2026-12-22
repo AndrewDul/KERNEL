@@ -2,12 +2,22 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines.js';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer.js';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { SubMesh } from '@babylonjs/core/Meshes/subMesh.js';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { FOG_COLOR, type Atmosphere } from './atmosphere.js';
+import { HOME_AREA, HOME_LIGHTS } from './home/homeLights.js';
 
-export type SurfaceKind = 'map' | 'wet-floor' | 'character';
+export type SurfaceKind = 'map' | 'wet-floor' | 'character' | 'scrap';
+
+/** Siła poświaty neonów przy ziemi. */
+const SPILL: Readonly<Record<SurfaceKind, string>> = {
+  map: '2.2',
+  'wet-floor': '2.2',
+  character: '0.9',
+  scrap: '1.6',
+};
 
 /**
  * Podłoga w pomieszczeniach jaskiń, w tym w domu Móla. Na zewnątrz wszystko zostaje mokre.
@@ -22,6 +32,8 @@ uniform vec3 kFocus;
 uniform vec3 kHero;
 uniform vec4 kCaveAreas[6];
 uniform vec4 kCaveOpen;
+uniform vec4 kHomeLights[KERNEL_HOME_LIGHTS];
+uniform vec4 kHomeColours[KERNEL_HOME_LIGHTS];
 uniform sampler2D kSpillMap;
 uniform sampler2D kSurfaceMap;
 #ifdef KERNEL_WET
@@ -47,6 +59,23 @@ float kWalkable(vec2 xz){ return texture2D(kSurfaceMap, (xz + 64.0) / 128.0).g; 
 
 bool kInside(vec2 p, vec4 area, float margin){
   return all(greaterThan(p, area.xy - margin)) && all(lessThan(p, area.zw + margin));
+}
+
+/** Rozproszone światło lamp domu Móla. Poza jego pokojami zawsze zero. */
+vec3 kHomeLight(vec3 p, vec3 normal){
+  vec3 sum = vec3(0.0);
+  if (p.y < 4.0 && kInside(p.xz, KERNEL_HOME_AREA, 0.0)) {
+    for (int i = 0; i < KERNEL_HOME_LIGHTS; i++) {
+      vec3 to = kHomeLights[i].xyz - p;
+      float d2 = dot(to, to);
+      float range = kHomeLights[i].w;
+      float edge = clamp(1.0 - d2 / (range * range), 0.0, 1.0);
+      // Światło trochę zawija się za krawędź, bo w małym pokoju odbija się od ścian.
+      float facing = clamp((dot(normal, to) * inversesqrt(d2 + 0.0001) + 0.25) / 1.25, 0.0, 1.0);
+      sum += kHomeColours[i].rgb * (facing * edge * edge / (d2 + 0.35));
+    }
+  }
+  return sum;
 }
 
 /** Jaka część powierzchni zostaje widoczna: 1 cała, 0 nic. */
@@ -166,10 +195,13 @@ vec3 kSpill = kSpillAt(vPositionW.xz);
   finalRadianceScaled = kWet * vec3(0.73, 0.72, 0.82) * kMirror * 1.5;
   finalRadianceScaled += vec3(0.28, 0.45, 0.66) * max(0.0, kRing.x + kRing.y) * 0.4 * kWet;
   finalEmissive = kSpill * (0.55 + 0.6 * kPlate) * 0.95;
+  // Podłoga pokazuje pod lampami własną fakturę, przyciemnioną w fugach i pod meblami.
+  finalEmissive += kHomeLight(vPositionW, normalW) * kPlate * 0.3 * kOcclusion;
 #else
   // Poświata neonów przy ziemi oświetla stojące obok przedmioty i postacie.
   float kNear = exp(-max(vPositionW.y - 0.3, 0.0) * 0.22);
   finalEmissive += (surfaceAlbedo + colorSpecularEnvironmentReflectance) * kSpill * kNear * KERNEL_SPILL;
+  finalEmissive += surfaceAlbedo * kHomeLight(vPositionW, normalW);
 #endif
 `;
 
@@ -181,7 +213,9 @@ float kFog = 1.0 - exp(-max(2.6 - vPositionW.y, 0.0) * 0.03 * (0.4 + 1.2 * kDrif
 kFog = mix(kFog, 0.82, smoothstep(66.0, 112.0, kRim));
 finalColor.rgb = mix(finalColor.rgb, KERNEL_FOG + kSpillAt(vPositionW.xz) * 0.12 * step(kRim, 62.0), kFog);
 // Głębia względem punktu obserwacji, potrzebna do okluzji otoczenia.
+#ifndef KERNEL_BLEND
 finalColor.a = dot(vPositionW - kFocus, vec3(-0.57735));
+#endif
 `;
 
 /** Dodaje do materiału PBR z paczki mokrą podłogę, odsłanianie, poświatę neonów i mgłę. */
@@ -191,9 +225,16 @@ export class SurfacePlugin extends MaterialPluginBase {
     private readonly kind: SurfaceKind,
     private readonly atmosphere: () => Atmosphere | undefined,
   ) {
-    // Reguła nie rozpoznaje PBRMaterial jako pochodnej Material.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
-    super(material, 'KernelSurface', 200, { KERNEL_WET: false, KERNEL_MAP: false }, true, true);
+    super(
+      // Reguła nie rozpoznaje PBRMaterial jako pochodnej Material.
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
+      material,
+      'KernelSurface',
+      200,
+      { KERNEL_WET: false, KERNEL_MAP: false, KERNEL_BLEND: false },
+      true,
+      true,
+    );
   }
 
   override getClassName(): string {
@@ -204,9 +245,11 @@ export class SurfacePlugin extends MaterialPluginBase {
     return true;
   }
 
-  override prepareDefines(defines: MaterialDefines): void {
+  override prepareDefines(defines: MaterialDefines, _scene: Scene, mesh: AbstractMesh): void {
     defines['KERNEL_WET'] = this.kind === 'wet-floor';
-    defines['KERNEL_MAP'] = this.kind !== 'character';
+    // Szkło miesza się z tłem, więc jego alfa nie może przenosić głębi.
+    defines['KERNEL_BLEND'] = this._material.needAlphaBlendingForMesh(mesh);
+    defines['KERNEL_MAP'] = this.kind === 'map' || this.kind === 'wet-floor';
   }
 
   override isReadyForSubMesh(): boolean {
@@ -229,6 +272,8 @@ export class SurfacePlugin extends MaterialPluginBase {
         'kHero',
         'kCaveAreas',
         'kCaveOpen',
+        'kHomeLights',
+        'kHomeColours',
         'kMirrorLowMatrix',
         'kMirrorHighMatrix',
       ],
@@ -251,6 +296,8 @@ export class SurfacePlugin extends MaterialPluginBase {
     effect.setVector3('kHero', state.hero);
     effect.setFloatArray4('kCaveAreas', state.caveAreas);
     effect.setFloatArray4('kCaveOpen', state.caveOpen);
+    effect.setFloatArray4('kHomeLights', state.homeLights);
+    effect.setFloatArray4('kHomeColours', state.homeColours);
     effect.setTexture('kSpillMap', state.spill);
     effect.setTexture('kSurfaceMap', state.surface);
     if (this.kind === 'wet-floor') {
@@ -267,7 +314,9 @@ export class SurfacePlugin extends MaterialPluginBase {
     }
     const constants = `
 #define KERNEL_FOG vec3(${FOG_COLOR.join(', ')})
-#define KERNEL_SPILL ${this.kind === 'character' ? '0.9' : '2.2'}
+#define KERNEL_HOME_LIGHTS ${String(HOME_LIGHTS)}
+#define KERNEL_HOME_AREA vec4(${[HOME_AREA.minX, HOME_AREA.minZ, HOME_AREA.maxX, HOME_AREA.maxZ].map((value) => value.toFixed(2)).join(', ')})
+#define KERNEL_SPILL ${SPILL[this.kind]}
 #define KERNEL_ROOM_REFLECTION ${INDOOR_FLOOR.reflection.toFixed(3)}
 #define KERNEL_ROOM_ROUGHNESS ${INDOOR_FLOOR.roughness.toFixed(3)}
 #define KERNEL_ROOM_DIFFUSE ${INDOOR_FLOOR.diffuse.toFixed(3)}

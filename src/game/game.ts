@@ -1,19 +1,25 @@
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { Vector3, type Quaternion } from '@babylonjs/core/Maths/math.vector.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { Atmosphere } from './atmosphere.js';
 import { Director } from './animation/director.js';
 import { stepTo, type Puppet } from './animation/script.js';
 import { CameraRig } from './cameraRig.js';
 import { Character } from './character.js';
-import { loadLayout } from './files.js';
+import { addDeviceInteractions } from './devices/deviceInteractions.js';
+import { addDeviceCollisions, Devices } from './devices/devices.js';
+import { DeviceDesk, type VendingId } from './devices/ledger.js';
+import { loadLayout, loadZones } from './files.js';
 import { FixedStep } from './fixedStep.js';
 import { loadGameModels } from './gameModels.js';
 import { pickGround, type GroundHit } from './groundPick.js';
 import { GameInput, type Point } from './input.js';
 import { GAME_SCALE } from './gameScale.js';
+import { shineHome } from './home/homeLights.js';
+import { HomeLife } from './home/homeLife.js';
+import { HomeRoom } from './home/homeRoom.js';
 import { Workstation } from './home/workstation.js';
 import { Interactions, type Interactable } from './interactions.js';
 import { readCaves, readLocalLights } from './layout.js';
@@ -27,6 +33,7 @@ import {
   screenToWorld,
   shortestAngle,
   stepWalker,
+  type Vec2,
 } from './movement.js';
 import type { NavGrid } from './navGrid.js';
 import { Navigator } from './navigator.js';
@@ -38,6 +45,7 @@ import { RestoreContainer } from './props/restoreContainer.js';
 import type { Quality } from './quality.js';
 import { Rain } from './rain.js';
 import { Reflections } from './reflections.js';
+import { ScrapField } from './scrap/scrapField.js';
 import { PLACES } from './story/places.js';
 import type { StoryState } from './story/state.js';
 import { Story } from './story/story.js';
@@ -101,22 +109,29 @@ export async function createGame(
   scene.skipPointerMovePicking = true;
 
   try {
-    const [layout, models] = await Promise.all([
+    const [layout, zones, models] = await Promise.all([
       loadLayout(),
+      loadZones(),
       loadGameModels(scene, quality, onProgress),
     ]);
 
     const mapSize = layout.grid.size_uv[0];
-    const grid = createNavGrid(models.collision, mapSize);
+    const grid = createNavGrid(models.collision, mapSize, zones);
     models.collision.dispose();
     const floorAt = (x: number, z: number): number => grid.floorHeight(x, z) ?? 0;
     const caves = readCaves(layout);
     const world = new BinWorld(models.map, models.mapCopies, caves);
     const surfaceHeight = (x: number, z: number): number => world.surface.height(x, z);
-    const reflections = new Reflections(scene, quality, world.inView);
+    const reflections = new Reflections(scene, quality);
+    reflections.addMap(world.inView);
 
     // Materiały postaci i kontenera czytają stan otoczenia, który powstaje dopiero poniżej.
     const ambience: { current?: Atmosphere } = {};
+    const scrap = new ScrapField(models.theBin, zones, scene, () => ambience.current);
+    for (const mesh of scrap.surfaces) {
+      world.addSurface(mesh);
+    }
+    reflections.addMap(scrap.inView);
     const container = new RestoreContainer(
       models.container,
       models.restoreModule,
@@ -136,9 +151,19 @@ export async function createGame(
       world.addSurface(mesh);
     }
     grid.addStructure(container.shape.structure);
+    const deviceDesk = new DeviceDesk(state.devices, () => {
+      story.save();
+    });
+    const devices = new Devices(models.theBin, scene, () => ambience.current, grid, deviceDesk);
+    addDeviceCollisions(grid);
+    for (const mesh of devices.surfaces) {
+      world.addSurface(mesh);
+    }
     const desk = new Workstation(models.workstation, scene, () => ambience.current);
     grid.addStructure(desk.structure);
     desk.screen.setPlan(mapSize, (x, z) => grid.floorHeight(x, z) !== undefined);
+    const homeRoom = new HomeRoom(models.home, scene, () => ambience.current);
+    homeRoom.addTo(grid);
     const props = new StoryProps(scene, () => ambience.current, grid);
 
     const population = new Population(
@@ -151,6 +176,7 @@ export async function createGame(
       surfaceHeight,
       PIX_RADIUS,
       desk,
+      homeRoom.catClips,
     );
     const pathfinder = new Pathfinder(grid, mapSize);
     pathfinder.setObstacles(population.fixed);
@@ -166,20 +192,20 @@ export async function createGame(
     );
     ambience.current = atmosphere;
     world.show(atmosphere);
-    const lighting = await Lighting.create(
-      scene,
-      quality,
-      readLocalLights(layout),
+    const lighting = await Lighting.create(scene, quality, readLocalLights(layout), [
       world.inView,
-    );
+      scrap.inView,
+    ]);
 
     const pix = new Character('Pix', models.pix, scene, () => atmosphere, GAME_SCALE.pix);
-    for (const { meshes } of [pix, population, container, desk, props]) {
+    for (const { meshes } of [pix, population, container, desk, homeRoom, props, devices]) {
       lighting.addCharacter(meshes);
       reflections.addCharacter(meshes);
     }
 
-    const start = state.pix ?? PLACES.wakeUp;
+    // Starszy zapis mógł zostawić Pixa tam, gdzie teraz stoi mebel.
+    const saved = state.pix ?? PLACES.wakeUp;
+    const start = { ...saved, ...nearestFree(grid, saved) };
     const walker = createWalker(grid, start.x, start.z, start.yaw);
     const puppet: Puppet = { walker, lift: 0, pose: pix.pose };
     const director = new Director(puppet);
@@ -207,7 +233,41 @@ export async function createGame(
       throw new Error(`Mapa nie ma jaskini ${MOL.cave}.`);
     }
     const plug = pix.find('Socket_Plug_Tip');
-    const story = new Story(
+    const plugBone = pix.find('Plug');
+    if (plugBone === undefined) {
+      throw new Error('Pix nie ma wtyczki.');
+    }
+    // Wtyczkę mierzy się po nałożeniu pozy. Wcześniej w klatce kości są w ruchu z klipu.
+    const readPlug = (): { position: Vector3; rotation: Quaternion } => ({
+      position: plugBone.getAbsolutePosition().clone(),
+      rotation: plugBone.absoluteRotationQuaternion.clone(),
+    });
+    let plugPose = readPlug();
+    const homeLife = new HomeLife({
+      scene,
+      room: homeRoom,
+      director,
+      interactions,
+      population,
+      state,
+      ui,
+      plug: () => plugPose,
+      canPlugReach: (point) => pix.canPlugReach(point),
+      run: (action) => {
+        void story.run(action);
+      },
+      save: () => {
+        story.save();
+      },
+      frame: (shot) => {
+        rig.frame(shot);
+      },
+      refreshPaths: (center, radius) => {
+        pathfinder.refresh(center, radius);
+        population.refreshPaths(center, radius);
+      },
+    });
+    const story: Story = new Story(
       state,
       {
         director,
@@ -225,12 +285,39 @@ export async function createGame(
             lighting.removeSource(light);
           }
         },
+        welcomeCat: (cat, isAsleep) => {
+          homeLife.welcome(cat, isAsleep);
+        },
         frame: (shot) => {
           rig.frame(shot);
         },
       },
       ui,
     );
+
+    addDeviceInteractions({
+      devices,
+      desk: deviceDesk,
+      interactions,
+      director,
+      ui,
+      run: (action) => {
+        void story.run(action);
+      },
+      frame: (shot) => {
+        rig.frame(shot);
+      },
+    });
+    if (import.meta.env.DEV) {
+      // Podgląd animacji z konsoli przeglądarki, zanim wydawanie podłączy misja.
+      Object.assign(window, {
+        kernelDevices: {
+          dispense: (machine: VendingId, id: string, amount = 1) =>
+            deviceDesk.dispense(machine, { id, amount }, devices.time),
+          feed: (id: string) => deviceDesk.feed(id, devices.time),
+        },
+      });
+    }
 
     let steeringAge = 0;
     /** Obiekt, do którego Pix właśnie idzie. */
@@ -332,6 +419,7 @@ export async function createGame(
     // Stopy trzeba ustawić po obliczeniu animacji, a przed przygotowaniem szkieletu.
     scene.onAfterAnimationsObservable.add(() => {
       pix.placeFeet(walker.velocityX, walker.velocityZ, floorAt);
+      plugPose = readPlug();
     });
 
     /** Przyciski akcji i strzałka celu. Znikają, gdy gracz nie steruje Pixem. */
@@ -426,9 +514,15 @@ export async function createGame(
       atmosphere.heroRadius = Math.max(2.2, Math.min(6, rig.view.halfHeight * 0.75));
       atmosphere.viewWidth = rig.view.halfWidth * 2;
       world.update(walker.x, walker.z, elapsed, rig.view);
+      scrap.update(atmosphere.time, rig.view, engine.getRenderHeight(), walker);
+      container.cull(rig.view);
+      devices.update(atmosphere.time, rig.view, engine.getRenderHeight(), walker);
       container.update(elapsed, walker);
       desk.update(elapsed, rig.view);
-      pix.hasSilhouette = desk.user !== 'pix';
+      homeLife.update(elapsed);
+      homeRoom.update(elapsed, rig.view, engine.getRenderHeight());
+      shineHome(atmosphere, homeRoom.lights);
+      pix.hasSilhouette = desk.user !== 'pix' && !homeLife.isPixSeated;
       population.update(elapsed, atmosphere.time, walker, rig.view, engine.getRenderHeight());
       story.update(elapsed, rig.view, ui.hasStarted);
       updateScreen(isFree);
@@ -442,10 +536,13 @@ export async function createGame(
     update(0);
     await warmUp(scene, [
       ...world.meshes,
+      ...scrap.meshes,
       ...population.meshes,
       ...container.meshes,
       ...desk.meshes,
+      ...homeRoom.meshes,
       ...props.meshes,
+      ...devices.meshes,
     ]);
     return {
       update,
@@ -464,6 +561,21 @@ export async function createGame(
     scene.dispose();
     throw error;
   }
+}
+
+/** Najbliższe miejsce, w którym Pix się mieści. */
+function nearestFree(grid: NavGrid, { x, z }: Vec2): Vec2 {
+  for (let radius = 0; radius < 5; radius += 0.25) {
+    const count = Math.max(1, Math.ceil(radius * 14));
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * 2 * Math.PI;
+      const spot = { x: x + Math.sin(angle) * radius, z: z + Math.cos(angle) * radius };
+      if (grid.clearance(spot.x, spot.z) >= PIX_RADIUS) {
+        return spot;
+      }
+    }
+  }
+  return { x, z };
 }
 
 /** Kierunek prostopadły do podłogi, potrzebny do ułożenia znacznika na podjeździe. */
