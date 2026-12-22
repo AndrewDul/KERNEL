@@ -344,6 +344,303 @@ kbd {
   top: 1.1rem;
 }
 
+/* Mini mapka: hologram nad projektorem w wybranym rogu. Rysunek ma proporcje 460 × 380. */
+.minimap {
+  --edge-x: var(--safe-right);
+  --edge-y: var(--safe-bottom);
+
+  position: absolute;
+  right: var(--edge-x);
+  bottom: var(--edge-y);
+  width: clamp(11rem, min(24vw, 43vh), 42rem);
+}
+
+.minimap[data-corner$='left'] {
+  --edge-x: var(--safe-left);
+
+  right: auto;
+  left: var(--edge-x);
+}
+
+/* U góry mini mapka stoi pod paskiem z celem i przyciskiem menu. */
+.minimap[data-corner^='top'] {
+  --edge-y: calc(var(--safe-top) + 3.2rem);
+
+  top: var(--edge-y);
+  bottom: auto;
+}
+
+.minimap-body {
+  position: relative;
+  aspect-ratio: 460 / 380;
+  container-type: inline-size;
+}
+
+.minimap.closed {
+  width: auto;
+}
+
+.minimap.closed .minimap-body,
+#ui .minimap.closed .minimap-choose {
+  display: none;
+}
+
+.minimap-body canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 80%;
+}
+
+#ui .minimap-body > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+  stroke: none;
+  will-change: transform;
+}
+
+.minimap-side {
+  fill: #151229;
+  stroke: #8fe0ff;
+  stroke-width: 1.5;
+}
+
+.minimap-seam {
+  stroke: rgb(106 75 184 / 50%);
+}
+
+.minimap-rim {
+  fill: none;
+  stroke: #83daff;
+  stroke-width: 2.2;
+  filter: drop-shadow(0 0 4px #45c8ff);
+}
+
+.minimap-ray {
+  stroke: #a8e8ff;
+}
+
+.minimap-emitter {
+  fill: none;
+  stroke: #83daff;
+  stroke-width: 1.3;
+}
+
+.minimap-emitter.outer {
+  fill: #0b1018;
+  stroke-width: 2.2;
+  filter: drop-shadow(0 0 5px #45e0ff);
+}
+
+.minimap-lens {
+  fill: #f0fcff;
+  filter: drop-shadow(0 0 8px #45e0ff);
+}
+
+.minimap-pix {
+  fill: var(--accent);
+  stroke: #eaffff;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.minimap-goal {
+  fill: var(--amber);
+  stroke: #fff0d0;
+  stroke-width: 1.2;
+}
+
+.minimap-goal ellipse {
+  fill: rgb(255 179 71 / 30%);
+  stroke: var(--amber);
+  stroke-width: 2.4;
+}
+
+.minimap-metres {
+  position: absolute;
+  color: var(--amber);
+  font-size: clamp(0.65rem, 3.6cqw, 1.3rem);
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 0 4px #000, 0 0 4px #000;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.minimap-medusas {
+  position: absolute;
+  inset: 0;
+}
+
+.minimap-medusas div {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.minimap-medusas img {
+  position: absolute;
+  top: calc(var(--medusa) / -2);
+  left: calc(var(--medusa) / -2);
+  width: var(--medusa);
+  filter: brightness(1.3);
+}
+
+.minimap-medusas i {
+  position: absolute;
+  bottom: calc(var(--medusa) * 0.33);
+  left: -1.5cqw;
+  width: 3cqw;
+  height: 2.2cqw;
+  background: #ff5a5f;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* Kliknięcie w dysk otwiera dużą mapę. */
+#ui .minimap-open {
+  position: absolute;
+  top: 21%;
+  left: 8.5%;
+  width: 83%;
+  height: 58%;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.minimap-controls {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+
+.minimap.closed .minimap-controls {
+  position: static;
+}
+
+/* Wybór rogu jest od strony środka ekranu, więc opcje wysuwają się poza mini mapkę. */
+.minimap[data-corner$='left'] .minimap-controls {
+  flex-direction: row;
+}
+
+#ui .minimap-controls > button {
+  min-height: 2.2rem;
+  padding: 0.2rem 0.8rem 0.2rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+#ui .minimap-controls > .minimap-choose {
+  width: 2.2rem;
+  padding: 0;
+}
+
+#ui .minimap-options {
+  position: absolute;
+  right: calc(100% + 0.4rem);
+  bottom: 0;
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border-radius: 999px;
+  transition:
+    opacity 0.18s,
+    transform 0.18s,
+    visibility 0.18s;
+}
+
+.minimap[data-corner$='left'] .minimap-options {
+  right: auto !important;
+  left: calc(100% + 0.4rem);
+}
+
+#ui .minimap-options[inert] {
+  opacity: 0;
+  transform: translateX(1.2rem);
+  visibility: hidden;
+}
+
+#ui .minimap[data-corner$='left'] .minimap-options[inert] {
+  transform: translateX(-1.2rem);
+}
+
+#ui .minimap-options button {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+#ui .minimap-options button:is(:hover, [aria-pressed='true']) {
+  background: rgb(69 224 255 / 24%);
+  color: #b9f3ff;
+}
+
+.minimap-spot {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.hud:has(~ :is(.dialog, .backdrop):not([hidden])) .minimap {
+  visibility: hidden;
+}
+
+/* Pomoc na dole po lewej ustępuje miejsca mini mapce. */
+.hud:has(> .minimap[data-corner='bottom-left']) .help {
+  right: var(--safe-right);
+  left: auto;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  /* Większe przyciski schodzą niżej, żeby nie zasłaniały dysku. */
+  .minimap {
+    padding-bottom: 1.4rem;
+  }
+
+  .minimap.closed {
+    padding-bottom: 0;
+  }
+
+  #ui .minimap-controls > button {
+    min-height: 2.75rem;
+    padding: 0.2rem 0.8rem;
+  }
+
+  #ui .minimap-controls > .minimap-choose {
+    width: 2.75rem;
+  }
+
+  #ui .minimap-options button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  /* Nad przyciskami akcji, a u góry pod celem misji w drugim rzędzie. */
+  .minimap {
+    --edge-y: calc(var(--safe-bottom) + 5.8rem);
+  }
+
+  .minimap[data-corner^='top'] {
+    --edge-y: calc(var(--safe-top) + 6.6rem);
+  }
+}
+
+[data-motion='reduced'] #ui .minimap-options {
+  transition: none;
+}
+
 /* Rozmowa */
 .dialog {
   position: absolute;

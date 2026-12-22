@@ -545,6 +545,242 @@
   font-size: calc(2.1 * var(--u));
 }
 
+/* Duża mapa. --m to metr makiety na ekranie. Obraz ma 190 × 128 m, tak jak MAP_VIEW. */
+#ui .kernel-map {
+  --m: calc(0.4035 * var(--u));
+
+  position: absolute;
+  inset: 0;
+}
+
+.kernel-map-model {
+  position: absolute;
+  top: calc(50% + 1.67 * var(--u));
+  left: calc(50% + 6 * var(--u));
+  width: calc(190 * var(--m));
+  height: calc(128 * var(--m));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.kernel-map-model > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: brightness(1.08);
+}
+
+.kernel-map-marks {
+  position: absolute;
+  inset: 0;
+}
+
+.kernel-pin,
+.kernel-legend li {
+  --c: #d6b7fa;
+}
+
+:is(.kernel-pin, .kernel-legend li).target {
+  --c: #ffb347;
+}
+
+:is(.kernel-pin, .kernel-legend li).pix {
+  --c: #83daff;
+}
+
+/* Okrąg leży na podłodze, więc ma proporcje rzutu izometrycznego. */
+.kernel-pin {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.kernel-pin::before {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  width: 1.7em;
+  aspect-ratio: 1.732;
+  border: 0.09em solid var(--c);
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--c) 32%, transparent 36%),
+    color-mix(in srgb, var(--c) 22%, transparent);
+  box-shadow: 0 0 0.35em var(--c);
+  transform: translate(-50%, -50%);
+}
+
+.kernel-pin::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -0.5px;
+  width: 1.5px;
+  height: calc(var(--stem) * var(--m));
+  background: var(--c);
+  box-shadow: 0 0 5px var(--c);
+}
+
+#ui .kernel-pin p {
+  position: absolute;
+  bottom: calc(var(--stem) * var(--m));
+  display: flex;
+  gap: 0.5em;
+  align-items: baseline;
+  padding: 0.12em 0.6em 0.18em;
+  border: 1px solid color-mix(in srgb, var(--c) 65%, transparent);
+  border-bottom: 2px solid var(--c);
+  border-radius: 5px;
+  background: rgb(9 9 16 / 84%);
+  box-shadow: 0 3px 12px -2px color-mix(in srgb, var(--c) 60%, transparent);
+  color: color-mix(in srgb, var(--c) 45%, white);
+  font-size: 0.64em;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.kernel-pin b {
+  font-weight: 400;
+}
+
+.kernel-pin:is(.target, .pix, .chosen) b {
+  font-weight: 700;
+}
+
+.kernel-pin.chosen {
+  --c: #f0e2ff;
+}
+
+#ui .kernel-pin.chosen p {
+  background: rgb(62 44 92 / 92%);
+}
+
+.kernel-pin small {
+  color: var(--c);
+  font-size: 0.85em;
+}
+
+.kernel-medusa {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.kernel-medusa img {
+  position: absolute;
+  width: calc(9 * var(--m));
+  height: calc(9 * var(--m));
+  filter: brightness(1.3);
+  transform: translate(-50%, -50%);
+}
+
+.kernel-medusa i,
+.kernel-legend .medusa i {
+  position: absolute;
+  bottom: calc(var(--over, 0) * var(--m));
+  left: -0.24em;
+  width: 0.48em;
+  height: 0.36em;
+  background: #ff5a5f;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+#ui .kernel-map-list {
+  position: absolute;
+  top: 14.8%;
+  left: 6%;
+  width: calc(18.4 * var(--u));
+  padding: 0 0 0.5em;
+  border: 0;
+}
+
+#ui .kernel-map-list h2 {
+  font-size: 1.5em;
+  line-height: 1.2;
+}
+
+#ui .kernel-map-list h3 {
+  margin: 0.4em 0 0;
+  padding: 0 0 0.2em 0.6em;
+  border-bottom: 1px solid #a293bb;
+  color: #e3dded;
+  font-size: 0.78em;
+  font-weight: 400;
+}
+
+#ui .kernel .kernel-map-list button {
+  font-size: 0.74em;
+}
+
+.kernel-map-distance {
+  color: #b4adbb;
+  white-space: nowrap;
+}
+
+[aria-current] > .kernel-map-distance {
+  color: inherit;
+}
+
+#ui .kernel-legend {
+  position: absolute;
+  bottom: 5.5%;
+  left: 6%;
+  color: #ddd8ed;
+  font-size: 0.7em;
+  list-style: none;
+}
+
+.kernel-legend li {
+  display: flex;
+  gap: 0.7em;
+  align-items: center;
+  margin: 0.4em 0;
+}
+
+.kernel-legend i {
+  box-sizing: border-box;
+  width: 1em;
+  aspect-ratio: 1.732;
+  border: 2px solid var(--c);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 35%, transparent);
+  box-shadow: 0 0 6px var(--c);
+}
+
+#ui .kernel-legend .medusa i {
+  position: static;
+  width: 1em;
+  height: 0.7em;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+#ui .kernel .kernel-map-projector {
+  position: absolute;
+  top: 89.3%;
+  left: calc(50% + 6 * var(--u) - 15 * var(--u));
+  display: block;
+  width: calc(30 * var(--u));
+  height: 9.2%;
+  pointer-events: none;
+}
+
+#ui .kernel .kernel-map-projector span {
+  position: absolute;
+  bottom: 230%;
+  left: 50%;
+  width: calc(40 * var(--u));
+  height: calc(3 * var(--u));
+  transform: translateX(-50%);
+  visibility: hidden;
+}
+
+#ui .kernel .kernel-map > .kernel-track {
+  right: 6%;
+  bottom: 6%;
+}
+
 /* Telefon w pionie */
 @media (max-aspect-ratio: 1/1) {
   #ui .kernel {
@@ -636,6 +872,56 @@
     width: 46%;
     height: 9%;
     font-size: 4vw;
+  }
+
+  #ui .kernel-map {
+    --m: 0.52vw;
+  }
+
+  .kernel-map-model {
+    top: 31%;
+    left: 50%;
+  }
+
+  #ui .kernel-pin p {
+    padding: 0.05em 0.35em 0.1em;
+    font-size: clamp(8px, 2.3vw, 18px);
+  }
+
+  .kernel-pin::before {
+    width: 2.6vw;
+  }
+
+  #ui .kernel .kernel-map-projector {
+    top: 47%;
+    left: 30%;
+    width: 40%;
+    height: 5%;
+  }
+
+  #ui .kernel .kernel-map-projector span {
+    bottom: 160%;
+    width: 60vw;
+    height: 2vw;
+  }
+
+  #ui .kernel-map-list {
+    top: 55%;
+    right: 4%;
+    left: 4%;
+    width: auto;
+  }
+
+  #ui .kernel .kernel-map-list button {
+    min-height: 44px;
+    align-items: center;
+    font-size: 0.9em;
+  }
+
+  #ui .kernel-legend {
+    bottom: 3%;
+    left: 5%;
+    font-size: 0.8em;
   }
 
   .kernel-modal {

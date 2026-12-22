@@ -141,6 +141,9 @@ export class Hud {
     }, TOAST_TIME);
   }
 
+  /** Czy w tym punkcie ekranu stoi mini mapka. */
+  isCovered: (x: number, y: number) => boolean = () => false;
+
   setGoal(goal: GoalMark | undefined): void {
     this.#arrow.hidden = goal === undefined || !this.isArrowOn;
     if (goal === undefined || !this.isArrowOn) {
@@ -153,6 +156,11 @@ export class Hud {
     const left = Math.max(EDGE.x, Math.min(width - EDGE.x, x));
     const top = Math.max(EDGE.y, Math.min(height - EDGE.y, y));
     const isOff = left !== x || top !== y;
+    if (isOff && this.isCovered(left, top)) {
+      // Mini mapka pokazuje kierunek sama, a dwie strzałki w jednym miejscu są nieczytelne.
+      this.#arrow.hidden = true;
+      return;
+    }
     // Poza kadrem strzałka leży na jego brzegu i obraca się w stronę celu.
     const angle = isOff ? Math.atan2(y - top, x - left) - Math.PI / 2 : 0;
     this.#arrow.classList.toggle('off', isOff);

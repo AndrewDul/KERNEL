@@ -3,6 +3,8 @@ import { onLanguageChange, t } from '../i18n/index.js';
 import { create, moveFocus, setText } from './dom.js';
 import { addArrowKeys, holoButton, INK, setInk } from './holo.js';
 import { InventoryView } from './inventoryView.js';
+import type { MapPlaces, MapState } from './map/mapState.js';
+import { MapView } from './map/mapView.js';
 import { QuestView, type Tracking } from './questView.js';
 
 export type Panel = 'inventory' | 'quests' | 'map' | 'journal';
@@ -11,6 +13,8 @@ const PANELS: readonly Panel[] = ['inventory', 'quests', 'map', 'journal'];
 export interface PanelActions extends Tracking {
   openMenu: () => void;
   onChange: () => void;
+  /** Położenia z ostatniej klatki gry. */
+  mapState: () => MapState | undefined;
 }
 
 /** Pełnoekranowe panele gry ze wspólną nawigacją: ekwipunek, misje, mapa i dziennik. */
@@ -21,6 +25,7 @@ export class GamePanels {
   readonly #menu: HTMLButtonElement;
   readonly #inventory: InventoryView;
   readonly #quests: QuestView;
+  readonly #map: MapView;
   readonly #soon = create(
     'div',
     'kernel-window kernel-soon',
@@ -32,6 +37,7 @@ export class GamePanels {
     this.#actions = actions;
     this.#inventory = new InventoryView(state);
     this.#quests = new QuestView(state, actions);
+    this.#map = new MapView(state, actions, actions.mapState);
     this.#tabs = new Map(
       PANELS.map((panel) => [
         panel,
@@ -48,7 +54,13 @@ export class GamePanels {
     };
     name();
     onLanguageChange(name);
-    this.element.append(nav, this.#inventory.element, this.#quests.element, this.#soon);
+    this.element.append(
+      nav,
+      this.#inventory.element,
+      this.#quests.element,
+      this.#map.element,
+      this.#soon,
+    );
     this.element.hidden = true;
   }
 
@@ -65,7 +77,12 @@ export class GamePanels {
       ...this.#tabs.values(),
       this.#menu,
       ...(this.#panel === 'quests' ? this.#quests.holograms : []),
+      ...(this.#panel === 'map' ? this.#map.holograms : []),
     ];
+  }
+
+  set places(places: MapPlaces) {
+    this.#map.places = places;
   }
 
   open(panel: Panel): void {
@@ -74,7 +91,11 @@ export class GamePanels {
     this.element.hidden = false;
     this.#inventory.element.hidden = panel !== 'inventory';
     this.#quests.element.hidden = panel !== 'quests';
-    this.#soon.hidden = panel !== 'map' && panel !== 'journal';
+    this.#map.element.hidden = panel !== 'map';
+    this.#soon.hidden = panel !== 'journal';
+    if (panel === 'map' && !isSame) {
+      this.#map.open();
+    }
     for (const [name, tab] of this.#tabs) {
       const isCurrent = name === panel;
       setInk(tab, isCurrent ? INK.active : INK.idle);
@@ -109,6 +130,8 @@ export class GamePanels {
       this.#inventory.refresh();
     } else if (this.#panel === 'quests') {
       this.#quests.refresh();
+    } else if (this.#panel === 'map') {
+      this.#map.refresh();
     }
   }
 }

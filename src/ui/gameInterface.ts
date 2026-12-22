@@ -8,6 +8,8 @@ import { GamePanels, type Panel } from './gamePanels.js';
 import { Hud, type GoalMark, type Prompt } from './hud.js';
 import { LockPanel } from './lockPanel.js';
 import { Menu } from './menu.js';
+import type { MapPlaces, MapState } from './map/mapState.js';
+import { Minimap } from './map/minimap.js';
 import type { MotionSetting } from './motion.js';
 import type { StageView } from './stage/uiStage.js';
 
@@ -45,11 +47,13 @@ export class GameInterface implements StoryUi {
   readonly #dialog = new Dialog();
   readonly #lock = new LockPanel();
   readonly #panels: GamePanels;
+  readonly #minimap: Minimap;
   readonly #onScreen: InterfaceOptions['onScreen'];
   #isArrowOn = loadArrow();
   /** Śledzona misja poboczna. Główną prowadzi strzałka celu. */
   #sideQuest: QuestId | undefined;
   #hasStarted = false;
+  #map: MapState | undefined;
   /** Uzupełniane po uruchomieniu silnika. */
   actions: InterfaceActions | undefined;
 
@@ -66,6 +70,7 @@ export class GameInterface implements StoryUi {
     this.#panels = new GamePanels(state, {
       openMenu,
       onChange,
+      mapState: () => this.#map,
       isTracked: (quest) => this.#isTracked(quest),
       toggle: (quest) => {
         this.#toggleTracking(quest);
@@ -102,6 +107,11 @@ export class GameInterface implements StoryUi {
         canContinue: () => this.#hasStarted || options.hasProgress,
       },
     );
+    this.#minimap = new Minimap(options.quality === 'low', () => {
+      this.#panels.open('map');
+    });
+    this.#hud.element.append(this.#minimap.element);
+    this.#hud.isCovered = (x, y) => this.#minimap.covers(x, y);
     this.#updateTracking();
     this.#hud.element.hidden = true;
     root.append(
@@ -185,6 +195,17 @@ export class GameInterface implements StoryUi {
     this.#hud.setGoal(goal);
   }
 
+  setPlaces(places: MapPlaces): void {
+    this.#panels.places = places;
+  }
+
+  setMap(state: MapState): void {
+    this.#map = state;
+    if (this.#hasStarted) {
+      this.#minimap.update(state);
+    }
+  }
+
   #updateScreen(): void {
     const { panel } = this.#panels;
     let screen: Screen | undefined;
@@ -230,6 +251,7 @@ export class GameInterface implements StoryUi {
       this.#sideQuest = undefined;
     }
     this.#hud.isArrowOn = this.#isTracked('escape');
+    this.#minimap.isGoalOn = this.#hud.isArrowOn;
     this.#hud.sideTask = this.#sideQuest === undefined ? undefined : task;
   }
 
@@ -272,6 +294,10 @@ export class GameInterface implements StoryUi {
     if (this.#panels.isOpen) {
       return false;
     }
+    if (code === 'KeyM') {
+      this.#minimap.toggle();
+      return true;
+    }
     if (code === 'KeyE' || digit > 1) {
       this.#hud.act(Math.max(0, digit - 1));
       return true;
@@ -298,6 +324,8 @@ export class GameInterface implements StoryUi {
       this.#panels.close();
     } else if (this.#lock.isOpen) {
       this.#lock.close();
+    } else if (this.#minimap.areOptionsOpen) {
+      this.#minimap.closeOptions();
     } else if (this.#hasStarted) {
       this.openMenu();
     }

@@ -19,6 +19,9 @@ The first chapter has a main quest and side quests. Your browser saves your prog
 | Interact | Click an object, press E or use the number shown next to an action | Tap an object or an action button |
 | Open the inventory | Press I | Tap the current objective, then **Inventory** |
 | Open the Quest Log | Press J | Tap the current objective at the top of the screen |
+| Open the full map | Click the minimap or open the **Map** tab | Tap the minimap or open the **Map** tab |
+| Show or hide the minimap | Press M | Tap **Map** next to the minimap |
+| Move the minimap to another corner | Click the button next to the minimap | Tap the button next to the minimap |
 | Open the menu | Press Esc | Tap **Menu** |
 | Zoom | Scroll the mouse wheel | Pinch with two fingers |
 | Return to the default zoom | Press K | Not available |
@@ -87,6 +90,8 @@ In [`population.config.ts`](src/game/population.config.ts), each patrol route ad
 Use [`gameScale.ts`](src/game/gameScale.ts) to change the size of Pix, Mól, the cats, the scanners and the Warden. You can also resize the desk and its accessories as a group, adjust the size of items you can pick up and change the size of the Restore module. The map and the container keep their original size.
 
 When you resize a model, the game adjusts collision distances, step length, seating position, flight height and interaction range as needed. Movement speeds stay the same.
+
+The full map and the minimap use pictures of the Bin from `public/assets/map`. After you change the terrain or move large objects, start the development server, open the game, run `await kernelBakeMap()` in the browser console and replace the files in that folder with the downloaded ones.
 
 ### Camera and graphics
 

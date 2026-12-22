@@ -57,6 +57,7 @@ import { TargetMarker } from './targetMarker.js';
 import { floorHalfDepth, planeOffset } from './view.js';
 import { BinWorld, createNavGrid } from './world.js';
 import type { GoalMark, Prompt } from '../ui/hud.js';
+import type { MapPlaces, MapState } from '../ui/map/mapState.js';
 
 /** Punkt, na który patrzy kamera, jest na wysokości tułowia. */
 const FOCUS_HEIGHT = 0.5 * GAME_SCALE.pix;
@@ -96,6 +97,9 @@ export interface GameScreen extends StoryUi {
   setRunning(isOn: boolean): void;
   setPrompts(prompts: readonly Prompt[]): void;
   setGoal(goal: GoalMark | undefined): void;
+  /** Podaje raz stałe miejsca, które podpisuje duża mapa. */
+  setPlaces(places: MapPlaces): void;
+  setMap(state: MapState): void;
 }
 
 export async function createGame(
@@ -312,12 +316,30 @@ export async function createGame(
       },
     });
     if (import.meta.env.DEV) {
-      // Podgląd animacji z konsoli przeglądarki, zanim wydawanie podłączy misja.
+      // Narzędzia z konsoli przeglądarki: podgląd urządzeń, zanim wydawanie podłączy misja,
+      // i zapis obrazów mapy z bieżących modeli.
       Object.assign(window, {
         kernelDevices: {
           dispense: (machine: VendingId, id: string, amount = 1) =>
             deviceDesk.dispense(machine, { id, amount }, devices.time),
           feed: (id: string) => deviceDesk.feed(id, devices.time),
+        },
+        kernelBakeMap: async () => {
+          const { bakeMap, download } = await import('../dev/mapBaker.js');
+          const files = await bakeMap({
+            scene,
+            rig,
+            atmosphere,
+            world,
+            scrap,
+            devices,
+            container,
+            population,
+            lighting,
+            reflections,
+          });
+          download(files);
+          return files;
         },
       });
     }
@@ -442,6 +464,22 @@ export async function createGame(
       plugPose = readPlug();
     });
 
+    const onFloor = ({ x, z }: Vec2): Vec2 & { y: number } => ({ x, y: floorAt(x, z), z });
+    ui.setPlaces({
+      home: onFloor(home.threshold),
+      edge: onFloor(PLACES.note),
+      corner: onFloor(population.guardian.model.node.position),
+      container: onFloor(container.lockSpot),
+    });
+    const updateMap = (): void => {
+      const { goal } = story;
+      ui.setMap({
+        pix: { x: walker.x, y: walker.y, z: walker.z, yaw: walker.yaw },
+        goal: goal === undefined ? undefined : onFloor(goal),
+        medusas: population.medusas.units.map(({ node }) => node.position),
+      });
+    };
+
     /** Przyciski akcji i strzałka celu. Znikają, gdy gracz nie steruje Pixem. */
     const updateScreen = (isFree: boolean): void => {
       ui.setRunning(input.isRunning);
@@ -546,6 +584,7 @@ export async function createGame(
       population.update(elapsed, atmosphere.time, walker, rig.view, engine.getRenderHeight());
       story.update(elapsed, rig.view, ui.hasStarted);
       updateScreen(isFree);
+      updateMap();
       lighting.update(rig.view, focus, elapsed);
       rain.update(rig.view, atmosphere, engine.getRenderHeight());
       marker.update(elapsed, atmosphere.time);
