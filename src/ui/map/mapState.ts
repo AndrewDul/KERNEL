@@ -1,3 +1,4 @@
+import type { TextKey } from '../../i18n/index.js';
 import type { GoalId } from '../../game/story/quests.js';
 
 export interface MapPoint {
@@ -10,6 +11,8 @@ export interface MapPoint {
 export interface MapState {
   pix: MapPoint & { yaw: number };
   goal: MapPoint | undefined;
+  /** Cel misji drukarki. Mapy pokazują go zawsze, obok celu głównego. */
+  quest?: (MapPoint & { name: TextKey }) | undefined;
   medusas: readonly MapPoint[];
 }
 

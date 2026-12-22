@@ -25,12 +25,12 @@ const GAZE_TIME = 3500;
 
 const SPOTS: Readonly<Record<'menu' | 'inventory', Record<'wide' | 'tall', PixSpot>>> = {
   menu: {
-    wide: { x: 0.5, foot: 0.735, size: 0.61, turn: 0, canWalk: false },
-    tall: { x: 0.5, foot: 0.665, size: 0.61, turn: 0, canWalk: false },
+    wide: { x: 0.5, foot: 0.735, size: 0.61, turn: 0, room: 0 },
+    tall: { x: 0.5, foot: 0.665, size: 0.61, turn: 0, room: 0 },
   },
   inventory: {
-    wide: { x: 0.253, foot: 0.85, size: 0.72, turn: 0.43, canWalk: true },
-    tall: { x: 0.5, foot: 0.46, size: 0.35, turn: 0.43, canWalk: false },
+    wide: { x: 0.285, foot: 0.85, size: 0.72, turn: 0.43, room: 0.285 },
+    tall: { x: 0.5, foot: 0.46, size: 0.35, turn: 0.43, room: 0.5 },
   },
 };
 

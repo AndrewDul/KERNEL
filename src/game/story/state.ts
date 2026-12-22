@@ -1,10 +1,14 @@
 import { isLedger, newLedger, type DeviceLedger } from '../devices/ledger.js';
+import { trimEarlyBits } from '../bits/bits.js';
 import { HEALTH } from '../health.js';
 import type { CatId } from '../population.config.js';
+import { pastJournal, syncJournal, type JournalId } from './journal.js';
 
 /** Liczba kotów Móla i bloków danych potrzebnych robotowi. */
 export const CAT_COUNT = 6;
 export const BLOCK_COUNT = 3;
+/** Tyle kartek potrzebuje drukarka. */
+export const SHEET_COUNT = 3;
 
 /** Postęp gry. Same dane, bez obiektów sceny, więc da się go zapisać i sprawdzić w testach. */
 export interface StoryState {
@@ -26,6 +30,8 @@ export interface StoryState {
   catsDone: boolean;
   fileFound: boolean;
   fileFixed: boolean;
+  /** Wpisy w dzienniku w kolejności, w jakiej Pix je zapisał. */
+  journal: JournalId[];
   /** Zajrzenie do notatek Móla albo pomyłka przy zamku odblokowuje dokładniejszą podpowiedź. */
   knowsLock: boolean;
   readNotes: boolean;
@@ -37,6 +43,22 @@ export interface StoryState {
   batteriesTaken: number[];
   tookBattery: boolean;
   bits: number;
+  /** Garście bitów zebrane z mapy. Nazwy pochodzą z pliku bits.ts. */
+  bitsFound: string[];
+  /** Drukarka poprosiła Pixa o papier. */
+  printerQuest: boolean;
+  /** Numery kartek podniesionych z mapy. */
+  sheetsTaken: number[];
+  sheetsGiven: boolean;
+  /** Wydruk z mapą. Dopiero z nim Pix może przeszukać stertę przy strażniku. */
+  hasMap: boolean;
+  /** Pix wyjął ze sterty bity, baterię i pendrive. */
+  heapSearched: boolean;
+  /** Pix obejrzał zamkniętą walizkę w jaskini C03. */
+  caseSeen: boolean;
+  caseOpen: boolean;
+  /** Pix zabrał z walizki bity, baterię i dysk SSD. */
+  caseEmptied: boolean;
   isLampOn: boolean;
   /** Zgaszone lampy i radio w domu Móla poza lampką na biurku. */
   homeLightsOff: string[];
@@ -67,6 +89,7 @@ export function newStory(random: () => number = Math.random): StoryState {
     catsDone: false,
     fileFound: false,
     fileFixed: false,
+    journal: [],
     knowsLock: false,
     readNotes: false,
     hasCursor: false,
@@ -75,6 +98,15 @@ export function newStory(random: () => number = Math.random): StoryState {
     batteriesTaken: [],
     tookBattery: false,
     bits: 0,
+    bitsFound: [],
+    printerQuest: false,
+    sheetsTaken: [],
+    sheetsGiven: false,
+    hasMap: false,
+    heapSearched: false,
+    caseSeen: false,
+    caseOpen: false,
+    caseEmptied: false,
     isLampOn: true,
     homeLightsOff: [],
     hasBook: false,
@@ -92,6 +124,15 @@ const ADDED = [
   'devices',
   'health',
   'batteriesTaken',
+  'bitsFound',
+  'printerQuest',
+  'sheetsTaken',
+  'sheetsGiven',
+  'hasMap',
+  'heapSearched',
+  'caseSeen',
+  'caseOpen',
+  'caseEmptied',
 ] as const;
 
 const STORAGE_KEY = 'kernel-3d-save';
@@ -108,9 +149,12 @@ export function parseStory(text: string | null): StoryState | undefined {
     }
     const fresh = newStory();
     const story = saved as Record<string, unknown>;
+    trimEarlyBits(story);
     for (const key of ADDED) {
       story[key] ??= fresh[key];
     }
+    const hasJournal = story.journal !== undefined;
+    story.journal ??= fresh.journal;
     const isValid = Object.entries(fresh).every(([key, value]) => {
       const other = story[key];
       if (key === 'pix') {
@@ -125,9 +169,16 @@ export function parseStory(text: string | null): StoryState | undefined {
       return Array.isArray(value) ? Array.isArray(other) : typeof other === typeof value;
     });
     const { version, code } = story as { version: unknown; code: number };
-    return isValid && version === 1 && code >= 10 && code <= 15
-      ? (saved as StoryState)
-      : undefined;
+    if (!isValid || version !== 1 || code < 10 || code > 15) {
+      return undefined;
+    }
+    const state = saved as StoryState;
+    if (!hasJournal) {
+      state.journal = pastJournal(state);
+    }
+    // Zapis mógł powstać, zanim dziennik poznał część wpisów.
+    syncJournal(state);
+    return state;
   } catch {
     return undefined;
   }

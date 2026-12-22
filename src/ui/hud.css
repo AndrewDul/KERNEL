@@ -3,9 +3,6 @@
  * a --ink kolor światła hologramu.
  */
 .hud {
-  --s: clamp(0.72px, min(100vw / 1600, 100vh / 900), 1.3px);
-  --shade: 0 0 4px #000, 0 1px 3px #000, 0 0 8px #000;
-
   position: absolute;
   inset: 0;
   font-family: 'Space Grotesk', system-ui, sans-serif;
@@ -494,20 +491,75 @@
 
 .tiles {
   display: grid;
-  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
   gap: calc(14 * var(--s));
 }
 
-.tile-names,
-.tile-options {
+.tile-row {
+  box-sizing: border-box;
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: calc(10 * var(--s)) calc(14 * var(--s));
 }
 
-.tile-options:empty {
-  display: none;
+/* Na ekranie dotykowym każda linia ma jeden rząd i przesuwa się ją palcem. */
+@media (hover: none) and (pointer: coarse) {
+  .tiles {
+    gap: 0;
+  }
+
+  .tile-row {
+    --before: 0px;
+    --after: 0px;
+
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 7px 12px;
+    overflow: auto hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      90deg,
+      transparent,
+      #000 var(--before),
+      #000 calc(100% - var(--after)),
+      transparent
+    );
+  }
+
+  .tile-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tile-row.more-before {
+    --before: 48px;
+  }
+
+  .tile-row.more-after {
+    --after: 48px;
+  }
+
+  #ui .tile-row .tile {
+    flex: none;
+    touch-action: pan-x;
+  }
+
+  /* Krótka linia stoi na środku, a długa zaczyna się od krawędzi. */
+  .tile-row .tile:nth-child(2) {
+    margin-left: auto;
+  }
+
+  .tile-row .tile:nth-last-child(2) {
+    margin-right: auto;
+  }
+
+  #ui .tile-row .tile-face {
+    min-height: 44px;
+  }
 }
 
 /* Przedmioty są jasnobłękitne, a postacie mają zielonkawy odcień. */
@@ -531,23 +583,6 @@
   box-sizing: border-box;
   min-height: 2.6rem;
   padding: 0.4rem max(14px, 20 * var(--s));
-  border: 1px solid color-mix(in srgb, var(--ink) 85%, transparent);
-  border-radius: 0.4rem;
-  background:
-    repeating-linear-gradient(
-      0deg,
-      color-mix(in srgb, var(--ink) 12%, transparent) 0 1px,
-      transparent 1px 4px
-    ),
-    linear-gradient(
-      color-mix(in srgb, var(--ink) 14%, transparent),
-      color-mix(in srgb, var(--ink) 40%, transparent)
-    ),
-    rgb(7 14 26 / 78%);
-  box-shadow:
-    inset 0 0 14px color-mix(in srgb, var(--ink) 26%, transparent),
-    0 0 12px color-mix(in srgb, var(--ink) 38%, transparent);
-  color: color-mix(in srgb, var(--ink) 38%, white);
   font-size: max(14px, 18 * var(--s));
   font-weight: 700;
   line-height: 1.1;
@@ -571,8 +606,8 @@
   height: calc(30 * var(--s));
 }
 
-.tile.open .tile-face,
-.tile:active .tile-face {
+#ui .tile.open .tile-face,
+#ui .tile:active .tile-face {
   background-color: color-mix(in srgb, var(--ink) 45%, rgb(7 14 26));
   box-shadow:
     inset 0 0 18px color-mix(in srgb, var(--ink) 50%, transparent),
@@ -581,7 +616,7 @@
 }
 
 @media (hover: hover) {
-  .tile:hover .tile-face {
+  #ui .tile:not(.open):hover .tile-face {
     background-color: color-mix(in srgb, var(--ink) 28%, rgb(7 14 26));
     box-shadow:
       inset 0 0 18px color-mix(in srgb, var(--ink) 40%, transparent),
@@ -606,10 +641,8 @@
 
 .help {
   box-sizing: border-box;
-  max-width: 100%;
-  padding: 0.35rem 0.7rem !important;
-  border-radius: 0.5rem;
-  background: rgb(5 7 15 / 72%);
+  max-width: min(100%, 94vw);
+  padding: 0.4rem 0.8rem !important;
   font-size: 0.8rem;
   line-height: 1.35;
   text-align: center;
@@ -722,7 +755,7 @@
 
   .hud-bottom {
     bottom: calc(var(--safe-bottom) + 11.6rem);
-    width: 94vw;
+    width: 100vw;
   }
 }
 

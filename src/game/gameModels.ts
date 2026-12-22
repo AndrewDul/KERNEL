@@ -20,7 +20,8 @@ export interface GameModels {
   restoreModule: AssetContainer;
   workstation: WorkstationModels;
   /** Meble i przedmioty domu Móla w jednym pliku. */
-  home: AssetContainer;
+  /** Meble Móla i jego rośliny. */
+  home: readonly AssetContainer[];
   /** Sterty i urządzenia The Bin. */
   theBin: TheBinModels;
 }
@@ -59,6 +60,7 @@ export function loadGameModels(
       'MH_Lamp.glb',
       'MH_Mug.glb',
       quality.home,
+      quality.plants,
       ...medusa,
       ...theBinFiles(quality),
     ],
@@ -105,7 +107,7 @@ export function loadGameModels(
       parse('MH_Computer.glb'),
       parse('MH_Lamp.glb'),
       parse('MH_Mug.glb'),
-      parse(quality.home),
+      Promise.all([parse(quality.home), parse(quality.plants)]),
       parseTheBin(scene, quality, bytesOf),
     ]);
     return {

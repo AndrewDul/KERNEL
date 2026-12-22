@@ -39,6 +39,8 @@ const FILE_SIZES = {
   'MH_Mug.glb': 0.05,
   'home/Mol_Home.glb': 13.5,
   'home/Mol_Home_Lite.glb': 5.3,
+  'home/Plants.glb': 4.5,
+  'home/Plants_Lite.glb': 1.95,
   'Vault_07.glb': 22.9,
   'Vault_07_Lite.glb': 9.5,
   'Restore_Container.glb': 10.3,

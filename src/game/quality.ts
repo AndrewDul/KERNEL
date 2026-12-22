@@ -7,6 +7,7 @@ export interface Quality {
   map: 'The_Bin.glb' | 'The_Bin_Lite.glb';
   /** Meble domu Móla. Plik lekki ma tekstury o połowę mniejsze i prostsze siatki. */
   home: 'home/Mol_Home.glb' | 'home/Mol_Home_Lite.glb';
+  plants: 'home/Plants.glb' | 'home/Plants_Lite.glb';
   /** Warianty stert i urządzeń od najdokładniejszego. LOD0 ma tekstury 2048, pozostałe 1024. */
   scrap: readonly ScrapLevel[];
   /** Największa gęstość pikseli, w której gra rysuje obraz. */
@@ -34,6 +35,7 @@ export const QUALITY: Readonly<Record<QualityName, Quality>> = {
     name: 'high',
     map: 'The_Bin.glb',
     home: 'home/Mol_Home.glb',
+    plants: 'home/Plants.glb',
     scrap: ['LOD0', 'LOD1', 'LOD2'],
     pixelRatio: 1.5,
     msaa: 4,
@@ -53,6 +55,7 @@ export const QUALITY: Readonly<Record<QualityName, Quality>> = {
     name: 'medium',
     map: 'The_Bin_Lite.glb',
     home: 'home/Mol_Home.glb',
+    plants: 'home/Plants.glb',
     scrap: ['LOD1', 'LOD2'],
     pixelRatio: 1.25,
     msaa: 2,
@@ -72,6 +75,7 @@ export const QUALITY: Readonly<Record<QualityName, Quality>> = {
     name: 'low',
     map: 'The_Bin_Lite.glb',
     home: 'home/Mol_Home_Lite.glb',
+    plants: 'home/Plants_Lite.glb',
     scrap: ['LOD2'],
     pixelRatio: 1.25,
     msaa: 1,

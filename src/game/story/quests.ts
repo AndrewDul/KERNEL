@@ -1,5 +1,5 @@
 import type { TextKey, TextValues } from '../../i18n/index.js';
-import { BLOCK_COUNT, CAT_COUNT, type StoryState } from './state.js';
+import { BLOCK_COUNT, CAT_COUNT, SHEET_COUNT, type StoryState } from './state.js';
 
 /** Miejsca i postacie, do których prowadzi strzałka celu. */
 export type GoalId = 'mol' | 'note' | 'guardian' | 'plate' | 'block' | 'container' | 'module';
@@ -17,7 +17,7 @@ export interface Task {
   progress?: Progress;
 }
 
-export type QuestId = 'escape' | 'random' | 'cats' | 'file';
+export type QuestId = 'escape' | 'random' | 'cats' | 'file' | 'printer';
 
 /** Misja z dziennika misji: nazwa, opis i cele, o których Pix już wie. */
 export interface Quest {
@@ -127,6 +127,46 @@ export function sideTasks(story: StoryState): Task[] {
   return tasks;
 }
 
+/** Miejsca misji drukarki, które pokazują obie mapy niezależnie od celu głównego. */
+export type QuestSpotId = 'heap' | 'suitcase';
+
+/** Mapa z drukarki prowadzi do sterty. Walizkę Pix zaznacza sam, gdy już ją widział. */
+export function questSpot(story: StoryState): QuestSpotId | undefined {
+  if (story.hasMap && !story.heapSearched) {
+    return 'heap';
+  }
+  return story.heapSearched && story.caseSeen && !story.caseEmptied ? 'suitcase' : undefined;
+}
+
+function printerTasks(story: StoryState): Task[] {
+  if (!story.printerQuest) {
+    return [];
+  }
+  const tasks: Task[] = [
+    {
+      key: 'task.paper',
+      progress: {
+        n: story.sheetsGiven ? SHEET_COUNT : story.sheetsTaken.length,
+        total: SHEET_COUNT,
+      },
+      isDone: story.sheetsGiven,
+    },
+  ];
+  if (story.sheetsGiven) {
+    tasks.push({ key: 'task.printout', isDone: story.hasMap });
+  }
+  if (story.hasMap) {
+    tasks.push({ key: 'task.heap', isDone: story.heapSearched });
+  }
+  if (story.heapSearched) {
+    tasks.push({ key: 'task.pendrive', isDone: story.caseOpen });
+  }
+  if (story.caseOpen) {
+    tasks.push({ key: 'task.case', isDone: story.caseEmptied });
+  }
+  return tasks;
+}
+
 const CAT_TASKS: ReadonlySet<TextKey> = new Set<TextKey>(['side.cats', 'side.catsFollow']);
 
 /** Misje w kolejności z dziennika. Poboczne pojawiają się dopiero, gdy Pix je dostanie. */
@@ -176,6 +216,17 @@ export function quests(story: StoryState): Quest[] {
       isDone: story.fileFixed,
     });
   }
+  const printer = printerTasks(story);
+  if (printer.length > 0) {
+    list.push({
+      id: 'printer',
+      kind: 'side',
+      title: 'quest.printer',
+      description: 'quest.printerDesc',
+      tasks: printer,
+      isDone: story.caseEmptied,
+    });
+  }
   return list;
 }
 
@@ -211,7 +262,12 @@ export interface Item {
   count: number;
   /** Obrazek z katalogu assets/icons. */
   icon?: string;
+  /** Przedmiot misji. Nie da się go użyć, zgubić ani sprzedać i nie zajmuje miejsca. */
+  isQuest?: boolean;
 }
+
+/** PIN z wyświetlacza pendrive'a. Ten sam jest w modelu z tools/questModels/items.py. */
+export const PENDRIVE_PIN = '7319';
 
 /** Tyle różnych przedmiotów mieści plecak Pixa. */
 export const INVENTORY_SLOTS = 12;
@@ -224,11 +280,19 @@ const ICONS: Readonly<Record<string, string>> = {
   notes: 'notes.png',
   book: 'book128.png',
   module: 'module.png',
+  paper: 'paper.png',
+  map: 'map.png',
+  pendrive: 'pendrive.png',
+  ssd: 'ssd.png',
 };
+const QUEST_ITEMS: ReadonlySet<string> = new Set([
+  ...['module', 'frag1', 'frag2', 'block', 'notes'],
+  ...['paper', 'map', 'pendrive', 'ssd'],
+]);
 
 /** Czy Pix ma wolne miejsce i wolne ręce na nową rzecz. */
 export function hasRoom(story: StoryState): boolean {
-  return story.carriedBlock === null && inventory(story).length < INVENTORY_SLOTS;
+  return story.carriedBlock === null && inventory(story).filter(({ isQuest }) => isQuest !== true).length < INVENTORY_SLOTS;
 }
 
 /** Przedmioty w plecaku. Bity to waluta, więc nie zajmują miejsca. */
@@ -239,6 +303,7 @@ export function inventory(story: StoryState): Item[] {
       const icon = ICONS[name];
       items.push({
         ...(icon === undefined ? {} : { icon }),
+        ...(QUEST_ITEMS.has(name) ? { isQuest: true } : {}),
         id: name,
         key: `inv.${name}` as TextKey,
         description: `inv.${name}Desc` as TextKey,
@@ -252,6 +317,10 @@ export function inventory(story: StoryState): Item[] {
   add(story.frag2, 'frag2', 1, { d: codeDigit(story) });
   add(story.carriedBlock !== null, 'block');
   add(story.readNotes, 'notes');
+  add(!story.sheetsGiven && story.sheetsTaken.length > 0, 'paper', story.sheetsTaken.length);
+  add(story.hasMap, 'map');
+  add(story.heapSearched, 'pendrive', 1, { pin: PENDRIVE_PIN });
+  add(story.caseEmptied, 'ssd');
   add(story.hasCursor, 'cursor');
   add(story.hasBook, 'book');
   add(story.batteries > 0, 'battery', story.batteries);

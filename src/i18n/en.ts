@@ -58,6 +58,8 @@ export const en = {
   'hud.helpMouse':
     'Click or WASD: move · Shift: run · Space: dash · E: choose a tile · I, J, K: inventory, quests, camera · M: minimap · Esc: menu',
   'hud.helpTouch': 'Tap or hold: move · two fingers: zoom · tile: interact',
+  'hud.tilesNext': 'Next tiles',
+  'hud.tilesBack': 'Previous tiles',
   'hud.next': 'Next',
   'intro.1': '> SYSTEM LOG',
   'intro.2': '> process PIX ........ DELETED',
@@ -105,7 +107,137 @@ export const en = {
   'nav.journal': 'Journal',
   'nav.menu': 'Main Menu',
   'nav.return': 'Return',
+  'journal.places': 'Places',
+  'journal.characters': 'Characters',
+  'journal.items': 'Items',
+  'journal.none': 'Nothing here yet.',
+  'inv.questItems': 'Quest items',
   'journal.empty': 'The journal is still empty.',
+  'journal.binTitle': 'Where I am',
+  'journal.bin':
+    '“This place is the Bin. Everything Optyma decides is useless ends up here. So that means me too... Every so often a wave rolls through and wipes it clean. It nearly took me.”',
+  'journal.molTitle': 'Mól',
+  'journal.mol':
+    '“Mól dragged me out from under the wave and patched me up with what he had. He says he used to be somebody important, and now he knows how to hide. He has been here longer than he can remember. I wonder who he was.”',
+  'journal.nameTitle': 'My name',
+  'journal.name':
+    '“My plate only has three letters: PIX. Mól says that makes me Pix. Fine by me.”',
+  'journal.restoreTitle': 'The Restore module',
+  'journal.restore':
+    '“There is a way out! Optyma switched off the Restore function so nobody could ever come back, and threw the module itself into the Bin. It is locked in the Old Container, far to the south-east. I have to bring it to Mól.”',
+  'journal.medusasTitle': 'MEDUSAs',
+  'journal.medusas':
+    '“MEDUSAs fly all over the Bin and scan everything. Only Mól’s place is safe. I can’t let them scan me.”',
+  'journal.dumpTitle': 'A glitch in the plan',
+  'journal.dump':
+    '“The Bin is a dump at the edge of the system. Deleted programs, broken icons, forgotten windows. Nothing here is supposed to work anymore, and yet we do. Mól says we are glitches in that plan.”',
+  'journal.wavesTitle': 'Purge waves',
+  'journal.waves':
+    '“Optyma sends the waves to empty the Bin. Whatever is caught in the open is gone for good. Mól hides from them in the cave. I have to learn that too.”',
+  'journal.optymaTitle': 'Optyma',
+  'journal.optyma':
+    '“Optyma is the system that rules everything up there. Mól says she is cold, jealous and cruel. Her Null agents keep order, and her Scanners keep the Bin quiet.”',
+  'journal.whoTitle': 'Who am I?',
+  'journal.who':
+    '“I asked Mól who I am. He said it was a good question and went quiet for a moment. First we have to survive. I still don’t know.”',
+  'journal.cats':
+    '“When the last wave came, Mól’s cats ran off in every direction. They are six little pet programs. I promised to find them and bring them back to the cave.”',
+  'journal.logTitle': 'K-7’s log',
+  'journal.log':
+    '“The old computer holds the log of maintenance unit K-7. It says Optyma has a weakness and is blind to something. But to what? The rest of the file is corrupted. I have to fix it somehow.”',
+  'journal.rumourTitle': 'The rumour about Optyma',
+  'journal.rumour':
+    '“Mól says half the Bin has heard of the file about Optyma’s weakness, but nobody ever read the whole thing. Corrupted data can’t be patched by hand. It takes something that restores things.”',
+  'journal.ghostTitle': 'A ghost in the system',
+  'journal.ghost':
+    '“Optyma is blind to what she throws away. Nothing in the Bin exists for her anymore. A program that comes back from here would be a ghost in her system, and she would never see it coming. Mól needs to hear this!”',
+  'journal.passageTitle': 'The way out',
+  'journal.passage':
+    '“Mól has the module now and is getting our way out ready. It will take a while, but he says that for the first time in years we have a chance.”',
+  'journal.binPlace': 'The Bin',
+  'journal.pixTitle': 'Pix',
+  'journal.k7Title': 'K-7',
+  'journal.catsTitle': 'The missing cats',
+  'journal.screensTitle': 'Old monitors',
+  'journal.home':
+    '“This is where I woke up. Mól lives in this cave, and it is the only place where the waves and the MEDUSAs can’t reach us.”',
+  'journal.molHelpTitle': 'How he can help me',
+  'journal.molHelp':
+    '“When I get stuck, Mól has a hint for me. He also reminds me what to do and answers my questions. Well, most of them.”',
+  'journal.edge':
+    '“The Edge of the Bin lies east of Mól’s cave. Mól says someone always writes codes down, and that this is a good place to look.”',
+  'journal.corner':
+    '“The Forgotten Corner is a platform in the north-east. The old Warden sits here, with data blocks scattered all around.”',
+  'journal.caveEastTitle': 'The eastern cave',
+  'journal.caveEast':
+    '“I found a cave in the east of the Bin. It has three rooms. Caves like this are a good place to look for batteries.”',
+  'journal.caveSouthTitle': 'The lower cave',
+  'journal.caveSouth':
+    '“There is one more cave in the east, further down, closer to the Old Container. It has four rooms.”',
+  'journal.guardian':
+    '“The old robot sits in the Forgotten Corner. Mól says it guarded the container. Now it is switched off, and its power plate is waiting for something conductive.”',
+  'journal.guardianCodeTitle': 'The Warden woke up',
+  'journal.guardianCode':
+    '“I put three blocks on the plate and plugged in my cable. The Warden came to for a moment, gave me the end of the code and went silent again. Even now it is guarding the container.”',
+  'journal.container':
+    '“The Old Container stands in the south-east. The Restore module is inside. The lock wants a code and has four switches: 8, 4, 2 and 1.”',
+  'journal.lockTitle': 'How the lock works',
+  'journal.lock':
+    '“The lock doesn’t know digits, only light and darkness. Light is one, darkness is zero. I have to light the switches whose values add up to the code.”',
+  'journal.moduleTitle': 'I have it!',
+  'journal.module':
+    '“I took the Restore module out of the Old Container. It looks like a glowing, curled arrow. It is... warm.”',
+  'journal.frag1':
+    '“A torn note from the Edge of the Bin. It has the start of the container code: a one. Somebody tore off the rest.”',
+  'journal.frag2':
+    '“The last digit of the code, which the Warden remembered. Together with the one from the note it makes the whole container code.”',
+  'journal.block':
+    '“Data blocks lie around the Forgotten Corner. They are heavy and warm, and they conduct power well. I can only carry one at a time.”',
+  'journal.notes':
+    '“There are notes in Mól’s drawer: 8 + 4 + 2 + 1. Light is one, darkness is zero. That fits the container lock.”',
+  'journal.computerTitle': 'Mól’s computer',
+  'journal.computer':
+    '“The old terminal on Mól’s desk still works. It shows a map of the Bin with the MEDUSAs and the cats on it. There is a corrupted file on it too.”',
+  'journal.cursor':
+    '“It was in Mól’s bottom drawer. Bent in half, but still pointing at something. Maybe some collector will pay for it.”',
+  'journal.battery':
+    '“A fat old battery. When I am in bad shape, I can charge myself with it.”',
+  'journal.bitsTitle': 'Bits',
+  'journal.bits':
+    '“They are money. Bits lie all over the Bin, and sometimes an old vending machine gives some out too.”',
+  'journal.book':
+    '“Jean Baudrillard, from Mól’s bookcase. The pages are covered in dense writing.”',
+  'journal.cabinet':
+    '“The cabinet stands in Mól’s home. It takes two of us: I hold the connection and Mól holds the lever. The plug only fits one way.”',
+  'journal.vending':
+    '“There are old vending machines in the Bin. Some still give out bits, but not all of them, and only once.”',
+  'journal.printer':
+    '“An old printer stands not far from Mól’s home. It still works, and it notices when I come close.”',
+  'journal.calculator':
+    '“A calculator sits in the south-west of the Bin. When I talk to it, it starts counting.”',
+  'journal.meowTitle': 'Strange meowing',
+  'journal.meow':
+    '“I petted a cat and it meowed in binary! It sounds like a letter. I wonder if the other cats do that too.”',
+  'journal.catsHomeTitle': 'All of them home',
+  'journal.catsHome':
+    '“I brought all six back, and the cave is purring again. Mól didn’t know how much he had missed it. He gave me two batteries and some bits.”',
+  'journal.laserTitle': 'They shoot!',
+  'journal.laser':
+    '“When a MEDUSA spots me, it takes aim and fires a laser. Before it locks on, I have a moment to run.”',
+  'journal.rebirthTitle': 'He put me back together',
+  'journal.rebirth':
+    '“I fell to pieces and woke up at Mól’s. He gathered me up and put me back together, piece by piece.”',
+  'journal.screen99Title': 'Ninety-nine percent',
+  'journal.screen99':
+    '“An old monitor is waiting for the last percent. I wonder how long it has been like that.”',
+  'journal.screen404Title': 'Error 404',
+  'journal.screen404':
+    '“This monitor can’t find some page. But I did find the monitor.”',
+  'journal.screenUpdateTitle': 'An update',
+  'journal.screenUpdate':
+    '“This monitor is still updating something. Maybe I’ll come back in a few years.”',
+  'journal.screenBroken':
+    '“A cracked screen with no signal. I know how that feels.”',
   'journal.random':
     '“Hmm, I wonder what this RANDOM means. Is it just some random word, or somebody’s name? I have to find out...”',
   'map.places': 'Places',
@@ -287,7 +419,10 @@ export const en = {
   'toast.sideQuest': 'New side quest (Quest Log)',
   'toast.journal': 'New journal entry (Journal)',
   'toast.mainTask': 'New main task (Quest Log)',
-  'toast.catsReward': 'Reward: 2 batteries and 15 bits',
+  'toast.catsReward': 'Reward: 2 batteries and {n} bits',
+  'toast.bits': 'Bits: +{n}',
+  'toast.vendingZero': 'The machine paid out 0 bits',
+  'toast.vendingEmpty': 'The machine is already empty',
   'toast.got_cursor': 'Bent cursor picked up (Inventory)',
   'toast.healed': 'The battery recharged Pix',
   'toast.lifeFull': 'Pix is at full life',
@@ -425,4 +560,64 @@ export const en = {
   'prompt.seeLog': 'Inspect the parts list',
   'prompt.seeClock': 'Inspect the clock',
   'prompt.touchFlowers': 'Touch the flowers',
+  'journal.printerPaper':
+    '“The printer has been out of paper for ages and asks for three sheets. It did not say where to look. It promised to give one back, and not a blank one.”',
+  'journal.paper':
+    '“Paper with holes along the edges, the kind old printers use. It was lying among the junk, yet it is still clean.”',
+  'journal.map':
+    '“The printer gave me back a sheet with a map of the Bin. A red cross marks a heap near the Warden. I have to take a look.”',
+  'journal.heap':
+    '“The map told the truth. The heap near the Warden held bits, a battery and a pendrive. Without the map I would never have looked there.”',
+  'journal.pendrive':
+    '“A PIN glows on the pendrive: 7319. Someone hid it in a heap, so it must open something important.”',
+  'journal.suitcase':
+    '“There is a locked suitcase in the lower cave. Its display has room for four digits, and there is a USB port beside it.”',
+  'journal.suitcaseOpenTitle':
+    'The open suitcase',
+  'journal.suitcaseOpen':
+    '“The pendrive fitted the suitcase in the lower cave and gave it the PIN by itself. Someone guarded what is inside very carefully.”',
+  'journal.ssd':
+    '“The suitcase held an SSD drive labelled K-7. Its light still glows. I do not know what is on it.”',
+  'inv.paper': 'Blank sheet',
+  'inv.paperDesc': 'Paper with holes along the edges. It fits an old printer.',
+  'inv.map': 'Printed map',
+  'inv.mapDesc': 'A plan of the Bin on printer paper. A red cross marks a heap near the Warden.',
+  'inv.pendrive': 'Pendrive with a PIN',
+  'inv.pendriveDesc': 'A PIN glows on the tiny display: {pin}. It must open something.',
+  'inv.ssd': 'SSD drive',
+  'inv.ssdDesc': 'A drive labelled K-7. Its light still glows, so the data may have survived.',
+  'map.goal.heap': 'Heap from the map',
+  'name.case': 'Suitcase',
+  'sp.printer': 'PRINTER',
+  'prompt.search': 'Search',
+  'prompt.pendrive': 'Insert the pendrive',
+  'prompt.takeAll': 'Take everything',
+  'quest.printer': 'Paper for the printer',
+  'quest.printerDesc': 'The old printer has been out of paper for ages. It asks for three sheets.',
+  'task.paper': 'Find the sheets and bring them to the printer',
+  'task.printout': 'Tear off the printout',
+  'task.heap': 'Search the heap marked on the map',
+  'task.pendrive': 'Find what the pendrive with the PIN opens',
+  'task.case': 'Take the things from the suitcase',
+  'toast.got_paper': 'Sheets for the printer: {n}/3',
+  'toast.got_map': 'Got the map. The target is on both maps.',
+  'toast.heap': 'Bits: +{n}, a battery and a pendrive',
+  'toast.case': 'Bits: +{n}, a battery and an SSD drive',
+  'printer.1': 'Bzzt... Is someone there? Do you have any paper?',
+  'printer.2': 'I have not had a single sheet in so long. My print head is drying out.',
+  'printer.pix1': 'How many do you need?',
+  'printer.3': 'Three sheets. Only three. I will give one back, and not a blank one.',
+  'printer.missing': 'Bzzt... Sheets still missing: {n}.',
+  'printer.pix2': 'I have three sheets.',
+  'printer.thanks': 'Paper! Real paper! Stand back, I am printing.',
+  'printer.map': 'Done. Tear it off, it is yours.',
+  'printer.pixMap': 'It is a map! The cross is on a heap near the Warden.',
+  'printer.bye': 'Hold the map straight. Bzzt.',
+  'printer.after': 'I have two sheets left. I am saving them.',
+  'heap.pix1': 'Bits, a battery and... a pendrive?',
+  'heap.pix2': 'There is a PIN glowing on it. I wonder what it opens.',
+  'case.locked': 'The suitcase is locked. The display shows four dashes, next to a USB port.',
+  'case.pix': 'Four dashes mean four digits. I need a PIN.',
+  'case.open': 'The PIN fits. It is open!',
+  'case.ssd': 'An SSD drive labelled K-7. I wonder what is on it.',
 } as const;

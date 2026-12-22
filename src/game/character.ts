@@ -3,11 +3,12 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
-import type { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
+import { ArmSwing } from './animation/armSwing.js';
 import { BodyPoser, createBodyPose, isNeutral } from './animation/bodyPose.js';
 import { PixParts } from './animation/pixParts.js';
 import { canReach } from './animation/tail.js';
@@ -44,6 +45,7 @@ export class Character {
   readonly #poser: BodyPoser | undefined;
   /** Głowa, ręce i nogi, które można odłączyć od ciała. */
   readonly parts: PixParts | undefined;
+  readonly #arms: ArmSwing | undefined;
   readonly #silhouette: readonly Mesh[];
   readonly #size: number;
   /** Ułożenie nakładane na klipy podczas interakcji, na przykład przy biurku. */
@@ -87,12 +89,14 @@ export class Character {
     }
     this.#idle = container.animationGroups.find((group) => group.name === 'Idle');
     this.#walk = container.animationGroups.find((group) => group.name === 'Walk');
+    const nodes = new Map(container.transformNodes.map((node) => [node.name, node]));
+    // Ręce zapamiętują spoczynkową pozę, zanim ruszą klipy.
+    this.#arms = this.#walk === undefined ? undefined : new ArmSwing(nodes);
     this.#idle?.start(true);
     this.#walk?.start(true);
     this.#idle?.setWeightForAllAnimatables(1);
     this.#walk?.setWeightForAllAnimatables(0);
     if (this.#walk !== undefined) {
-      const nodes = new Map(container.transformNodes.map((node) => [node.name, node]));
       this.#legs = new Legs(
         (bone) => {
           const node = nodes.get(bone);
@@ -105,7 +109,7 @@ export class Character {
         size,
       );
       this.#poser = new BodyPoser(this.node, nodes);
-      this.parts = new PixParts(nodes);
+      this.parts = new PixParts(nodes, this.meshes);
     }
   }
 
@@ -186,6 +190,12 @@ export class Character {
         velocityZ,
       },
       floorHeight,
+    );
+    this.#arms?.apply(
+      this.#phase,
+      this.#walkWeight,
+      this.#runWeight,
+      this.node.getDirection(Vector3.Right()).normalize(),
     );
     if (!isNeutral(this.pose)) {
       this.#poser?.apply(this.pose);

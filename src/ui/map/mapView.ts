@@ -26,7 +26,9 @@ const GOAL_NAMES: Readonly<Record<GoalId, TextKey>> = {
   module: 'inv.module',
 };
 /** Długości nóżek w metrach. Podpisy w tym samym miejscu stają jeden nad drugim. */
-const STEMS = { target: 3.4, pix: 9.5, place: 15.5 } as const;
+const STEMS = { target: 3.4, quest: 6.2, pix: 9.5, place: 15.5 } as const;
+/** Cel misji pobocznej jest żółty, a główny pomarańczowy. */
+const QUEST_COLOUR = '#ffe45c';
 /** Znacznik wisi tyle metrów nad środkiem kopuły MEDUSY. */
 const OVER_MEDUSA = 3.4;
 
@@ -37,7 +39,7 @@ export class MapView {
   readonly #tracking: Tracking;
   readonly #current: () => MapState | undefined;
   readonly #marks = create('div', 'kernel-map-marks');
-  readonly #list = create('div', 'kernel-list kernel-map-list');
+  readonly #list = create('div', 'kernel-pane kernel-list kernel-map-list');
   /** Niewidoczny napis, z którego projektor bierze szerokość wiązki pod makietą. */
   readonly #projector = create('div', 'holo kernel-map-projector', create('span'));
   readonly #track: HTMLButtonElement;
@@ -99,7 +101,7 @@ export class MapView {
     const { goal } = currentObjective(this.#state);
     const focused = document.activeElement?.getAttribute('data-place');
     this.#list.replaceChildren(
-      create('h2', '', 'The Bin'),
+      create('h2', 'pane-title', 'The Bin'),
       setText(create('h3'), 'map.places'),
       ...known.map((id) => this.#row(id, metresBetween(now.pix, places[id]))),
     );
@@ -118,6 +120,13 @@ export class MapView {
     if (goal !== undefined && now.goal !== undefined) {
       const metres = create('small', '', distance(metresBetween(now.pix, now.goal)));
       marks.push(pin(now.goal, 'target', setText(create('b'), GOAL_NAMES[goal]), metres));
+    }
+    if (now.quest !== undefined) {
+      const metres = create('small', '', distance(metresBetween(now.pix, now.quest)));
+      const mark = pin(now.quest, 'quest', setText(create('b'), now.quest.name), metres);
+      mark.classList.add('target');
+      mark.style.setProperty('--c', QUEST_COLOUR);
+      marks.push(mark);
     }
     marks.push(pin(now.pix, 'pix', create('b', '', 'Pix')));
     this.#marks.replaceChildren(...marks);

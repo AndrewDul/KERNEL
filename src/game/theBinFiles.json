@@ -80,5 +80,21 @@
   "the-bin/quality-lab/textures/Normal2048.png": 6.65,
   "the-bin/quality-lab/textures/Normal1024.png": 1.68,
   "the-bin/quality-lab/textures/Emissive2048.png": 0.1,
-  "the-bin/quality-lab/textures/Emissive1024.png": 0.04
+  "the-bin/quality-lab/textures/Emissive1024.png": 0.04,
+  "the-bin/quality-lab/Quest_Sheet_LOD0.glb": 0.03,
+  "the-bin/quality-lab/Quest_Sheet_LOD1.glb": 0.01,
+  "the-bin/quality-lab/Quest_Sheet_LOD2.glb": 0.01,
+  "the-bin/quality-lab/Quest_Pendrive_LOD0.glb": 0.23,
+  "the-bin/quality-lab/Quest_Pendrive_LOD1.glb": 0.15,
+  "the-bin/quality-lab/Quest_Pendrive_LOD2.glb": 0.06,
+  "the-bin/quality-lab/Quest_SSD_LOD0.glb": 0.17,
+  "the-bin/quality-lab/Quest_SSD_LOD1.glb": 0.11,
+  "the-bin/quality-lab/Quest_SSD_LOD2.glb": 0.04,
+  "the-bin/quality-lab/Quest_Cell_LOD0.glb": 0.13,
+  "the-bin/quality-lab/Quest_Cell_LOD1.glb": 0.07,
+  "the-bin/quality-lab/Quest_Cell_LOD2.glb": 0.04,
+  "the-bin/quality-lab/Quest_Case_LOD0.glb": 1.23,
+  "the-bin/quality-lab/Quest_Case_LOD1.glb": 0.66,
+  "the-bin/quality-lab/Quest_Case_LOD2.glb": 0.3,
+  "the-bin/quality-lab/textures/Print.webp": 0.13
 }

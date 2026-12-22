@@ -110,16 +110,22 @@ export class HomeRoom {
   readonly #benchBulb = new Vector3();
   readonly #bulbOffset = new Vector3();
 
-  constructor(container: AssetContainer, scene: Scene, atmosphere: AtmosphereSource) {
-    const clips = takeClips(container);
+  constructor(
+    containers: readonly AssetContainer[],
+    scene: Scene,
+    atmosphere: AtmosphereSource,
+  ) {
+    const clips = new Map(containers.flatMap((container) => [...takeClips(container)]));
     this.catClips = new Map([...clips].filter(([name]) => !name.includes('_')));
-    for (const texture of container.textures) {
-      scene.addTexture(texture);
+    for (const container of containers) {
+      for (const texture of container.textures) {
+        scene.addTexture(texture);
+      }
+      for (const material of container.materials) {
+        scene.addMaterial(material);
+      }
     }
-    for (const material of container.materials) {
-      scene.addMaterial(material);
-    }
-    const roots = nodesByName(container.rootNodes);
+    const roots = nodesByName(containers.flatMap(({ rootNodes }) => rootNodes));
     const catRoot = roots.get('CatClips');
     const sources = new Map(
       [...new Set(HOME_LAYOUT.map(({ model }) => model))].map((model) => [
@@ -146,11 +152,13 @@ export class HomeRoom {
     this.#buildMeshes(sources, scene);
     this.#addPost(scene, atmosphere);
     // Kopie materiałów świateł powstają wcześniej, bo wtyczki świata nie da się skopiować.
-    prepareMaterials(container, atmosphere);
+    for (const container of containers) {
+      prepareMaterials(container, atmosphere);
+    }
     for (const glow of this.#glows.values()) {
       prepareMaterial(glow.material, atmosphere);
     }
-    for (const mesh of container.meshes) {
+    for (const mesh of containers.flatMap(({ meshes }) => meshes)) {
       mesh.dispose(false, false);
     }
     catRoot?.dispose();

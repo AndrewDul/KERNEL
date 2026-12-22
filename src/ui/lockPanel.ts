@@ -1,4 +1,5 @@
 import { button, create, setText } from './dom.js';
+import { holoPane } from './holoPane.js';
 
 const VALUES = [8, 4, 2, 1] as const;
 const SUCCESS_TIME = 750;
@@ -32,14 +33,13 @@ export class LockPanel {
       this.confirm();
     });
     this.element.append(
-      create(
-        'section',
-        'glass panel lock',
-        setText(create('h2'), 'lock.title'),
-        setText(create('p', 'muted'), 'lock.hint'),
+      holoPane(
+        'lock',
+        'lock.title',
+        setText(create('p', 'pane-text'), 'lock.hint'),
         create('div', 'lock-row', ...this.#switches),
         this.#status,
-        create('div', 'panel-actions', close, open),
+        create('div', 'pane-actions', open, close),
       ),
     );
   }

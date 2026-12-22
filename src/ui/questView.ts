@@ -1,8 +1,8 @@
 import { quests, type Progress, type Quest, type QuestId, type Task } from '../game/story/quests.js';
 import type { StoryState } from '../game/story/state.js';
 import { onLanguageChange, type TextKey } from '../i18n/index.js';
-import { create, setText } from './dom.js';
-import { holoButton, INK, setHoloText } from './holo.js';
+import { button, create, setText } from './dom.js';
+import { groupRow, row, SplitPane } from './splitPane.js';
 
 export interface Tracking {
   isTracked: (quest: QuestId) => boolean;
@@ -17,11 +17,9 @@ const DETAILS: ReadonlySet<TextKey> = new Set<TextKey>(['task.blocks', 'side.cat
 
 /** Dziennik misji: lista po lewej, opis i cele wybranej misji po prawej. */
 export class QuestView {
-  readonly element = create('section', 'kernel-quests');
   readonly #state: StoryState;
   readonly #tracking: Tracking;
-  readonly #list = create('div', 'kernel-list');
-  readonly #details = create('div', 'kernel-details');
+  readonly #pane: SplitPane;
   readonly #track: HTMLButtonElement;
   readonly #open: Record<Kind, boolean> = { main: true, side: true };
   #chosen: QuestId = 'escape';
@@ -29,12 +27,11 @@ export class QuestView {
   constructor(state: StoryState, tracking: Tracking) {
     this.#state = state;
     this.#tracking = tracking;
-    this.#track = holoButton('quests.track', INK.continue, false, () => {
+    this.#track = button('glass accent kernel-follow', 'quests.track', () => {
       tracking.toggle(this.#chosen);
       this.refresh();
     });
-    this.#track.classList.add('kernel-track');
-    this.element.append(this.#list, this.#details, this.#track);
+    this.#pane = new SplitPane('nav.quests', 'kernel-quests', this.#track);
     onLanguageChange(() => {
       if (!this.element.hidden) {
         this.refresh();
@@ -42,8 +39,8 @@ export class QuestView {
     });
   }
 
-  get holograms(): HTMLElement[] {
-    return [this.#track];
+  get element(): HTMLElement {
+    return this.#pane.element;
   }
 
   refresh(): void {
@@ -55,70 +52,49 @@ export class QuestView {
     if (chosen.id !== this.#chosen) {
       this.#chosen = chosen.id;
     }
-    const scroll = [this.#list.scrollTop, this.#details.scrollTop] as const;
-    const focused = document.activeElement?.getAttribute('data-row');
-    this.#list.replaceChildren(
-      setText(create('h2'), 'nav.quests'),
-      ...this.#group('main', all),
-      ...this.#group('side', all),
+    this.#pane.update(
+      [...this.#group('main', all), ...this.#group('side', all)],
+      describe(chosen),
     );
-    this.#details.replaceChildren(...describe(chosen));
-    [this.#list.scrollTop, this.#details.scrollTop] = scroll;
-    if (focused !== undefined && focused !== null) {
-      this.#list
-        .querySelector<HTMLElement>(`[data-row="${focused}"]`)
-        ?.focus({ preventScroll: true });
-    }
     const isTracked = this.#tracking.isTracked(chosen.id);
-    setHoloText(this.#track, isTracked ? 'quests.tracking' : 'quests.track');
+    setText(this.#track, isTracked ? 'quests.tracking' : 'quests.track');
     this.#track.setAttribute('aria-pressed', String(isTracked));
     this.#track.hidden = chosen.isDone;
   }
 
   #group(kind: Kind, all: readonly Quest[]): HTMLElement[] {
     const isOpen = this.#open[kind];
-    const header = this.#row(kind, GROUPS[kind], () => {
+    const header = groupRow(kind, GROUPS[kind], isOpen, () => {
       this.#open[kind] = !isOpen;
+      this.refresh();
     });
-    header.classList.add('kernel-group');
-    header.setAttribute('aria-expanded', String(isOpen));
     if (!isOpen) {
       return [header];
     }
     const rows = all
       .filter((quest) => quest.kind === kind)
       .map(({ id, title, tasks, isDone }) => {
-        const row = this.#row(id, title, () => {
+        const element = row(id, title, () => {
           this.#chosen = id;
-          this.#details.scrollTop = 0;
+          this.#pane.showTop();
+          this.refresh();
         });
-        row.classList.toggle('done', isDone);
+        element.classList.toggle('done', isDone);
         if (id === this.#chosen) {
-          row.setAttribute('aria-current', 'true');
+          element.setAttribute('aria-current', 'true');
         }
         const progress = kind === 'side' ? tasks.find((task) => task.progress)?.progress : undefined;
         if (isDone) {
-          row.append(create('span', '', '✓'));
+          element.append(create('span', '', '✓'));
         } else if (progress !== undefined) {
-          row.append(create('span', '', count(progress)));
+          element.append(create('span', '', count(progress)));
         }
-        return row;
+        return element;
       });
     return [
       header,
       ...(rows.length > 0 ? rows : [setText(create('p', 'kernel-empty'), 'quests.none')]),
     ];
-  }
-
-  #row(id: string, key: TextKey, onClick: () => void): HTMLButtonElement {
-    const row = create('button', '', setText(create('span'), key));
-    row.type = 'button';
-    row.dataset['row'] = id;
-    row.addEventListener('click', () => {
-      onClick();
-      this.refresh();
-    });
-    return row;
   }
 }
 
@@ -138,7 +114,7 @@ function describe({ kind, title, description, tasks }: Quest): HTMLElement[] {
   }
   return [
     setText(create('p', 'kernel-type'), TYPES[kind]),
-    setText(create('h2'), title),
+    setText(create('h2', 'pane-title'), title),
     setText(create('p'), description),
     setText(create('h3'), 'quests.goals'),
     goals,

@@ -1,7 +1,9 @@
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { setWorldRotation, updateMatrices } from '../legs.js';
 import { requireNode } from '../models.js';
+import { PartShape } from './partShape.js';
 
 /** Części, na które rozpada się Pix. Każda to kość razem ze wszystkim, co z niej wyrasta. */
 const BONES = {
@@ -27,6 +29,8 @@ export interface Part {
   /** Gdzie część byłaby w całym ciele i gdzie jest naprawdę, z ostatniej klatki. */
   readonly natural: PartPlace;
   readonly actual: PartPlace;
+  /** Kształt części, dzięki któremu leży na podłodze, a nie w niej. */
+  readonly shape: PartShape;
 }
 
 interface Bone extends Part {
@@ -53,9 +57,10 @@ export class PixParts {
   readonly #eyes: readonly { node: TransformNode; rest: number }[];
   #isChanged = false;
 
-  constructor(nodes: ReadonlyMap<string, TransformNode>) {
+  constructor(nodes: ReadonlyMap<string, TransformNode>, meshes: readonly AbstractMesh[]) {
     const bone = (name: PartName): Bone => {
       const node = requireNode(nodes, BONES[name]);
+      let shape: PartShape | undefined;
       return {
         node,
         rest: node.position.clone(),
@@ -63,6 +68,11 @@ export class PixParts {
         place: createPlace(),
         natural: createPlace(),
         actual: createPlace(),
+        // Kształt jest potrzebny dopiero po śmierci Pixa, więc nie wydłuża wczytywania.
+        get shape() {
+          shape ??= new PartShape(meshes, node);
+          return shape;
+        },
       };
     };
     this.#bones = {

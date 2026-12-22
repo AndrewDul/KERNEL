@@ -88,6 +88,15 @@ function beam(id: string): SVGElement {
   );
 }
 
+/** Szeroki projektor pod oknem. */
+export function stageLight(): HTMLElement {
+  return create(
+    'div',
+    'stage-light',
+    projector({ width: 460, height: 44, x: 230, y: 32, radius: 52, spread: 210, top: 0, rays: 25 }),
+  );
+}
+
 export interface ProjectorShape {
   width: number;
   height: number;

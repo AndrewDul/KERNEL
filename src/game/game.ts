@@ -6,6 +6,8 @@ import { Scene } from '@babylonjs/core/scene.js';
 import { Atmosphere } from './atmosphere.js';
 import { Director } from './animation/director.js';
 import { stepTo, type Puppet } from './animation/script.js';
+import { BitField } from './bits/bitField.js';
+import { collectFind, type BitFind } from './bits/bits.js';
 import { CameraRig } from './cameraRig.js';
 import { caveByDoorway, enterCave } from './caveVisit.js';
 import { Character } from './character.js';
@@ -53,6 +55,8 @@ import { Reflections } from './reflections.js';
 import { Rebirth } from './rebirth/rebirth.js';
 import { ScrapField } from './scrap/scrapField.js';
 import { PLACES } from './story/places.js';
+import { PrinterQuest } from './story/printerQuest.js';
+import { addCaseCollision, QuestProps } from './story/questProps.js';
 import type { StoryState } from './story/state.js';
 import { Story } from './story/story.js';
 import { StoryProps } from './story/storyProps.js';
@@ -119,7 +123,8 @@ export interface GameScreen extends StoryUi, HealthScreen {
   setTiles(tiles: TileView): void;
   /** Podaje hologramowi w rogu ekranu, co Pix teraz robi. */
   setActivity(activity: PixActivity, elapsed: number): void;
-  setGoal(goal: GoalMark | undefined): void;
+  /** Cel misji głównej i osobno cel misji drukarki. Strzałka pokazuje ten śledzony. */
+  setGoal(goal: GoalMark | undefined, quest: GoalMark | undefined): void;
   /** Podaje raz stałe miejsca, które podpisuje duża mapa. */
   setPlaces(places: MapPlaces): void;
   setMap(state: MapState): void;
@@ -194,6 +199,17 @@ export async function createGame(
     for (const mesh of devices.surfaces) {
       world.addSurface(mesh);
     }
+    addCaseCollision(grid);
+    const questProps = new QuestProps(
+      models.theBin,
+      scene,
+      () => ambience.current,
+      grid,
+      state,
+    );
+    for (const mesh of questProps.surfaces) {
+      world.addSurface(mesh);
+    }
     const desk = new Workstation(models.workstation, scene, () => ambience.current);
     grid.addStructure(desk.structure);
     desk.screen.setPlan(mapSize, (x, z) => grid.floorHeight(x, z) !== undefined);
@@ -201,6 +217,7 @@ export async function createGame(
     const homeRoom = new HomeRoom(models.home, scene, () => ambience.current);
     homeRoom.addTo(grid);
     const props = new StoryProps(scene, () => ambience.current, grid);
+    const bits = new BitField(models.theBin, scene, () => ambience.current, grid, state);
 
     await breathe();
     const population = new Population(
@@ -236,7 +253,8 @@ export async function createGame(
     ]);
 
     const pix = new Character('Pix', models.pix, scene, () => atmosphere, GAME_SCALE.pix);
-    for (const { meshes } of [pix, population, container, desk, homeRoom, props, devices]) {
+    const actors = [pix, population, container, desk, homeRoom, props, questProps, devices, bits];
+    for (const { meshes } of actors) {
       lighting.addCharacter(meshes);
       reflections.addCharacter(meshes);
     }
@@ -380,11 +398,45 @@ export async function createGame(
         story.dropBlock();
         return rebirth.fall();
       },
-      rise: (onWhole) => rebirth.rise(onWhole),
+      rise: async (onWhole) => {
+        await rebirth.rise(onWhole);
+        story.learn('rebirth');
+      },
     });
     /** Tułów Pixa, w który celują MEDUSY. */
     const chest = new Vector3();
 
+    /** Zapis następuje od razu, więc zamknięcie gry nie cofa ani nie powiela bitów. */
+    const showBits = (amount: number): void => {
+      ui.toast('toast.bits', 'reward', { n: amount });
+      ui.refresh();
+      story.save();
+    };
+    const collectBits = (find: BitFind): void => {
+      if (collectFind(state, find)) {
+        showBits(find.amount);
+      }
+    };
+
+    const printerQuest = new PrinterQuest({
+      state,
+      props: questProps,
+      devices,
+      desk: deviceDesk,
+      director,
+      interactions,
+      ui,
+      run: (action) => {
+        void story.run(action);
+      },
+      frame: (shot) => {
+        rig.frame(shot);
+      },
+      floorAt,
+      learn: () => {
+        story.learn();
+      },
+    });
     addDeviceInteractions({
       devices,
       desk: deviceDesk,
@@ -397,6 +449,12 @@ export async function createGame(
       frame: (shot) => {
         rig.frame(shot);
       },
+      onPayout: ({ amount }) => {
+        state.bits += amount;
+        showBits(amount);
+      },
+      onPrint: (print) => printerQuest.receive(print),
+      talkToPrinter: () => printerQuest.talk(),
     });
     if (import.meta.env.DEV) {
       // Narzędzia z konsoli przeglądarki: podgląd urządzeń, zanim wydawanie podłączy misja,
@@ -633,8 +691,21 @@ export async function createGame(
       ui.setMap({
         pix: { x: walker.x, y: walker.y, z: walker.z, yaw: walker.yaw },
         goal: goal === undefined ? undefined : onFloor(goal),
+        quest: printerQuest.spot,
         medusas: population.medusas.units.map(({ node }) => node.position),
       });
+    };
+
+    const markOf = (goal: { x: number; y: number; z: number } | undefined): GoalMark | undefined => {
+      if (goal === undefined) {
+        return undefined;
+      }
+      const { right, up } = planeOffset(rig.view, goal.x, goal.y, goal.z);
+      return {
+        x: right / rig.view.halfWidth,
+        y: up / floorHalfDepth(rig.view),
+        metres: Math.hypot(goal.x - walker.x, goal.z - walker.z),
+      };
     };
 
     /** Kafelki akcji, zryw i strzałka celu. Znikają, gdy gracz nie steruje Pixem. */
@@ -657,17 +728,11 @@ export async function createGame(
         tiles.suspend();
       }
       ui.setTiles(isFree ? tiles.update(walker) : NO_TILES);
-      const goal = isFree ? story.goal : undefined;
-      if (goal === undefined) {
-        ui.setGoal(undefined);
-        return;
-      }
-      const { right, up } = planeOffset(rig.view, goal.x, goal.y, goal.z);
-      ui.setGoal({
-        x: right / rig.view.halfWidth,
-        y: up / floorHalfDepth(rig.view),
-        metres: Math.hypot(goal.x - walker.x, goal.z - walker.z),
-      });
+      const { spot } = printerQuest;
+      ui.setGoal(
+        isFree ? markOf(story.goal) : undefined,
+        isFree && spot !== undefined ? markOf({ ...spot, y: spot.y + 1 }) : undefined,
+      );
     };
 
     const update = (elapsed: number): void => {
@@ -771,8 +836,11 @@ export async function createGame(
       );
       if (hits > 0) {
         health.hit(HEALTH.laser);
+        story.learn('laser');
       }
       story.update(elapsed, rig.view, ui.hasStarted);
+      questProps.update(elapsed, rig.view, engine.getRenderHeight());
+      bits.update(elapsed, atmosphere.time, rig.view, walker, isFree ? collectBits : undefined);
       updateScreen(isFree, elapsed);
       updateMap();
       lighting.update(rig.view, focus, elapsed);
@@ -792,7 +860,9 @@ export async function createGame(
       ...desk.meshes,
       ...homeRoom.meshes,
       ...props.meshes,
+      ...questProps.meshes,
       ...devices.meshes,
+      ...bits.meshes,
     ]);
     let isPaused = false;
     return {

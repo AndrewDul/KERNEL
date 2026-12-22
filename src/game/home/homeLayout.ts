@@ -14,11 +14,15 @@ export type HomeModel =
   | 'Bookcase'
   | 'Clock'
   | 'Crate'
+  | 'Dracaena'
+  | 'Fern'
+  | 'Ficus'
   | 'Flowers'
   | 'Iron'
   | 'Ivy'
   | 'Lamp'
   | 'Lantern'
+  | 'Monstera'
   | 'Mug'
   | 'Nest'
   | 'Nightstand'
@@ -32,6 +36,7 @@ export type HomeModel =
   | 'Shelf'
   | 'Sideboard'
   | 'Simulacra'
+  | 'SnakePlant'
   | 'Stool'
   | 'Wardrobe';
 
@@ -60,6 +65,21 @@ const NESTS: readonly (readonly [x: number, z: number, yaw: number])[] = [
   [-32.45, -50.4, Math.PI + 0.08],
   [-34.15, -50.5, Math.PI - 0.12],
   [-35.8, -50.35, Math.PI + 0.05],
+];
+
+/**
+ * Rośliny w lukach między meblami. Stoją tyłem do ściany, bo z tej strony mają krótsze liście, i
+ * poza zasięgiem drzwi, szuflad oraz miejsc, z których Pix i Mól używają mebli.
+ */
+const PLANTS: readonly Placement[] = [
+  // Róg między biurkiem a warsztatem.
+  { id: 'plant 1', model: 'Ficus', room: 'A', position: [-52.8, 0, -58.8], yaw: 0.35 },
+  { id: 'plant 2', model: 'Fern', room: 'A', position: [-52.93, 0, -56.7], yaw: QUARTER },
+  { id: 'plant 3', model: 'Monstera', room: 'A', position: [-52.9, 0, -51.3], yaw: QUARTER },
+  { id: 'plant 4', model: 'SnakePlant', room: 'A', position: [-47.47, 0, -59.05] },
+  { id: 'plant 5', model: 'Dracaena', room: 'A', position: [-44.38, 0, -58.9] },
+  { id: 'plant 6', model: 'Monstera', room: 'A', position: [-40.08, 0, -58.9] },
+  { id: 'plant 7', model: 'Ficus', room: 'B', position: [-33.38, 0, -58.95], yaw: 0.2 },
 ];
 
 export const HOME_LAYOUT: readonly Placement[] = [
@@ -156,6 +176,8 @@ export const HOME_LAYOUT: readonly Placement[] = [
   // Latarnia stoi na skrzynce przy legowiskach. Na regale nikt nie sięgał do włącznika.
   { id: 'crate', model: 'Crate', room: 'B', position: [-37.7, 0, -50.55], yaw: 0.25 + Math.PI },
   { id: 'lantern', model: 'Lantern', room: 'B', parent: 'crate', position: [0, 0.282, 0] },
+
+  ...PLANTS,
 
   // Zawartość szuflad i szaf. Jedzie razem z nimi.
   {

@@ -3,18 +3,26 @@ import { inventory, type Item } from '../game/story/quests.js';
 import type { StoryState } from '../game/story/state.js';
 import { onLanguageChange, t } from '../i18n/index.js';
 import { button, create, setText } from './dom.js';
+import { stageLight } from './projector.js';
 
 /** Kolejność przedmiotów z wzorca. Nieznane przedmioty trafiają na koniec. */
 const ORDER = ['battery', 'frag1', 'frag2', 'block', 'cursor', 'notes', 'book', 'module'];
-/** Dziesięć rzędów po osiem pól. */
-const TILES = 80;
+/** Jedenaście rzędów po jedenaście pól. Na telefonie w pionie CSS ukrywa dwie kolumny. */
+const TILES = 121;
+/** Trzy złote kolumny na przedmioty z misji, tak samo wysokie. */
+const QUEST_TILES = 33;
 
-/** Ekwipunek: jeden opis nad siatką przedmiotów, które Pix naprawdę ma. */
+/**
+ * Ekwipunek: opis nad siatką przedmiotów, które Pix naprawdę ma. Przedmioty z misji mają
+ * osobne złote kolumny, bo nie da się ich użyć, zgubić ani sprzedać.
+ */
 export class InventoryView {
   readonly element = create('section', 'kernel-bag');
   readonly #state: StoryState;
-  readonly #info = create('div', 'kernel-info');
-  readonly #grid = create('div', 'kernel-grid');
+  readonly #info = create('div', 'kernel-pane kernel-info');
+  readonly #grid = create('div', 'kernel-pane kernel-grid');
+  readonly #quest = create('div', 'kernel-pane kernel-grid quest');
+  readonly #tiles = create('div', 'kernel-tiles', this.#grid, this.#quest);
   readonly #useBattery: () => void;
   #chosen: string | undefined;
 
@@ -22,8 +30,17 @@ export class InventoryView {
     this.#state = state;
     this.#useBattery = useBattery;
     this.#info.setAttribute('aria-live', 'polite');
-    this.element.append(this.#info, this.#grid);
+    const name = (): void => {
+      this.#grid.setAttribute('aria-label', t('nav.inventory'));
+      this.#quest.setAttribute('aria-label', t('inv.questItems'));
+    };
+    for (const grid of [this.#grid, this.#quest]) {
+      grid.setAttribute('role', 'group');
+    }
+    name();
+    this.element.append(this.#info, this.#tiles, stageLight());
     onLanguageChange(() => {
+      name();
       if (!this.element.hidden) {
         this.refresh();
       }
@@ -38,23 +55,35 @@ export class InventoryView {
     this.#chosen = chosen?.id;
     this.#describe(chosen);
 
-    const scroll = this.#grid.scrollTop;
+    const scroll = this.#tiles.scrollTop;
     const focused = document.activeElement?.getAttribute('data-item');
-    this.#grid.setAttribute('aria-label', t('nav.inventory'));
-    this.#grid.replaceChildren(
+    this.#fill(
+      this.#grid,
+      items.filter(({ isQuest }) => isQuest !== true),
+      TILES,
+    );
+    this.#fill(
+      this.#quest,
+      items.filter(({ isQuest }) => isQuest === true),
+      QUEST_TILES,
+    );
+    this.#tiles.scrollTop = scroll;
+    if (focused !== undefined && focused !== null) {
+      this.#tiles
+        .querySelector<HTMLElement>(`[data-item="${focused}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  }
+
+  #fill(grid: HTMLElement, items: readonly Item[], size: number): void {
+    grid.replaceChildren(
       ...items.map((item) => this.#tile(item)),
-      ...Array.from({ length: Math.max(0, TILES - items.length) }, () => {
+      ...Array.from({ length: Math.max(0, size - items.length) }, () => {
         const empty = create('div', 'kernel-tile');
         empty.setAttribute('aria-hidden', 'true');
         return empty;
       }),
     );
-    this.#grid.scrollTop = scroll;
-    if (focused !== undefined && focused !== null) {
-      this.#grid
-        .querySelector<HTMLElement>(`[data-item="${focused}"]`)
-        ?.focus({ preventScroll: true });
-    }
   }
 
   #tile(item: Item): HTMLElement {
@@ -75,12 +104,13 @@ export class InventoryView {
   }
 
   #describe(item: Item | undefined): void {
+    this.#info.classList.toggle('quest', item?.isQuest === true);
     const text = create('div', 'kernel-info-text');
     if (item === undefined) {
       text.append(setText(create('p'), 'inv.empty'));
     } else {
       text.append(
-        setText(create('h2'), item.key),
+        setText(create('h2', 'pane-title'), item.key),
         setText(create('p'), item.description, item.values),
       );
     }
@@ -95,7 +125,7 @@ export class InventoryView {
       text,
       bits,
       ...(item?.id === 'battery' && this.#state.health < HEALTH.max
-        ? [button('kernel-use', 'inv.use', this.#useBattery)]
+        ? [button('glass accent kernel-use', 'inv.use', this.#useBattery)]
         : []),
     );
   }

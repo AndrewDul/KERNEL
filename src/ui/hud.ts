@@ -110,7 +110,7 @@ export class Hud {
     const status = this.#createStatus(actions);
     this.#help = create(
       'p',
-      'help',
+      'glass help',
       setText(create('span', 'for-mouse'), 'hud.helpMouse'),
       setText(create('span', 'for-touch'), 'hud.helpTouch'),
     );

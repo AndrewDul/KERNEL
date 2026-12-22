@@ -1,7 +1,8 @@
 import type { QualityName } from '../game/quality.js';
 import { language, onLanguageChange, setLanguage, t, type TextKey } from '../i18n/index.js';
-import { create, moveFocus, setText } from './dom.js';
+import { button, create, moveFocus, setText } from './dom.js';
 import { addArrowKeys, holoButton, INK, setHoloText } from './holo.js';
+import { holoPane } from './holoPane.js';
 import type { MotionSetting } from './motion.js';
 
 export interface MenuActions {
@@ -134,8 +135,8 @@ export class Menu {
     if (page === undefined || page === 'main') {
       this.#window.replaceChildren();
     } else {
-      this.#window.scrollTop = 0;
       this.#renderWindow(page);
+      this.#window.classList.remove('redrawn');
     }
     if (page === 'main') {
       const origin = last === undefined || last === 'main' ? undefined : this.#buttons.get(last);
@@ -151,13 +152,16 @@ export class Menu {
   #renderWindow(page: Exclude<Page, 'main'>): void {
     const buttons = (): HTMLButtonElement[] => [...this.#window.querySelectorAll('button')];
     const focused = buttons().findIndex((element) => element === document.activeElement);
+    const scroll = this.#window.querySelector('.pane-scroll')?.scrollTop ?? 0;
     const pages = {
       settings: () => this.#settings(),
       credits: () => this.#credits(),
       exit: () => this.#exit(),
       confirm: () => this.#confirm(),
     };
+    this.#window.classList.add('redrawn');
     this.#window.replaceChildren(pages[page]());
+    this.#window.querySelector('.pane-scroll')?.scrollTo(0, scroll);
     buttons()[focused]?.focus({ preventScroll: true });
   }
 
@@ -165,27 +169,33 @@ export class Menu {
     const list = ROLES.map((role) =>
       create('div', '', setText(create('dt'), role), create('dd', '', AUTHOR)),
     );
-    return this.#dialog(
+    return this.#list(
       'menu.credits',
-      create('dl', 'kernel-credits', ...list),
-      create('p', '', 'DevDul'),
+      create('dl', 'pane-credits', ...list),
+      create('p', 'pane-note', 'DevDul'),
     );
   }
 
   #exit(): HTMLElement {
-    return this.#dialog('menu.exit', setText(create('p'), 'menu.exitNote'));
+    return holoPane(
+      'question',
+      'menu.exit',
+      setText(create('p', 'pane-text'), 'menu.exitNote'),
+      create('div', 'pane-actions', this.#back()),
+    );
   }
 
+  /** Nowa gra kasuje zapis, więc to „Tak” jest czerwone. */
   #confirm(): HTMLElement {
-    const no = action('menu.no', () => {
+    const no = button('glass accent', 'menu.no', () => {
       this.#show('main');
     });
-    return create(
-      'section',
-      'kernel-modal',
-      setText(create('h2'), 'menu.newGame'),
-      setText(create('p'), 'menu.confirmNew'),
-      create('div', 'kernel-actions', no, action('menu.yes', this.#actions.newGame)),
+    const yes = button('glass danger', 'menu.yes', this.#actions.newGame);
+    return holoPane(
+      'question',
+      'menu.newGame',
+      setText(create('p', 'pane-text'), 'menu.confirmNew'),
+      create('div', 'pane-actions', no, yes),
     );
   }
 
@@ -214,7 +224,7 @@ export class Menu {
           }),
         ),
       ),
-      setText(create('p', 'kernel-note'), 'settings.qualityNote'),
+      setText(create('p', 'pane-note'), 'settings.qualityNote'),
       setting(
         'settings.motion',
         onOff(motion.isReduced, (isOn) => {
@@ -246,44 +256,39 @@ export class Menu {
         ),
       );
     }
-    content.push(setText(create('p', 'kernel-note for-mouse'), 'settings.runHint'));
-    return this.#dialog('settings.title', ...content);
+    content.push(setText(create('p', 'pane-note for-mouse'), 'settings.runHint'));
+    return this.#list('settings.title', ...content);
   }
 
-  #dialog(title: TextKey, ...content: HTMLElement[]): HTMLElement {
-    const back = action('menu.back', () => {
-      this.#show('main');
-    });
-    return create(
-      'section',
-      'kernel-modal',
-      setText(create('h2'), title),
-      ...content,
-      create('div', 'kernel-actions', back),
+  /** Okno z dłuższą treścią, która się przewija. */
+  #list(title: TextKey, ...content: HTMLElement[]): HTMLElement {
+    return holoPane(
+      'options',
+      title,
+      create('div', 'pane-scroll', ...content),
+      create('div', 'pane-actions', this.#back()),
     );
   }
-}
 
-function plainButton(className: string, onClick: () => void): HTMLButtonElement {
-  const element = create('button', className);
-  element.type = 'button';
-  element.addEventListener('click', onClick);
-  return element;
-}
-
-function action(key: TextKey, onClick: () => void): HTMLButtonElement {
-  return setText(plainButton('kernel-action', onClick), key);
+  #back(): HTMLButtonElement {
+    return button('glass', 'menu.back', () => {
+      this.#show('main');
+    });
+  }
 }
 
 function setting(key: TextKey, options: HTMLElement[]): HTMLElement {
-  const group = create('div', 'kernel-options', ...options);
+  const group = create('div', 'pane-options', ...options);
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', t(key));
-  return create('div', 'kernel-setting', setText(create('span'), key), group);
+  return create('div', 'pane-row', setText(create('span'), key), group);
 }
 
 function option(label: string, isChosen: boolean, onClick: () => void): HTMLButtonElement {
-  const element = plainButton('kernel-option', onClick);
+  const element = create('button', 'glass pane-option');
+  element.type = 'button';
+  // Zaznaczenie zostaje na przycisku, bo okno rysuje się po zmianie od nowa.
+  element.addEventListener('click', onClick);
   element.textContent = label;
   element.setAttribute('aria-pressed', String(isChosen));
   return element;

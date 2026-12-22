@@ -32,6 +32,7 @@ import { MOL_GAIT } from '../src/game/npc/mol.js';
 import { MOL_START, onStage, ROUNDS } from '../src/game/rebirth/molScene.js';
 import { WORKPLACE } from '../src/game/rebirth/rebirth.js';
 import { PLACES } from '../src/game/story/places.js';
+import { distanceToBox, type BoxFootprint } from '../src/game/structures.js';
 import type { ViewArea } from '../src/game/view.js';
 import { createNavGrid } from '../src/game/world.js';
 import { ZONES } from './zones.js';
@@ -57,18 +58,22 @@ beforeAll(async () => {
   scene.useRightHandedSystem = true;
   const load = async (bytes: Uint8Array) =>
     LoadAssetContainerAsync(bytes, scene, { pluginExtension: '.glb' });
-  const file = await readFile(new URL('home/Mol_Home_Lite.glb', MODELS));
   // Bez tekstur, których środowisko testów nie potrafi zdekodować.
-  const furniture = editGlb(new Uint8Array(file).buffer, (document) => {
-    for (const material of document.materials ?? []) {
-      delete material.pbrMetallicRoughness?.baseColorTexture;
-      delete material.pbrMetallicRoughness?.metallicRoughnessTexture;
-      delete material.normalTexture;
-      delete material.occlusionTexture;
-      delete material.emissiveTexture;
-    }
-  });
-  room = new HomeRoom(await load(furniture), scene, () => {
+  const loadPlain = async (name: string) => {
+    const file = await readFile(new URL(name, MODELS));
+    const plain = editGlb(new Uint8Array(file).buffer, (document) => {
+      for (const material of document.materials ?? []) {
+        delete material.pbrMetallicRoughness?.baseColorTexture;
+        delete material.pbrMetallicRoughness?.metallicRoughnessTexture;
+        delete material.normalTexture;
+        delete material.occlusionTexture;
+        delete material.emissiveTexture;
+      }
+    });
+    return load(plain);
+  };
+  const files = ['home/Mol_Home_Lite.glb', 'home/Plants_Lite.glb'];
+  room = new HomeRoom(await Promise.all(files.map(loadPlain)), scene, () => {
     throw new Error('Test niczego nie rysuje.');
   });
   const layout = JSON.parse(
@@ -120,6 +125,44 @@ describe('meble w domu Móla', () => {
       ...CATS.map((cat) => [nestOf(cat), 0, NEST_APPROACH] as const),
     ] as const) {
       expect(distance(room.get(id).at(x, 0, z)), id).toBeLessThan(0.5);
+    }
+  });
+
+  it('rośliny nie wchodzą w meble, a otwierane drzwi i szuflady w rośliny', () => {
+    const plants = [...room.pieces].filter(({ id }) => id.startsWith('plant'));
+    const movers = [...room.pieces].filter(({ id }) => !id.startsWith('plant'));
+    expect(plants).toHaveLength(7);
+    const solids = (): BoxFootprint[] => movers.flatMap(({ structure }) => [...structure.solids]);
+    const check = (when: string): void => {
+      for (const plant of plants) {
+        const { x, z } = plant.node.getAbsolutePosition();
+        const gap = Math.min(...solids().map((box) => distanceToBox(box, x, z)));
+        // Najszersza donica ma 32 cm promienia.
+        expect(gap, `${plant.id} ${when}`).toBeGreaterThan(
+          plant.model === 'SnakePlant' ? 0.21 : 0.3,
+        );
+      }
+    };
+    check('na początku');
+    for (const [id, open, close] of [
+      ...['DoorL', 'DoorR'].flatMap((part) =>
+        ['wardrobe', 'sideboard'].map((id) => [id, `${part}_Open`, `${part}_Close`] as const),
+      ),
+      ['panel', 'DoorOpen', 'DoorClose'],
+      ...[1, 2, 3, 4, 5, 6].map((n) => {
+        const drawer = `Drawer${String(n)}`;
+        return ['bench', `${drawer}_Open`, `${drawer}_Close`] as const;
+      }),
+      ['nightstand', 'Drawer3_Open', 'Drawer3_Close'],
+    ] as const) {
+      const piece = room.get(id);
+      piece.run(open);
+      for (let step = 0; step < 8; step++) {
+        run(0.25);
+        check(`${id} ${open}`);
+      }
+      piece.run(close);
+      run(2);
     }
   });
 
@@ -267,14 +310,7 @@ describe('szafa połączeniowa', () => {
     const lengths = Array.from({ length: 16 }, () => 0.09);
     const base = new Vector3(0, 0.7, 0);
     const tip = new Vector3(0.5, 0.95, -0.6);
-    const points = layTail(
-      base,
-      new Vector3(0, 0, 1),
-      tip,
-      new Vector3(0, 0, -1),
-      lengths,
-      0.04,
-    );
+    const points = layTail(base, new Vector3(0, 0, 1), tip, new Vector3(0, 0, -1), lengths, 0.04);
     for (const [index, length] of lengths.entries()) {
       const from = points[index] ?? Vector3.Zero();
       const to = points[index + 1] ?? Vector3.Zero();

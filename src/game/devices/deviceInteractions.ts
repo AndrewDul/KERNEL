@@ -2,6 +2,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TextKey } from '../../i18n/index.js';
 import type { Director } from '../animation/director.js';
 import { during, type Script } from '../animation/script.js';
+import { vendingPayout } from '../bits/bits.js';
 import type { Shot } from '../cameraRig.js';
 import { GAME_SCALE } from '../gameScale.js';
 import type { InteractionKind, Interactions } from '../interactions.js';
@@ -21,14 +22,16 @@ export interface DeviceWorld {
   desk: DeviceDesk;
   interactions: Interactions;
   director: Director;
-  ui: Pick<StoryUi, 'say'>;
+  ui: Pick<StoryUi, 'say' | 'toast'>;
   /** Wykonuje jedną akcję naraz i zapisuje po niej grę. */
   run: (action: () => Promise<void>) => void;
   frame: (shot?: Shot) => void;
-  /** Chip odebrany z automatu. Miejsce na przyszłą misję, która zdecyduje, co z nim zrobić. */
+  /** Bity odebrane z automatu. */
   onPayout?: (payout: Payout) => void;
   /** Wydruk odcięty w drukarce. */
-  onPrint?: (id: string) => void;
+  onPrint?: (id: string) => Promise<void>;
+  /** Rozmowa z drukarką. Bez niej drukarka tylko rusza głowicą. */
+  talkToPrinter?: () => Promise<void>;
 }
 
 /** Komentarz Pixa przy ekranie i cisza przed nim, żeby gracz zdążył zobaczyć obraz. */
@@ -60,6 +63,8 @@ const REACH = 1.35 * GAME_SCALE.pix;
 const SHOT_SIZE = 3.3 * GAME_SCALE.pix;
 /** Automat myśli chwilę, zanim odmówi. */
 const REFUSAL = { delay: 0.25, time: 0.9 };
+/** Kadr zostaje przy automacie, aż wszystkie chipy spadną na tacę. */
+const PAYOUT_TIME = 2;
 
 /** Dodaje do gry podejścia, przyciski akcji i zachowania dziewięciu urządzeń. */
 export function addDeviceInteractions(world: DeviceWorld): void {
@@ -126,7 +131,11 @@ async function use(world: DeviceWorld, { id, model }: DeviceConfig): Promise<voi
       const print = desk.tear(devices.time);
       if (print !== undefined) {
         await director.play(during(0.8));
-        world.onPrint?.(print);
+        await world.onPrint?.(print);
+        return;
+      }
+      if (world.talkToPrinter !== undefined) {
+        await world.talkToPrinter();
         return;
       }
       devices.talk(id);
@@ -147,9 +156,16 @@ async function use(world: DeviceWorld, { id, model }: DeviceConfig): Promise<voi
         await director.play(during(0.4));
         return;
       }
-      // Bez zlecenia od misji automat nic nie wydaje, tylko zapala diodę odmowy.
       devices.press(machine);
+      const payout = vendingPayout(machine);
+      if (payout !== undefined && !desk.isRedeemed(payout.id)) {
+        desk.dispense(machine, payout, devices.time);
+        await director.play(during(PAYOUT_TIME));
+        return;
+      }
+      // Pusty automat nic nie wydaje, tylko zapala diodę odmowy.
       await director.play(refuse(desk, machine, devices));
+      ui.toast(payout === undefined ? 'toast.vendingZero' : 'toast.vendingEmpty');
       return;
     }
     default: {

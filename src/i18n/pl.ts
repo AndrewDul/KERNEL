@@ -59,6 +59,8 @@ export const pl: Record<TextKey, string> = {
   'hud.helpMouse':
     'Klik lub WASD: ruch · Shift: bieg · Spacja: zryw · E: wybór kafelka · I, J, K: ekwipunek, misje, kamera · M: mini mapka · Esc: menu',
   'hud.helpTouch': 'Dotknij lub przytrzymaj: ruch · dwa palce: zoom · kafelek: interakcja',
+  'hud.tilesNext': 'Następne kafelki',
+  'hud.tilesBack': 'Poprzednie kafelki',
   'hud.next': 'Dalej',
   'intro.1': '> DZIENNIK SYSTEMU',
   'intro.2': '> proces PIX ......... USUNIĘTY',
@@ -106,7 +108,137 @@ export const pl: Record<TextKey, string> = {
   'nav.journal': 'Dziennik',
   'nav.menu': 'Menu główne',
   'nav.return': 'Powrót',
+  'journal.places': 'Miejsca',
+  'journal.characters': 'Postacie',
+  'journal.items': 'Przedmioty',
+  'journal.none': 'Jeszcze nic tu nie ma.',
+  'inv.questItems': 'Przedmioty z misji',
   'journal.empty': 'Dziennik jest jeszcze pusty.',
+  'journal.binTitle': 'Gdzie jestem',
+  'journal.bin':
+    '„To miejsce to Kosz. Trafia tu wszystko, co Optyma uzna za zbędne. Czyli mnie też... Co jakiś czas przechodzi fala i czyści wszystko do zera. Prawie mnie zabrała.”',
+  'journal.molTitle': 'Mól',
+  'journal.mol':
+    '„Mól wyciągnął mnie spod fali i połatał tym, co miał. Mówi, że kiedyś był kimś ważnym, a dziś umie się chować. Siedzi tu dłużej, niż pamięta. Ciekawe, kim był.”',
+  'journal.nameTitle': 'Moje imię',
+  'journal.name':
+    '„Na tabliczce mam tylko trzy litery: PIX. Mól mówi, że w takim razie będę Pix. Niech będzie.”',
+  'journal.restoreTitle': 'Moduł Przywróć',
+  'journal.restore':
+    '„Jest stąd wyjście! Optyma wyłączyła funkcję Przywróć, żeby nikt nigdy nie wracał, a sam moduł wyrzuciła do Kosza. Leży zamknięty w Starym Kontenerze, daleko na południowym wschodzie. Mam go przynieść Mólowi.”',
+  'journal.medusasTitle': 'MEDUSY',
+  'journal.medusas':
+    '„Po całym Koszu latają MEDUSY i wszystko skanują. Bezpiecznie jest tylko u Móla. Nie mogę dać się zeskanować.”',
+  'journal.dumpTitle': 'Błąd w planie',
+  'journal.dump':
+    '„Kosz to wysypisko na skraju systemu. Usunięte programy, połamane ikony, zapomniane okna. Nic tu już nie powinno działać, a my działamy. Mól mówi, że jesteśmy błędem w tym planie.”',
+  'journal.wavesTitle': 'Fale opróżniania',
+  'journal.waves':
+    '„To Optyma wysyła fale, żeby opróżnić Kosz. Co zostanie na otwartej przestrzeni, znika na zawsze. Mól chowa się przed nimi w jaskini. Ja też muszę się tego nauczyć.”',
+  'journal.optymaTitle': 'Optyma',
+  'journal.optyma':
+    '„Optyma to system, który rządzi wszystkim tam na górze. Mól mówi, że jest zimna, zazdrosna i okrutna. Porządku pilnują jej agenci Null, a ciszy w Koszu jej Skanery.”',
+  'journal.whoTitle': 'Kim jestem?',
+  'journal.who':
+    '„Zapytałem Móla, kim jestem. Powiedział, że to dobre pytanie, i zamilkł na chwilę. Najpierw mamy przeżyć. Dalej nie wiem.”',
+  'journal.cats':
+    '„Kiedy przyszła ostatnia fala, koty Móla rozbiegły się na wszystkie strony. To sześć małych programów-zwierzaków. Obiecałem, że je znajdę i przyprowadzę do jaskini.”',
+  'journal.logTitle': 'Dziennik K-7',
+  'journal.log':
+    '„W starym komputerze jest dziennik jednostki serwisowej K-7. Napisała, że Optyma ma słabość i jest na coś ślepa. Na co? Dalej plik jest uszkodzony. Muszę go jakoś naprawić.”',
+  'journal.rumourTitle': 'Plotka o słabości Optymy',
+  'journal.rumour':
+    '„Mól mówi, że o pliku ze słabością Optymy słyszało pół Kosza, ale nikt nigdy nie przeczytał całości. Uszkodzonych danych nie da się załatać ręcznie. Trzeba czegoś, co przywraca rzeczy.”',
+  'journal.ghostTitle': 'Duch w systemie',
+  'journal.ghost':
+    '„Optyma jest ślepa na to, co wyrzuca. Nic w Koszu już dla niej nie istnieje. Program, który stąd wróci, byłby duchem w jej systemie i nigdy by go nie zauważyła. Mól musi to usłyszeć!”',
+  'journal.passageTitle': 'Przejście',
+  'journal.passage':
+    '„Mól ma już moduł i przygotowuje dla nas przejście. To potrwa, ale mówi, że po raz pierwszy od lat mamy szansę.”',
+  'journal.binPlace': 'Kosz',
+  'journal.pixTitle': 'Pix',
+  'journal.k7Title': 'K-7',
+  'journal.catsTitle': 'Zaginione koty',
+  'journal.screensTitle': 'Stare monitory',
+  'journal.home':
+    '„Tu się obudziłem. Mól mieszka w tej jaskini i tylko tu fale i MEDUSY nas nie dosięgną.”',
+  'journal.molHelpTitle': 'W czym może mi pomóc',
+  'journal.molHelp':
+    '„Gdy utknę, Mól ma dla mnie podpowiedź. Przypomni mi też, co mam zrobić, i odpowie na pytania. No, na większość.”',
+  'journal.edge':
+    '„Krawędź Kosza leży na wschód od jaskini Móla. Mól mówi, że kody zawsze ktoś zapisuje, i że warto szukać właśnie tutaj.”',
+  'journal.corner':
+    '„Zapomniany Zakątek to platforma na północnym wschodzie. Siedzi tu stary Strażnik, a dookoła leżą porozrzucane bloki danych.”',
+  'journal.caveEastTitle': 'Wschodnia jaskinia',
+  'journal.caveEast':
+    '„Znalazłem jaskinię na wschodzie Kosza. Ma trzy pomieszczenia. W takich jaskiniach warto szukać baterii.”',
+  'journal.caveSouthTitle': 'Dolna jaskinia',
+  'journal.caveSouth':
+    '„Na wschodzie jest jeszcze jedna jaskinia, niżej, bliżej Starego Kontenera. Ma cztery pomieszczenia.”',
+  'journal.guardian':
+    '„Stary robot siedzi w Zapomnianym Zakątku. Mól mówi, że pilnował kontenera. Teraz jest wyłączony, a jego płyta zasilająca czeka na coś, co przewodzi prąd.”',
+  'journal.guardianCodeTitle': 'Strażnik się obudził',
+  'journal.guardianCode':
+    '„Położyłem na płycie trzy bloki i wpiąłem swój kabel. Strażnik ocknął się na chwilę, podał mi końcówkę kodu i znów zamilkł. Nawet teraz pilnuje kontenera.”',
+  'journal.container':
+    '„Stary Kontener stoi na południowym wschodzie. W środku jest moduł Przywróć. Zamek chce kodu i ma cztery przełączniki: 8, 4, 2 i 1.”',
+  'journal.lockTitle': 'Jak działa zamek',
+  'journal.lock':
+    '„Zamek nie zna cyfr, tylko światło i ciemność. Światło to jeden, ciemność to zero. Trzeba zapalić przełączniki, których wartości dają razem kod.”',
+  'journal.moduleTitle': 'Mam go!',
+  'journal.module':
+    '„Wyjąłem moduł Przywróć ze Starego Kontenera. Wygląda jak świecąca, zawinięta strzałka. Jest... ciepły.”',
+  'journal.frag1':
+    '„Podarta kartka z Krawędzi Kosza. Jest na niej początek kodu do kontenera: jedynka. Resztę ktoś oderwał.”',
+  'journal.frag2':
+    '„Ostatnia cyfra kodu, którą zapamiętał Strażnik. Razem z jedynką z kartki daje cały kod do kontenera.”',
+  'journal.block':
+    '„Bloki danych leżą w Zapomnianym Zakątku. Są ciężkie i ciepłe, i dobrze przewodzą prąd. Naraz uniosę tylko jeden.”',
+  'journal.notes':
+    '„W szufladzie Móla leżą notatki: 8 + 4 + 2 + 1. Światło to jeden, ciemność to zero. To pasuje do zamka kontenera.”',
+  'journal.computerTitle': 'Komputer Móla',
+  'journal.computer':
+    '„Stary terminal na biurku Móla wciąż działa. Pokazuje mapę Kosza, a na niej MEDUSY i koty. Jest w nim też uszkodzony plik.”',
+  'journal.cursor':
+    '„Leżał w najniższej szufladzie Móla. Zgięty w połowie, ale dalej na coś wskazuje. Może jakiś kolekcjoner za niego zapłaci.”',
+  'journal.battery':
+    '„Gruba stara bateria. Kiedy jest ze mną źle, mogę się nią podładować.”',
+  'journal.bitsTitle': 'Bity',
+  'journal.bits':
+    '„To waluta. Bity leżą po całym Koszu, a czasem wydaje je też stary automat.”',
+  'journal.book':
+    '„Jean Baudrillard, z regału Móla. Strony są gęsto zapisane.”',
+  'journal.cabinet':
+    '„Szafa stoi w domu Móla. Działa tylko we dwóch: ja trzymam połączenie, a Mól dźwignię. Wtyczka pasuje tylko jedną stroną.”',
+  'journal.vending':
+    '„W Koszu stoją stare automaty. Niektóre wciąż wydają bity, ale nie wszystkie i tylko raz.”',
+  'journal.printer':
+    '„Niedaleko domu Móla stoi stara drukarka. Wciąż działa i zauważa, kiedy podchodzę.”',
+  'journal.calculator':
+    '„Na południowym zachodzie Kosza siedzi kalkulator. Gdy go zagadnę, zaczyna liczyć.”',
+  'journal.meowTitle': 'Dziwne miauczenie',
+  'journal.meow':
+    '„Pogłaskałem kota, a on zamiauczał binarnie! Przypomina to literę. Ciekawe, czy inne koty też tak mają.”',
+  'journal.catsHomeTitle': 'Wszystkie w domu',
+  'journal.catsHome':
+    '„Przyprowadziłem do jaskini całą szóstkę i znowu słychać tam mruczenie. Mól nie wiedział, jak bardzo mu go brakowało. Dał mi dwie baterie i trochę bitów.”',
+  'journal.laserTitle': 'One strzelają!',
+  'journal.laser':
+    '„Kiedy MEDUSA mnie zauważy, celuje i strzela laserem. Zanim wyceluje, mam chwilę, żeby uciec.”',
+  'journal.rebirthTitle': 'Złożył mnie od nowa',
+  'journal.rebirth':
+    '„Rozsypałem się na części, a obudziłem się u Móla. Pozbierał mnie i poskładał kawałek po kawałku.”',
+  'journal.screen99Title': 'Dziewięćdziesiąt dziewięć procent',
+  'journal.screen99':
+    '„Stary monitor czeka na ostatni procent. Ciekawe, jak długo już tak stoi.”',
+  'journal.screen404Title': 'Błąd 404',
+  'journal.screen404':
+    '„Ten monitor nie może znaleźć jakiejś strony. Za to ja znalazłem monitor.”',
+  'journal.screenUpdateTitle': 'Aktualizacja',
+  'journal.screenUpdate':
+    '„Ten monitor wciąż coś aktualizuje. Chyba wrócę za parę lat.”',
+  'journal.screenBroken':
+    '„Pęknięty ekran bez sygnału. Wiem, jak to jest.”',
   'journal.random':
     '„Hmm, ciekawe, co znaczy to RANDOM. Czy to zwykłe, randomowe słowo, czy czyjaś nazwa? Muszę się dowiedzieć...”',
   'map.places': 'Miejsca',
@@ -288,7 +420,10 @@ export const pl: Record<TextKey, string> = {
   'toast.sideQuest': 'Nowe zadanie poboczne (Misje)',
   'toast.mainTask': 'Nowe zadanie główne (Misje)',
   'toast.journal': 'Nowy wpis w dzienniku (Dziennik)',
-  'toast.catsReward': 'Nagroda: 2 baterie i 15 bitów',
+  'toast.catsReward': 'Nagroda: 2 baterie i {n} bitów',
+  'toast.bits': 'Bity: +{n}',
+  'toast.vendingZero': 'Automat wydał 0 bitów',
+  'toast.vendingEmpty': 'Automat jest już pusty',
   'toast.got_cursor': 'Podniesiono zgięty kursor (Ekwipunek)',
   'toast.healed': 'Bateria naładowała Pixa',
   'toast.lifeFull': 'Pix ma pełne życie',
@@ -426,4 +561,65 @@ export const pl: Record<TextKey, string> = {
   'prompt.seeLog': 'Obejrzyj spis',
   'prompt.seeClock': 'Obejrzyj zegar',
   'prompt.touchFlowers': 'Dotknij kwiatów',
+  'journal.printerPaper':
+    '„Drukarka od dawna nie ma papieru i prosi o trzy kartki. Nie powiedziała, gdzie ich szukać. Obiecała, że jedną mi odda, i to nie pustą.”',
+  'journal.paper':
+    '„Papier z dziurkami po bokach, taki jak do starych drukarek. Leżał między śmieciami, a wciąż jest czysty.”',
+  'journal.map':
+    '„Drukarka oddała mi kartkę z mapą Kosza. Czerwony krzyżyk stoi przy stercie obok Strażnika. Muszę tam zajrzeć.”',
+  'journal.heap':
+    '„Mapa nie kłamała. W stercie obok Strażnika były bity, bateria i pendrive. Bez mapy nigdy bym tam nie zajrzał.”',
+  'journal.pendrive':
+    '„Na pendrivie świeci PIN: 7319. Ktoś schował go w stercie, więc musi otwierać coś ważnego.”',
+  'journal.suitcase':
+    '„W dolnej jaskini stoi zamknięta walizka. Na wyświetlaczu ma miejsce na cztery cyfry, a obok gniazdo USB.”',
+  'journal.suitcaseOpenTitle':
+    'Otwarta walizka',
+  'journal.suitcaseOpen':
+    '„Pendrive pasował do walizki w dolnej jaskini i sam podał jej PIN. Ktoś bardzo pilnował tego, co jest w środku.”',
+  'journal.ssd':
+    '„W walizce był dysk SSD z napisem K-7. Dioda jeszcze świeci. Nie wiem, co na nim jest.”',
+  'inv.paper': 'Czysta kartka',
+  'inv.paperDesc': 'Papier z dziurkami po bokach. Pasuje do starej drukarki.',
+  'inv.map': 'Mapa z drukarki',
+  'inv.mapDesc':
+    'Plan Kosza na papierze z drukarki. Czerwony krzyżyk stoi przy stercie obok Strażnika.',
+  'inv.pendrive': 'Pendrive z PIN-em',
+  'inv.pendriveDesc': 'Na małym wyświetlaczu świeci PIN: {pin}. Coś musi się nim otwierać.',
+  'inv.ssd': 'Dysk SSD',
+  'inv.ssdDesc': 'Dysk z napisem K-7. Dioda jeszcze świeci, więc dane mogły przetrwać.',
+  'map.goal.heap': 'Sterta z mapy',
+  'name.case': 'Walizka',
+  'sp.printer': 'DRUKARKA',
+  'prompt.search': 'Przeszukaj',
+  'prompt.pendrive': 'Włóż pendrive',
+  'prompt.takeAll': 'Zabierz wszystko',
+  'quest.printer': 'Papier dla drukarki',
+  'quest.printerDesc': 'Stara drukarka od dawna nie miała papieru. Prosi o trzy kartki.',
+  'task.paper': 'Znajdź kartki i zanieś je drukarce',
+  'task.printout': 'Oderwij wydruk',
+  'task.heap': 'Przeszukaj stertę zaznaczoną na mapie',
+  'task.pendrive': 'Znajdź coś, co otwiera pendrive z PIN-em',
+  'task.case': 'Zabierz rzeczy z walizki',
+  'toast.got_paper': 'Kartki dla drukarki: {n}/3',
+  'toast.got_map': 'Zdobyto mapę. Cel jest na mapach.',
+  'toast.heap': 'Bity: +{n}, bateria i pendrive',
+  'toast.case': 'Bity: +{n}, bateria i dysk SSD',
+  'printer.1': 'Bzzt... Ktoś tu jest? Masz może papier?',
+  'printer.2': 'Tak dawno nie miałam ani jednej kartki. Głowica mi schnie.',
+  'printer.pix1': 'Ile potrzebujesz?',
+  'printer.3': 'Trzy kartki. Tylko trzy. Jedną ci oddam, i to nie pustą.',
+  'printer.missing': 'Bzzt... Brakuje mi jeszcze: {n}.',
+  'printer.pix2': 'Mam trzy kartki.',
+  'printer.thanks': 'Papier! Prawdziwy papier! Cofnij się, drukuję.',
+  'printer.map': 'Gotowe. Oderwij, jest twoja.',
+  'printer.pixMap': 'To mapa! Krzyżyk jest przy stercie obok Strażnika.',
+  'printer.bye': 'Trzymaj mapę prosto. Bzzt.',
+  'printer.after': 'Zostały mi dwie kartki. Oszczędzam je.',
+  'heap.pix1': 'Bity, bateria i... pendrive?',
+  'heap.pix2': 'Świeci na nim PIN. Ciekawe, co otwiera.',
+  'case.locked': 'Walizka jest zamknięta. Na wyświetlaczu są cztery kreski, a obok gniazdo USB.',
+  'case.pix': 'Cztery kreski to cztery cyfry. Potrzebuję PIN-u.',
+  'case.open': 'PIN pasuje. Otwarte!',
+  'case.ssd': 'Dysk SSD z napisem K-7. Ciekawe, co na nim jest.',
 };

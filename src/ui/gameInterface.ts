@@ -244,8 +244,8 @@ export class GameInterface implements StoryUi {
     this.#hud.setTiles(tiles);
   }
 
-  setGoal(goal: GoalMark | undefined): void {
-    this.#hud.setGoal(goal);
+  setGoal(goal: GoalMark | undefined, quest: GoalMark | undefined): void {
+    this.#hud.setGoal(this.#sideQuest === 'printer' ? quest : goal);
   }
 
   setPlaces(places: MapPlaces): void {
@@ -303,8 +303,8 @@ export class GameInterface implements StoryUi {
     if (side?.isDone !== false || task === undefined) {
       this.#sideQuest = undefined;
     }
-    this.#hud.isArrowOn = this.#isTracked('escape');
-    this.#minimap.isGoalOn = this.#hud.isArrowOn;
+    this.#hud.isArrowOn = this.#isTracked('escape') || this.#isTracked('printer');
+    this.#minimap.isGoalOn = this.#isTracked('escape');
     this.#hud.sideTask = this.#sideQuest === undefined ? undefined : task;
   }
 

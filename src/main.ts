@@ -1,6 +1,6 @@
 import './style.css';
 import './ui/hud.css';
-import './ui/death.css';
+import './ui/holoPane.css';
 import './ui/kernel.css';
 import { startEngine } from './engine.js';
 import { createGame, type Game } from './game/game.js';

@@ -18,6 +18,7 @@ import {
   type DrawerIndex,
   type Workstation,
 } from '../home/workstation.js';
+import { CAT_BITS } from '../bits/bits.js';
 import type { Shot } from '../cameraRig.js';
 import type { Interactions } from '../interactions.js';
 import { isInside, isNearHome, type Cave, type LocalLight } from '../layout.js';
@@ -29,6 +30,8 @@ import type { RestoreContainer } from '../props/restoreContainer.js';
 import type { ViewArea } from '../view.js';
 import { CAT_CHORUS, CAT_LETTERS, CAT_WORD, meow } from './catCode.js';
 import { addStoryInteractions } from './interactables.js';
+import { addToJournal, syncJournal, type JournalId } from './journal.js';
+import { entriesAt } from './journalSpots.js';
 import { carriedBlockPoint, holdBlock, liftBlock, petCat, touchPoint } from './pixScripts.js';
 import { PLACES } from './places.js';
 import {
@@ -76,6 +79,8 @@ const CAT_GAP = 0.5 * GAME_SCALE.cats;
  */
 const HOME_DEPTH = 1.5;
 const SAVE_EVERY = 4;
+/** Co tyle sekund Pix rozgląda się za czymś, co warto zapisać w dzienniku. */
+const LOOK_EVERY = 0.5;
 /** Rozmiar kadru podczas pracy przy komputerze, żeby było widać dłonie i monitor. */
 const DESK_SIZE = 1.9 * DESK_SCALE;
 /** Rozmiar kadru podczas rozmowy z Mólem i z robotem. */
@@ -107,6 +112,7 @@ export class Story {
   #nextDrawer: DrawerIndex = 2;
   #hasMetCat = false;
   #untilSave = SAVE_EVERY;
+  #untilLook = LOOK_EVERY;
 
   constructor(state: StoryState, world: StoryWorld, ui: StoryUi) {
     this.state = state;
@@ -162,6 +168,11 @@ export class Story {
     if (isHome && this.state.catsFollow.length > 0) {
       void this.run(() => this.#deliverCats());
       return;
+    }
+    this.#untilLook -= dt;
+    if (this.#untilLook <= 0) {
+      this.#untilLook = LOOK_EVERY;
+      this.learn(...entriesAt(walker));
     }
     this.#untilSave -= dt;
     if (this.#untilSave <= 0) {
@@ -299,6 +310,14 @@ export class Story {
     return this.#world.director.play(script);
   }
 
+  /** Pix zapisuje w dzienniku to, czego się właśnie dowiedział. */
+  learn(...ids: JournalId[]): void {
+    const isNew = addToJournal(this.state, ids);
+    if (syncJournal(this.state) || isNew) {
+      this.#ui.toast('toast.journal', 'quest');
+    }
+  }
+
   async #talkToMol(): Promise<void> {
     const { population, director } = this.#world;
     const { state } = this;
@@ -309,6 +328,7 @@ export class Story {
       state.talkedMol = true;
       this.#ui.refresh();
       this.#ui.toast('toast.mainTask', 'quest');
+      this.learn();
       await this.#askMol(true);
       return;
     }
@@ -317,6 +337,7 @@ export class Story {
       state.returned = true;
       this.#ui.refresh();
       this.#ui.toast('toast.chapter', 'reward');
+      this.learn();
       return;
     }
     await this.#askMol(false);
@@ -340,12 +361,16 @@ export class Story {
     const { state } = this;
     switch (pick) {
       case 'bin':
+        this.learn('dump');
         return [line('mol', 'mol.aBin')];
       case 'wave':
+        this.learn('waves');
         return [line('mol', 'mol.aWave')];
       case 'optyma':
+        this.learn('optyma');
         return [line('mol', 'mol.aOptyma')];
       case 'who':
+        this.learn('who');
         return [line('mol', 'mol.aWho')];
       case 'hint': {
         const hint = line('mol', currentHint(state));
@@ -359,6 +384,7 @@ export class Story {
       case 'help':
         state.catQuest = true;
         this.#ui.toast('toast.sideQuest', 'quest');
+        this.learn();
         return [
           line('mol', 'mol.cats1'),
           line('mol', 'mol.cats2'),
@@ -368,6 +394,7 @@ export class Story {
       case 'cats':
         return [line('mol', 'mol.catsLeft', { n: catsMissing(state) })];
       case 'file':
+        this.learn('rumour');
         return [
           line('mol', 'mol.aFile1'),
           line('mol', state.hasModule ? 'mol.aFile3' : 'mol.aFile2'),
@@ -567,6 +594,7 @@ export class Story {
         line('pix', 'world.catPix', { letter }),
       ]);
       this.#hasMetCat = true;
+      this.learn('meow');
       return;
     }
     state.catsFollow.push(id);
@@ -630,9 +658,9 @@ export class Story {
     }
     state.catsDone = true;
     state.batteries += 2;
-    state.bits += 15;
+    state.bits += CAT_BITS;
     await this.#ui.say([line('mol', 'mol.catsAll1'), line('mol', 'mol.catsAll2')]);
-    this.#ui.toast('toast.catsReward', 'reward');
+    this.#ui.toast('toast.catsReward', 'reward', { n: CAT_BITS });
     await this.#ui.say([
       line('mol', 'mol.meow1'),
       line('system', 'world.catsAll', { code: CAT_CHORUS }),
@@ -640,7 +668,7 @@ export class Story {
       line('pix', 'mol.meow3'),
     ]);
     this.#ui.toast('toast.mainTask', 'quest');
-    this.#ui.toast('toast.journal', 'quest');
+    this.learn();
   }
 
   /** Zajmuje biurko na czas akcji. Gdy siedzi przy nim Mól, prosi go o zwolnienie krzesła. */
@@ -732,6 +760,7 @@ export class Story {
       state.fileFound = true;
       this.#ui.refresh();
       this.#ui.toast('toast.fileRead', 'quest');
+      this.learn();
     } else if (!state.hasModule) {
       await this.#ui.say([line('system', 'file.locked')]);
     }
@@ -757,6 +786,7 @@ export class Story {
       line('system', 'file.fixed2'),
       line('pix', 'file.fixedPix'),
     ]);
+    this.learn();
   }
 
   #useLamp(): Promise<void> {

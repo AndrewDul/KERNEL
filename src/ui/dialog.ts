@@ -1,13 +1,15 @@
 import { onLanguageChange, t } from '../i18n/index.js';
 import type { Choice, Line, Speaker } from '../game/story/storyUi.js';
 import { button, create, setText } from './dom.js';
+import { stageLight } from './projector.js';
 
 const LETTERS_PER_SECOND = 55;
-const NAMES = { mol: 'sp.mol', pix: 'sp.pix', warden: 'sp.warden' } as const;
+const NAMES = { mol: 'sp.mol', pix: 'sp.pix', warden: 'sp.warden', printer: 'sp.printer' } as const;
 
 /** Okno rozmowy. Tekst pojawia się litera po literze, a na końcu odpowiedzi do wyboru. */
 export class Dialog {
   readonly element: HTMLElement;
+  readonly #box: HTMLElement;
   readonly #name = create('p', 'dialog-name');
   readonly #text = create('p', 'dialog-text');
   readonly #choices = create('div', 'dialog-choices');
@@ -23,15 +25,12 @@ export class Dialog {
     this.#next = button('glass dialog-next', 'hud.next', () => {
       this.next();
     });
-    const box = create(
-      'section',
-      'glass dialog-box',
-      this.#name,
-      this.#text,
-      this.#choices,
-      this.#next,
+    this.#box = create('section', 'glass dialog-box', this.#name, this.#text, this.#next);
+    this.element = create(
+      'div',
+      'dialog',
+      create('div', 'dialog-stage', this.#box, this.#choices, stageLight()),
     );
-    this.element = create('div', 'dialog', box);
     this.element.hidden = true;
     // Dotknięcie w dowolnym miejscu ekranu przewija rozmowę.
     this.element.addEventListener('click', () => {
@@ -133,6 +132,8 @@ export class Dialog {
     this.#name.textContent = speaker === 'system' ? '' : t(NAMES[speaker]);
     const content = this.#content;
     this.#text.hidden = content === '';
+    // Przy samych odpowiedziach bez tekstu puste okno byłoby zbędne.
+    this.#box.hidden = content === '';
     // Niewidoczna reszta zdania trzyma wysokość okna, więc nie skacze ono podczas pisania.
     const rest = create('span', 'dialog-rest', content.slice(this.#shown));
     this.#text.replaceChildren(content.slice(0, this.#shown), rest);

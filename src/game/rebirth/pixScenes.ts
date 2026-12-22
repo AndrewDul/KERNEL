@@ -5,6 +5,7 @@ import type { PixParts } from '../animation/pixParts.js';
 import { plugAlong } from '../home/bedScripts.js';
 import { before, facing, PIX_BODY } from '../home/gestures.js';
 import { shortestAngle } from '../movement.js';
+import { LOOSE_TIME, LooseParts } from './looseParts.js';
 
 const { hips, size } = PIX_BODY;
 /** Odchylenie leżącego. Hełm wystaje za plecy, więc cały Pix nie leży zupełnie płasko. */
@@ -78,6 +79,14 @@ export function* fallDown(
     pose.headYaw = 0.35 * ease(share);
     parts.eyes = 0.6 * (1 - ease(share));
   });
+  // Pix leży przez chwilę w całości, a dopiero potem puszczają stawy.
+  yield* during(0.45);
+  const loose = new LooseParts(puppet, parts);
+  yield* during(LOOSE_TIME, (share) => {
+    loose.show(share * LOOSE_TIME);
+  });
+  // Zanim pojawi się okno, widać, że nic się już nie rusza.
+  yield* during(0.7);
   onDown();
   while (!isOver()) {
     yield;

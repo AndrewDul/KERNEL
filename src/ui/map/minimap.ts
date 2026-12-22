@@ -1,7 +1,7 @@
 import { onLanguageChange, t } from '../../i18n/index.js';
 import { button, create, setText } from '../dom.js';
 import { CORNERS, loadMinimap, saveMinimap, type Corner } from './corner.js';
-import { mapFile, metresBetween, type MapState } from './mapState.js';
+import { mapFile, metresBetween, type MapPoint, type MapState } from './mapState.js';
 import { DISC_RADIUS, MinimapPainter } from './minimapPainter.js';
 import { screenAngle, toScreen } from './projection.js';
 import { ELEVATION_SIN } from '../../game/view.js';
@@ -45,9 +45,9 @@ export class Minimap {
   readonly #body = create('div', 'minimap-body');
   readonly #medusas = create('div', 'minimap-medusas');
   readonly #pix = shape('path', { d: 'M2.9 0L-1.75 1.35L-1 0L-1.75-1.35z', class: 'minimap-pix' });
-  readonly #arrow = shape('path', { d: 'M-9-11L13 0L-9 11L-4 0z' });
-  readonly #ring = shape('ellipse', { rx: 13, ry: 7.5 });
-  readonly #metres = create('span', 'minimap-metres');
+  readonly #goal = createGoalSign();
+  /** Cel misji drukarki widać zawsze, także obok celu głównego. */
+  readonly #quest = createGoalSign('quest');
   readonly #toggle: HTMLButtonElement;
   readonly #choose: HTMLButtonElement;
   readonly #options = create('div', 'minimap-options glass');
@@ -63,9 +63,7 @@ export class Minimap {
 
   constructor(isLight: boolean, openMap: () => void) {
     this.#painter = createPainter(isLight);
-    const goal = shape('g', { class: 'minimap-goal' });
-    goal.append(this.#ring, this.#arrow);
-    const marks = drawing('minimap-marks', this.#pix, goal);
+    const marks = drawing('minimap-marks', this.#pix, this.#quest.element, this.#goal.element);
     const open = button('minimap-open', undefined, openMap);
     this.#body.append(drawing('minimap-base', ...base()));
     if (this.#painter !== undefined) {
@@ -76,7 +74,8 @@ export class Minimap {
       drawing('minimap-front', rim(DISC.y)),
       this.#medusas,
       marks,
-      this.#metres,
+      this.#quest.metres,
+      this.#goal.metres,
       open,
     );
 
@@ -180,47 +179,9 @@ export class Minimap {
       'transform',
       `matrix(${matrix.join(' ')} ${String(DISC.x)} ${String(DISC.y)})`,
     );
-    this.#showGoal(state);
+    showSign(this.#goal, state.pix, this.isGoalOn ? state.goal : undefined);
+    showSign(this.#quest, state.pix, state.quest);
     this.#showMedusas(state);
-  }
-
-  #showGoal({ pix, goal }: MapState): void {
-    const isShown = goal !== undefined && this.isGoalOn;
-    this.#ring.style.display = this.#arrow.style.display = 'none';
-    this.#metres.hidden = !isShown;
-    if (!isShown) {
-      return;
-    }
-    const metres = metresBetween(pix, goal);
-    const isNear = Math.hypot(goal.x - pix.x, goal.z - pix.z) < DISC_RADIUS - GOAL_MARGIN;
-    let x: number;
-    let y: number;
-    if (isNear) {
-      const at = toScreen(goal.x - pix.x, goal.y - pix.y, goal.z - pix.z);
-      x = DISC.x + at.x * UNITS_PER_METRE;
-      y = DISC.y + at.y * UNITS_PER_METRE;
-      this.#ring.style.display = '';
-      this.#ring.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
-    } else {
-      const angle = screenAngle({ x: goal.x - pix.x, z: goal.z - pix.z });
-      // Strzałka obiega elipsę dysku tuż za jego krawędzią.
-      const reach =
-        (DISC.radius + 14) / Math.hypot(Math.cos(angle), Math.sin(angle) / ELEVATION_SIN);
-      x = DISC.x + Math.cos(angle) * reach;
-      y = DISC.y + Math.sin(angle) * reach;
-      this.#arrow.style.display = '';
-      this.#arrow.setAttribute(
-        'transform',
-        `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${((angle * 180) / Math.PI).toFixed(1)})`,
-      );
-    }
-    const text = t('hud.meters', { n: metres });
-    if (this.#metres.textContent !== text) {
-      this.#metres.textContent = text;
-    }
-    const left = Math.max(26, Math.min(BOX.width - 26, x));
-    this.#metres.style.left = `${((left / BOX.width) * 100).toFixed(2)}%`;
-    this.#metres.style.top = `${(((y - 30) / BOX.height) * 100).toFixed(2)}%`;
   }
 
   #showMedusas({ pix, medusas }: MapState): void {
@@ -280,6 +241,64 @@ export class Minimap {
     this.#options.inert = !isShown;
     this.#choose.setAttribute('aria-expanded', String(isShown));
   }
+}
+
+interface GoalSign {
+  element: SVGElement;
+  ring: SVGElement;
+  arrow: SVGElement;
+  metres: HTMLElement;
+}
+
+function createGoalSign(kind = ''): GoalSign {
+  const element = shape('g', { class: `minimap-goal ${kind}`.trim() });
+  const ring = shape('ellipse', { rx: 13, ry: 7.5 });
+  const arrow = shape('path', { d: 'M-9-11L13 0L-9 11L-4 0z' });
+  element.append(ring, arrow);
+  return { element, ring, arrow, metres: create('span', `minimap-metres ${kind}`.trim()) };
+}
+
+/** Okrąg na mapie albo strzałka na jej krawędzi i odległość w metrach. */
+function showSign(
+  { ring, arrow, metres: label }: GoalSign,
+  pix: MapState['pix'],
+  goal: MapPoint | undefined,
+): void {
+  ring.style.display = arrow.style.display = 'none';
+  label.hidden = goal === undefined;
+  if (goal === undefined) {
+    return;
+  }
+  const metres = metresBetween(pix, goal);
+  const isNear = Math.hypot(goal.x - pix.x, goal.z - pix.z) < DISC_RADIUS - GOAL_MARGIN;
+  let x: number;
+  let y: number;
+  if (isNear) {
+    const at = toScreen(goal.x - pix.x, goal.y - pix.y, goal.z - pix.z);
+    x = DISC.x + at.x * UNITS_PER_METRE;
+    y = DISC.y + at.y * UNITS_PER_METRE;
+    ring.style.display = '';
+    ring.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+  } else {
+    const angle = screenAngle({ x: goal.x - pix.x, z: goal.z - pix.z });
+    // Strzałka obiega elipsę dysku tuż za jego krawędzią.
+    const reach =
+      (DISC.radius + 14) / Math.hypot(Math.cos(angle), Math.sin(angle) / ELEVATION_SIN);
+    x = DISC.x + Math.cos(angle) * reach;
+    y = DISC.y + Math.sin(angle) * reach;
+    arrow.style.display = '';
+    arrow.setAttribute(
+      'transform',
+      `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${((angle * 180) / Math.PI).toFixed(1)})`,
+    );
+  }
+  const text = t('hud.meters', { n: metres });
+  if (label.textContent !== text) {
+    label.textContent = text;
+  }
+  const left = Math.max(26, Math.min(BOX.width - 26, x));
+  label.style.left = `${((left / BOX.width) * 100).toFixed(2)}%`;
+  label.style.top = `${(((y - 30) / BOX.height) * 100).toFixed(2)}%`;
 }
 
 /** Bez WebGL albo plików mapy zostaje sam dysk ze znacznikami, a gra działa dalej. */

@@ -13,19 +13,27 @@ import { mergePieces, type Piece } from '../scrap/mergePieces.js';
 import { LEVEL_LIMITS } from '../scrap/scrapField.js';
 import { LodSwitch } from '../sharedBody.js';
 import { SurfacePlugin } from '../surfaceMaterial.js';
-import { atlasOf, createMaterial, visibleMeshes, type TheBinModels } from '../theBinModels.js';
+import {
+  atlasOf,
+  createMaterial,
+  visibleMeshes,
+  type QuestModel,
+  type TheBinModels,
+} from '../theBinModels.js';
 import type { DeviceModel } from './devices.config.js';
 
 /** Oczy znikają, gdy kalkulator myśli, więc są osobnymi częściami także bez klipu. */
 const SEPARATE = ['Eye_L', 'Eye_R'];
 
+type BodyModel = DeviceModel | QuestModel | 'Chip';
+
 /** Wczytany raz model i jego klipy. Wszystkie kopie korzystają z tych samych danych. */
 export class DeviceSource {
-  readonly model: DeviceModel | 'Chip';
+  readonly model: BodyModel;
   readonly levels: readonly AssetContainer[];
   readonly clips: ClipLibrary;
 
-  constructor(model: DeviceModel | 'Chip', { shapes }: TheBinModels) {
+  constructor(model: BodyModel, { shapes }: TheBinModels) {
     const levels = shapes.get(model);
     const [first] = levels ?? [];
     if (levels === undefined || first === undefined) {
@@ -66,7 +74,7 @@ export class DeviceBody {
   constructor(
     name: string,
     { model, levels, clips }: DeviceSource,
-    { shells }: TheBinModels,
+    { shells, print }: TheBinModels,
     scene: Scene,
     atmosphere: AtmosphereSource,
   ) {
@@ -93,6 +101,9 @@ export class DeviceBody {
       let material = this.#materials.get(source.name);
       if (material === undefined) {
         material = createMaterial(`${name} ${source.name}`, source, shell);
+        if (source.name === 'Print') {
+          material.albedoTexture = print;
+        }
         // Wtyczka rejestruje się w materiale sama.
         new SurfacePlugin(material, 'scrap', atmosphere);
         this.#materials.set(source.name, material);

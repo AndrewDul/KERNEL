@@ -1,7 +1,9 @@
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
-import type { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
+import { VENDING_BITS } from '../bits/bits.js';
+import { CHIP_THICKNESS, ChipHeaps, type ChipHeap } from '../bits/chipHeap.js';
 import type { AtmosphereSource } from '../models.js';
 import type { Vec2 } from '../movement.js';
 import type { NavGrid } from '../navGrid.js';
@@ -27,10 +29,16 @@ const NOTICE = { near: 4.5, far: 5.5 };
 export const TALK_TIME = { NPC_Printer: 3.6, NPC_Calculator: 2.5 };
 
 interface Tray {
-  chip: DeviceBody;
+  /** Kolejne warstwy chipów. Automat, który daje zero bitów, nie ma żadnej. */
+  layers: readonly ChipHeap[];
   spawn: Vector3;
   exit: Vector3;
 }
+
+/** Na tacy mieści się tyle chipów obok siebie, w takim odstępie. */
+const ROW = { count: 5, gap: 0.184 };
+/** Odstęp między spadającymi warstwami w sekundach. */
+const LAYER_DELAY = 0.14;
 
 /** Jedno z dziewięciu urządzeń z własnym czasem rozmowy, światłami i ekranem. */
 class Device {
@@ -42,15 +50,18 @@ class Device {
   #isNear = false;
   #enteredAt = -Infinity;
   #talkedAt = -Infinity;
+  /** Rozmowa w oknie dialogu trwa tyle, ile czyta gracz. */
+  isTalking = false;
   #pressedAt = -Infinity;
 
   constructor(
     config: DeviceConfig,
     desk: DeviceDesk,
     y: number,
-    createBody: (name: string, model: DeviceModel | 'Chip') => DeviceBody,
+    createBody: (name: string, model: DeviceModel) => DeviceBody,
     pointOf: (name: string) => Vector3,
     scene: Scene,
+    heaps: ChipHeaps,
   ) {
     this.config = config;
     this.#desk = desk;
@@ -65,10 +76,9 @@ class Device {
       material.emissiveIntensity = 1.15;
     }
     if (config.model === 'Vending') {
-      const chip = createBody(`${config.id} chip`, 'Chip');
-      chip.node.parent = this.body.node;
+      const amount = VENDING_BITS[config.id as VendingId];
       this.#tray = {
-        chip,
+        layers: createLayers(config.id, amount, heaps, this.body.node),
         spawn: pointOf('ChipSpawn'),
         exit: pointOf('ChipExit'),
       };
@@ -76,7 +86,7 @@ class Device {
   }
 
   get meshes(): readonly AbstractMesh[] {
-    return [...this.body.meshes, ...(this.#tray?.chip.meshes ?? [])];
+    return [...this.body.meshes, ...(this.#tray?.layers ?? []).flatMap(({ meshes }) => meshes)];
   }
 
   talk(now: number): void {
@@ -100,20 +110,22 @@ class Device {
     if (!isNearFrame(view, { x, y: y + middle, z }, 0.5 + middle)) {
       // Urządzenie poza kadrem nic nie liczy, a po powrocie jest od razu w dobrej chwili.
       body.show(undefined);
-      this.#tray?.chip.show(undefined);
+      this.#tray?.layers.forEach(({ node }) => {
+        node.setEnabled(false);
+      });
       return;
     }
     body.show(pixelsPerMetre);
     const talk = now - this.#talkedAt;
     switch (config.model) {
       case 'NPC_Printer':
-        this.#updatePrinter(now, talk < TALK_TIME.NPC_Printer ? talk : 0);
+        this.#updatePrinter(now, this.isTalking || talk < TALK_TIME.NPC_Printer ? talk : 0);
         break;
       case 'NPC_Calculator':
         this.#updateCalculator(now, talk < TALK_TIME.NPC_Calculator ? talk : undefined);
         break;
       case 'Vending':
-        this.#updateVending(now, pixelsPerMetre);
+        this.#updateVending(now);
         break;
       default:
         this.#screen?.update(now + config.phase * 2.5);
@@ -150,7 +162,7 @@ class Device {
     }
   }
 
-  #updateVending(now: number, pixelsPerMetre: number): void {
+  #updateVending(now: number): void {
     const { body, config } = this;
     const machine = config.id as VendingId;
     const dim = sinceEvent(now, config.phase, 7, 17);
@@ -163,16 +175,37 @@ class Device {
     if (this.#tray === undefined) {
       return;
     }
-    const { chip, spawn, exit } = this.#tray;
-    if (payout === undefined || payout < DEVICE_TIMES.fall) {
-      chip.show(undefined);
-      return;
+    const { layers, spawn, exit } = this.#tray;
+    for (const [index, { node }] of layers.entries()) {
+      const time = (payout ?? 0) - index * LAYER_DELAY;
+      node.setEnabled(payout !== undefined && time >= DEVICE_TIMES.fall);
+      const { x, y, z } = chipDrop(time, spawn, exit);
+      node.position.set(x, y + index * CHIP_THICKNESS, z);
+      node.rotation.x = Math.max(0, 1 - (time - DEVICE_TIMES.fall) * 2.8) * 0.6;
     }
-    chip.show(pixelsPerMetre);
-    const { x, y, z } = chipDrop(payout, spawn, exit);
-    chip.node.position.set(x, y, z);
-    chip.node.rotation.x = Math.max(0, 1 - (payout - DEVICE_TIMES.fall) * 2.8) * 0.6;
   }
+}
+
+/** Dzieli wypłatę na warstwy po pięć chipów, ułożone obok siebie na tacy. */
+function createLayers(
+  id: DeviceId,
+  amount: number,
+  heaps: ChipHeaps,
+  parent: DeviceBody['node'],
+): ChipHeap[] {
+  return Array.from({ length: Math.ceil(amount / ROW.count) }, (_, layer) => {
+    const count = Math.min(ROW.count, amount - layer * ROW.count);
+    const heap = heaps.create(
+      `${id} chips ${String(layer + 1)}`,
+      Array.from({ length: count }, (_, index) => ({
+        position: new Vector3((index - (count - 1) / 2) * ROW.gap, 0, 0),
+        rotation: Quaternion.RotationAxis(Vector3.Up(), ((index + layer) % 4) * (Math.PI / 2)),
+      })),
+    );
+    heap.node.parent = parent;
+    heap.node.setEnabled(false);
+    return heap;
+  });
 }
 
 /** Dziewięć urządzeń The Bin: drukarka, kalkulator, trzy automaty i cztery ekrany. */
@@ -192,12 +225,14 @@ export class Devices {
     desk: DeviceDesk,
   ) {
     this.#desk = desk;
-    const sources = new Map<DeviceModel | 'Chip', DeviceSource>();
-    const sourceOf = (model: DeviceModel | 'Chip'): DeviceSource => {
+    const sources = new Map<DeviceModel, DeviceSource>();
+    const sourceOf = (model: DeviceModel): DeviceSource => {
       const source = sources.get(model) ?? new DeviceSource(model, models);
       sources.set(model, source);
       return source;
     };
+    const heaps = new ChipHeaps(models, scene, atmosphere);
+    heaps.glow(0.9);
     this.#devices = new Map(
       DEVICES.map((config) => {
         const device = new Device(
@@ -207,6 +242,7 @@ export class Devices {
           (name, model) => new DeviceBody(name, sourceOf(model), models, scene, atmosphere),
           (name) => sourceOf(config.model).point(name),
           scene,
+          heaps,
         );
         return [config.id, device];
       }),
@@ -227,6 +263,13 @@ export class Devices {
   /** Zaczyna rozmowę: głowica drukarki się rusza, a kalkulator myśli. */
   talk(id: DeviceId): void {
     this.#find(id).talk(this.#time);
+  }
+
+  /** Urządzenie mówi, dopóki okno rozmowy jest otwarte. */
+  keepTalking(id: DeviceId, isTalking: boolean): void {
+    const device = this.#find(id);
+    device.isTalking = isTalking;
+    device.talk(isTalking ? this.#time : -Infinity);
   }
 
   /** Wciska przycisk automatu. */

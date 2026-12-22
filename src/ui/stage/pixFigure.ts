@@ -13,8 +13,8 @@ export interface PixSpot {
   size: number;
   /** Obrót ciała w spoczynku w radianach. */
   turn: number;
-  /** Pix może podejść kilka kroków w stronę wskaźnika. */
-  canWalk: boolean;
+  /** Połowa szerokości podłogi, po której Pix chodzi za wskaźnikiem. Zero: stoi w miejscu. */
+  room: number;
 }
 
 export interface Gaze {
@@ -33,10 +33,11 @@ const BODY_SHARE = 0.28;
 const EYE_SHIFT = 0.02;
 const BLINK = { every: 4.6, at: 3.4, half: 0.085, closed: 0.92 };
 /**
- * Odległości w wysokościach ekranu, prędkość w wysokościach na sekundę. Przy tym obrocie krok
- * z klipu Walk (0,36 jednostki modelu na sekundę) pokrywa się z przesunięciem Pixa.
+ * Odległości w wysokościach ekranu, prędkość w wysokościach Pixa na sekundę. Przy tym obrocie
+ * i tempie krok z klipu Walk pokrywa się z przesunięciem Pixa. `half` to połowa jego szerokości
+ * razem z wystającym przewodem.
  */
-const WALK = { reach: 0.093, threshold: 0.04, speed: 0.19, near: 0.003, rate: 0.83, turn: 1.05 };
+const WALK = { half: 0.33, threshold: 0.04, speed: 0.38, near: 0.003, rate: 1.2, turn: 1.05 };
 
 const clamp = (value: number, limit: number): number =>
   Math.max(-limit, Math.min(limit, value));
@@ -128,8 +129,9 @@ export class PixFigure {
     this.#yaw += (yaw - this.#yaw) * ease;
     this.#pitch += (pitch - this.#pitch) * ease;
 
-    if (spot.canWalk && isWatching) {
-      const wanted = clamp((gaze.x - spot.x) * aspect, WALK.reach);
+    if (spot.room > 0 && isWatching) {
+      const reach = Math.max(0, spot.room * aspect - WALK.half * spot.size);
+      const wanted = clamp((gaze.x - spot.x) * aspect, reach);
       if (Math.abs(wanted - this.#target) > WALK.threshold) {
         this.#target = wanted;
       }
@@ -141,7 +143,7 @@ export class PixFigure {
     if (isStill) {
       this.#step = 0;
     } else {
-      this.#step += clamp(distance, elapsed * WALK.speed);
+      this.#step += clamp(distance, elapsed * WALK.speed * spot.size);
     }
     this.#mix += (Number(isWalking) - this.#mix) * ease;
     // W marszu Pix odwraca się w stronę, w którą idzie, więc stopy nie ślizgają się bokiem.

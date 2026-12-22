@@ -80,7 +80,6 @@ export class GamePanels {
       this.#leave,
       ...this.#tabs.values(),
       this.#menu,
-      ...(this.#panel === 'quests' ? this.#quests.holograms : []),
       ...(this.#panel === 'map' ? this.#map.holograms : []),
     ];
   }

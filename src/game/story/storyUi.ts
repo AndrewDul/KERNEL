@@ -1,6 +1,6 @@
 import type { TextKey, TextValues } from '../../i18n/index.js';
 
-export type Speaker = 'mol' | 'pix' | 'warden' | 'system';
+export type Speaker = 'mol' | 'pix' | 'warden' | 'printer' | 'system';
 
 export interface Line {
   speaker: Speaker;

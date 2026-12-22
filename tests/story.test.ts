@@ -3,7 +3,8 @@ import { en } from '../src/i18n/en.js';
 import { chooseLanguage } from '../src/i18n/index.js';
 import { pl } from '../src/i18n/pl.js';
 import { CAT_CHORUS, CAT_LETTERS, CAT_WORD, meow } from '../src/game/story/catCode.js';
-import { journal } from '../src/game/story/journal.js';
+import { addToJournal, journalSubjects, syncJournal } from '../src/game/story/journal.js';
+import { entriesAt } from '../src/game/story/journalSpots.js';
 import {
   catsMissing,
   codeDigit,
@@ -11,10 +12,11 @@ import {
   currentObjective,
   inventory,
   mainTasks,
+  questSpot,
   quests,
   sideTasks,
 } from '../src/game/story/quests.js';
-import { newStory, parseStory } from '../src/game/story/state.js';
+import { newStory, parseStory, type StoryState } from '../src/game/story/state.js';
 import { Trail } from '../src/game/story/trail.js';
 import { chooseReducedMotion } from '../src/ui/motion.js';
 
@@ -164,14 +166,82 @@ describe('dziennik misji i plecak', () => {
     story.catQuest = true;
     story.catsHome = ['CAT_01', 'CAT_02', 'CAT_03', 'CAT_04', 'CAT_05'];
     expect(quests(story).some(({ id }) => id === 'random')).toBe(false);
-    expect(journal(story)).toEqual([]);
     story.catsDone = true;
-    expect(journal(story).map(({ text }) => text)).toEqual(['journal.random']);
     expect(quests(story).find(({ id }) => id === 'random')?.kind).toBe('main');
     // Najpierw ucieczka z Kosza, a RANDOM zostaje celem po rozdziale.
     expect(currentObjective(story).key).toBe('obj.talkMol');
     Object.assign(story, { talkedMol: true, returned: true });
     expect(currentObjective(story).key).toBe('task.random');
+  });
+
+  const subjectIds = (story: StoryState): string[] => journalSubjects(story).map(({ id }) => id);
+
+  it('dziennik trzyma kolejność wpisów i nie powtarza ich', () => {
+    const story = newStory();
+    expect(journalSubjects(story)).toEqual([]);
+    expect(addToJournal(story, ['dump'])).toBe(true);
+    expect(addToJournal(story, ['dump'])).toBe(false);
+    story.talkedMol = true;
+    expect(syncJournal(story)).toBe(true);
+    expect(syncJournal(story)).toBe(false);
+    const loaded = parseStory(JSON.stringify(story));
+    expect(loaded?.journal).toEqual(story.journal);
+    const bin = journalSubjects(story).find(({ id }) => id === 'bin');
+    expect(bin?.section).toBe('places');
+    expect(bin?.entries.map(({ text }) => text)).toEqual(['journal.dump', 'journal.bin']);
+  });
+
+  it('temat pojawia się w dzienniku dopiero po odkryciu', () => {
+    const story = newStory();
+    story.talkedMol = true;
+    syncJournal(story);
+    expect(subjectIds(story)).toEqual(['bin', 'home', 'pix', 'mol', 'medusas', 'module']);
+    addToJournal(story, entriesAt({ x: 43.4, z: -52.1 }));
+    expect(subjectIds(story)).toContain('guardian');
+    expect(subjectIds(story)).not.toContain('container');
+    expect(entriesAt({ x: 0, z: 0 })).toEqual([]);
+  });
+
+  it('każdy zwykły przedmiot z plecaka ma swój temat', () => {
+    const story = newStory();
+    Object.assign(story, {
+      frag1: true,
+      frag2: true,
+      carriedBlock: 0,
+      hasModule: true,
+      readNotes: true,
+      hasCursor: true,
+      hasBook: true,
+      batteries: 1,
+      sheetsTaken: [0],
+      hasMap: true,
+      heapSearched: true,
+      caseEmptied: true,
+    });
+    syncJournal(story);
+    const items = journalSubjects(story).filter(({ section }) => section === 'items');
+    for (const { id, key, icon } of inventory(story)) {
+      const subject = items.find((item) => item.id === id);
+      expect(subject?.title, id).toBe(key);
+      expect(subject?.icon, id).toBe(icon);
+    }
+  });
+
+  it('stary zapis dostaje wpisy o tym, co Pix już wie', () => {
+    const load = (changes: object, hasJournal: boolean): string[] | undefined => {
+      const old: Record<string, unknown> = { ...newStory() };
+      if (!hasJournal) {
+        delete old.journal;
+      }
+      return parseStory(JSON.stringify({ ...old, ...changes }))?.journal;
+    };
+    expect(load({}, false)).toEqual([]);
+    expect(load({ talkedMol: true }, false)).toEqual(expect.arrayContaining(['mol', 'optyma']));
+    // Zapis z dziennikiem pamięta pytania, więc nie dostaje odpowiedzi, których Pix nie słyszał.
+    expect(load({ talkedMol: true }, true)).not.toContain('optyma');
+    expect(load({ catsDone: true, fileFixed: true, frag1: true }, true)).toEqual(
+      expect.arrayContaining(['random', 'catsHome', 'ghost', 'edge', 'frag1']),
+    );
   });
 
   it('każdy kot miauczy inną literę, a razem dają RANDOM', () => {
@@ -192,5 +262,46 @@ describe('dziennik misji i plecak', () => {
     expect(chooseReducedMotion(null, true)).toBe(true);
     expect(chooseReducedMotion('full', true)).toBe(false);
     expect(chooseReducedMotion('reduced', false)).toBe(true);
+  });
+});
+
+describe('misja drukarki', () => {
+  const step = (story: StoryState): (string | undefined)[] => {
+    const quest = quests(story).find(({ id }) => id === 'printer');
+    return [quest?.tasks.find(({ isDone }) => !isDone)?.key, questSpot(story)];
+  };
+
+  it('prowadzi od kartek przez stertę do walizki', () => {
+    const story = newStory();
+    expect(step(story)).toEqual([undefined, undefined]);
+    story.printerQuest = true;
+    story.sheetsTaken = [2, 0, 1];
+    expect(step(story)).toEqual(['task.paper', undefined]);
+    story.sheetsGiven = true;
+    expect(step(story)).toEqual(['task.printout', undefined]);
+    story.hasMap = true;
+    expect(step(story)).toEqual(['task.heap', 'heap']);
+    story.heapSearched = true;
+    // Walizki, której Pix jeszcze nie widział, mapa nie zdradza.
+    expect(step(story)).toEqual(['task.pendrive', undefined]);
+    story.caseSeen = true;
+    expect(step(story)).toEqual(['task.pendrive', 'suitcase']);
+    story.caseOpen = true;
+    expect(step(story)).toEqual(['task.case', 'suitcase']);
+    story.caseEmptied = true;
+    expect(step(story)).toEqual([undefined, undefined]);
+    expect(quests(story).find(({ id }) => id === 'printer')?.isDone).toBe(true);
+  });
+
+  it('przedmioty misji są oznaczone i nie zajmują miejsca w plecaku', () => {
+    const story = newStory();
+    story.sheetsTaken = [0, 2];
+    expect(inventory(story)).toMatchObject([{ id: 'paper', count: 2, isQuest: true }]);
+    Object.assign(story, { sheetsGiven: true, hasMap: true, heapSearched: true, caseEmptied: true });
+    expect(inventory(story).map(({ id }) => id)).toEqual(['map', 'pendrive', 'ssd']);
+    expect(inventory(story).every(({ isQuest }) => isQuest)).toBe(true);
+    Object.assign(story, { batteries: 1, hasCursor: true, hasBook: true });
+    const usual = inventory(story).filter(({ isQuest }) => isQuest !== true);
+    expect(usual.map(({ id }) => id)).toEqual(['cursor', 'book', 'battery']);
   });
 });

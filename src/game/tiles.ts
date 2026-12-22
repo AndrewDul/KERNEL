@@ -21,8 +21,6 @@ export interface TileView {
 
 export const NO_TILES: TileView = { names: [], options: [] };
 
-/** Najwięcej nazw widocznych naraz. */
-const MOST_NAMES = 4;
 /** Otwarty kafelek znika dopiero przy zasięgu większym tyle razy, więc nie miga na granicy. */
 const KEEP = 1.5;
 
@@ -48,8 +46,7 @@ export class InteractionTiles {
   }
 
   update(pix: Vec2): TileView {
-    const near = new Set(this.#interactions.nearby(pix).map(({ subject }) => subject.id));
-    const shown = new Set([...near].slice(0, MOST_NAMES));
+    const shown = new Set(this.#interactions.nearby(pix).map(({ subject }) => subject.id));
     const open = this.#open;
     if (open !== undefined) {
       const isClose = this.#interactions

@@ -55,7 +55,7 @@ export function isLedger(value: unknown): value is DeviceLedger {
 
 /**
  * Zasady wydawania chipów i wydruków bez grafiki. Nie decyduje, kto i za co dostaje chip:
- * zlecenia da przyszła misja, a tu pilnowana jest ich jednorazowość.
+ * kwoty automatów są w pliku bits.ts, a tu pilnowana jest ich jednorazowość.
  */
 export class DeviceDesk {
   readonly #ledger: DeviceLedger;
@@ -119,6 +119,10 @@ export class DeviceDesk {
     Reflect.deleteProperty(waiting, machine);
     this.#save();
     return payout;
+  }
+
+  isRedeemed(id: string): boolean {
+    return this.#ledger.redeemed.includes(id);
   }
 
   /** Odmowa: bursztynowa dioda świeci przez 0,6 s. */

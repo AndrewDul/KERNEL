@@ -38,7 +38,7 @@ The three-line **Menu** hologram in the top right corner shows and hides the inv
 
 A dash is a short leap forward. You can dash again after two seconds.
 
-Objects have light blue tiles and characters have greenish ones. When you choose a character’s name, the character stops and waits for you to pick an action.
+Objects have light blue tiles and characters have greenish ones. The bottom row shows everything nearby, and the row above it shows the actions of the object you chose. On a touch screen, swipe either row. On a computer, a “…” tile appears only when the tiles don’t fit. When you choose a character’s name, the character stops and waits for you to pick an action.
 
 ## Run the game locally
 
@@ -92,6 +92,7 @@ If your Windows laptop has two graphics cards, your browser may be using the int
 | [`src/ui/`](src/ui/) | Main menu, inventory, Quest Log, settings, dialogue and on-screen buttons. |
 | [`src/ui/stage/`](src/ui/stage/) | The 3D scene behind the menus: Pix, projectors, beams and background. |
 | [`public/assets/`](public/assets/) | Game assets, including the [3D models](public/assets/models/). |
+| [`tools/`](tools/) | Scripts that build and import models. [`questModels`](tools/questModels/) makes the printer quest items and [`homePlants`](tools/homePlants/) makes the plants in Mól’s home. |
 | [`tests/`](tests/) | Automated tests. |
 | [`incoming/`](incoming/) | ZIP files awaiting review. Git ignores these files. |
 
