@@ -14,10 +14,12 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 LAYERS = ['plaster', 'brick', 'fieldstone', 'old_wood', 'painted_wood', 'clay', 'moss', 'metal', 'fabric',
-          'limestone', 'rope', 'oak_bark', 'birch_bark', 'pine_bark', 'rock', 'end_grain']
+          'limestone', 'rope', 'oak_bark', 'birch_bark', 'pine_bark', 'rock', 'end_grain', 'glow', 'pcb', 'parts', 'printed', 'plastic', 'chrome']
 (PLASTER, BRICK, STONE, WOOD, PAINT, CLAY, MOSS, METAL, FABRIC, LIME, ROPE, OAK, BIRCH, PINE, ROCK, RINGS) = range(16)
 #: Świecące elementy nie mają tekstury, tylko barwę.
 GLOW = 16
+#: Wnętrze komputera: płyta, atlas podzespołów i nadruki mają tekstury (circuits.py), plastik i połysk nie.
+PCB, PARTS_LAYER, PRINT, PLASTIC, CHROME = 17, 18, 19, 20, 21
 TILE = 2.0
 
 COPPER, IRON, BRASS = (.86, .46, .28), (.26, .25, .25), (.83, .62, .3)

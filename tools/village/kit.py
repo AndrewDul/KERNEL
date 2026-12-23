@@ -5,6 +5,7 @@ leży na Z = 0, wewnętrzne na Z = −grubość.
 """
 import numpy as np
 
+import digital
 from mesh import (AMBER, BRASS, BRICK, CLAY, COPPER, FABRIC, GLOW, IRON, LIME, METAL, MOSS, PAINT, PLASTER, RINGS, ROCK, ROPE, STONE, TEAL,
                   TILE, WOOD, rot, unit, value_noise)
 
@@ -84,9 +85,14 @@ def reveal(m, o, t, layer=PLASTER, tint=WHITE, sides='lrtb'):
 def wall(m, L, openings, spec, y1=TOP, t=WALL, seed=0, inner=True, collide=True):
     """Pełny mur: cokół, tynk z ubytkami, wnęki otworów i bielone wnętrze."""
     holes = [o[:4] for o in openings]
-    panel(m, L, .42, y1, 0, holes, spec.get('skin', PLASTER), over=BRICK, wear=spec.get('wear', .3), tint=spec.get('plaster', WHITE), seed=seed)
+    back = 0.
+    if 'look' in spec:
+        back = digital.skin(m, L, .42, y1, holes, spec, seed)
+    else:
+        panel(m, L, .42, y1, 0, holes, PLASTER, over=BRICK, wear=spec.get('wear', .3), tint=spec.get('plaster', WHITE), seed=seed)
     for o in holes:
-        reveal(m, o, t, tint=spec.get('plaster', WHITE), sides='lrtb' if o[1] > FLOOR + .1 else 'lrt')
+        with m.at((0, 0, -back)):
+            reveal(m, o, t - back, tint=spec.get('plaster', WHITE), sides='lrtb' if o[1] > FLOOR + .1 else 'lrt')
     if inner:
         panel(m, L - 2 * t, FLOOR, y1, -t, holes, PLASTER, inside=True, tint=spec.get('inside', (.98, .95, .9)), bump=.006, seed=seed + 50)
         # Listwa przy podłodze.
@@ -227,6 +233,8 @@ def doorway(m, x, spec, t=WALL, w=DOOR_W, h=DOOR_H, y=FLOOR, leaves=True, name='
 # --- dach ---
 def tiles(m, width, slope, base, axis_x, axis_s, normal, spec, seed=0, clip=None):
     """Dachówki na prostokątnej połaci. `base` to lewy dolny róg, `axis_s` biegnie w górę połaci."""
+    if 'roof' in spec:
+        return digital.parts_roof(m, width, slope, base, axis_x, axis_s, normal, spec, seed, clip)
     base, axis_x, axis_s, normal = (np.asarray(v, float) for v in (base, axis_x, axis_s, normal))
     tw, e = .235, .33
     if m.level == 2:
@@ -315,7 +323,9 @@ def gable_roof(m, L, D, spec, y=TOP, pitch=43, eave=.55, verge=.45, seed=0, gutt
             gutter_line(m, W, low - .02, s * (half + .07), s, spec)
     # Gąsiory na kalenicy.
     n = max(3, round(W / .36))
-    if m.level < 2:
+    if 'roof' in spec:
+        digital.ridge(m, W, top, spec)
+    elif m.level < 2:
         for k in range(n):
             x = -W / 2 + (k + .5) * W / n
             q = np.linspace(-.15, np.pi + .15, (9, 6)[min(1, m.level)])
@@ -347,7 +357,10 @@ def gable(m, D, y, top, a, spec, seed=0):
             m.boxes(np.c_[x[:-1] + D / n / 2, y + np.minimum(h[:-1], h[1:]) / 2, np.full(len(x) - 1, .03)],
                     np.c_[np.full(len(x) - 1, .045), np.minimum(h[:-1], h[1:]), np.full(len(x) - 1, .03)], WOOD, 0, tint=np.asarray(spec.get('boards', OLD)) * .85)
     else:
-        panel(m, D, y - .01, top, 0, [], PLASTER, over=BRICK, wear=spec.get('wear', .3), tint=spec.get('plaster', WHITE), top=line, seed=seed + 5)
+        if 'look' in spec:
+            digital.skin(m, D, y - .01, top, [], spec, seed + 5, line, corners=False)
+        else:
+            panel(m, D, y - .01, top, 0, [], PLASTER, over=BRICK, wear=spec.get('wear', .3), tint=spec.get('plaster', WHITE), top=line, seed=seed + 5)
         beams = [((0, y + .1, .02), (0, line(0) - .1, .02))]
         for k in (.27, -.27):
             beams.append(((k * D, y + .1, .02), (k * D, line(k * D) - .1, .02)))
@@ -394,7 +407,8 @@ def downpipe(m, x, z, y_top, y_low, wall_z, spec):
 
 
 def chimney(m, x, z, y0, y1, spec, w=.75, d=.62):
-    n = 6 if m.level == 0 else 1
+    if 'look' in spec:
+        return digital.heatsink(m, x, z, y0, y1, w, d, spec)
     kind = spec.get('chimney', 'plaster')
     layer, tint = (BRICK, 1.) if kind == 'brick' else (PLASTER, spec.get('plaster', WHITE))
     for sx, sz, ax in ((0, 1, 0), (1, 0, 90), (0, -1, 180), (-1, 0, -90)):

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from digital import ALU, BOARDS, CABLES, CU, DARK_IC, DIGITS, braid, can, circuit, digits, glyphs, keycaps, lin, plates, slabs
 from kit import *
 from mesh import *
 from mesh import build_ambient
@@ -29,12 +30,19 @@ def bridge(level):
     n = 62 if level < 2 else 30
     z = (np.arange(n) + .5) / n * 2 * half - half
     pitch = np.degrees(np.arctan(slope(z)))
-    m.boxes(np.c_[r.uniform(-.03, .03, n), top(z) - .035, z], np.c_[wide + r.uniform(-.06, .06, n), np.full(n, .07), np.full(n, 2 * half / n - .014)], WOOD, .012,
-            np.array([rot(-p, 0, 0) for p in pitch]), tint=OAKY, vary=.24, grain=0, wobble=.006, over=MOSS, amount=.06)
-    if level == 0:
-        # Dwa rzędy gwoździ nad belkami.
-        for x in (-1.9, 0, 1.9):
-            m.boxes(np.c_[np.full(n, x) + r.uniform(-.02, .02, n), top(z) + .002, z], (.028, .012, .028), METAL, .003, tint=IRON)
+    # Każda deska to para modułów pamięci ze złotymi stykami.
+    d = 2 * half / n - .014
+    for k in range(n):
+        q = rot(-pitch[k], 0, 0)
+        for s in (-1, 1):
+            o = np.array([s * wide / 4 + (.05 if k % 2 else -.05), top(z[k]) - .05, z[k]])
+            t = r.uniform(.92, 1.12)
+            X, Y, Z = q[:, 0], -q[:, 2], q[:, 1]
+            part = 'ram' if (k // 3 + (s > 0)) % 2 else 'ram2'
+            plates(m, [o], X, Y, Z, wide / 2 - .02, d, .055, part, edge=BOARDS['green' if part == 'ram' else 'blue'] * 1.2, tint=t, flat=level == 2)
+            if level == 0:
+                a = ((np.arange(8) + .5) / 8 - .5)[:, None] * (wide / 2 - .07)
+                m.boxes(o + X * a + Z * .058 + Y * .015, (.235, .02, d * .56), PLASTIC, 0, np.repeat(q[None], 8, 0), tint=DARK_IC, vary=.08)
     seg = (15, 9, 5)[level]
     q = np.linspace(-half, half, seg + 1)
     for x in (-2.05, 0, 2.05):
@@ -79,8 +87,9 @@ def bridge(level):
                     # Małe światełko w desce przy słupku.
                     m.box((x - s * .13, y + .02, zz), (.07, .03, .16), GLOW, .006, tint=np.array(AMBER) * .8)
         k = np.linspace(-half + .15, half - .15, (33, 17, 9)[level])
-        for hh, rr in ((1.02, .068), (.55, .045), (.24, .04)):
-            m.tube(np.c_[np.full(len(k), x), top(k) + hh, k], rr, WOOD, 10, tint=OAKY)
+        # Poręcze to skręcone wiązki kabli.
+        for hh, rr, names in ((1.02, .075, ('black', 'copper', 'brown', 'teal')), (.55, .05, ('brown', 'black', 'grey')), (.24, .045, ('black', 'amber', 'brown'))):
+            braid(m, np.c_[np.full(len(k), x), top(k) + hh, k], rr, [CABLES[v] for v in names], 16, None, 5, rows=(97, 49, 9)[level])
         w = np.c_[np.full(len(k), x + s * .1), top(k) + .1, k]
         m.tube(w, .018, METAL, 6, tint=COPPER)
         m.solid((x, 1.4, 0), (.2, 3.2, 2 * half), tag='rail')
@@ -265,7 +274,8 @@ def well(level):
     q = np.linspace(0, 2 * np.pi, 25)
     c = np.stack([np.cos(q), np.zeros(25), np.sin(q)], -1)
     m.grid(np.array([c * .8 + [0, h, 0], c * .8 + [0, -.5, 0]]), STONE, .5, flip=True)
-    m.add(np.r_[[[0, -.32, 0]], c * .82 + [0, -.32, 0]], [(0, i + 1, i) for i in range(1, 25)], np.r_[[[0, 0]], c[:, [0, 2]]] / 2, METAL, None, (.1, .16, .18))
+    m.add(np.r_[[[0, -.32, 0]], c * .82 + [0, -.32, 0]], [(0, i + 1, i) for i in range(1, 25)], np.r_[[[0, 0]], c[:, [0, 2]]] / 2, GLOW, None, lin(.004, .06, .07))
+    data_column(m)
     wood = (.86, .76, .64)
     for s in (-1, 1):
         m.box((s * 1.02, 1.35, 0), (.17, 2.5, .17), WOOD, .018, tint=wood, wobble=.006)
@@ -273,7 +283,7 @@ def well(level):
             m.beam((s * 1.02, 2.0, 0), (s * 1.02, 2.42, z * .5), .09, .1, WOOD, .012, up=(1, 0, 0), tint=wood)
         m.box((s * 1.02, .8, 0), (.2, .07, .2), METAL, .006, tint=IRON)
         m.box((s * 1.02, 2.5, 0), (.12, .12, 1.5), WOOD, .012, tint=wood, grain=2)
-    spec = dict(timber=wood, boards=wood, moss=.15, attic=False)
+    spec = dict(timber=wood, boards=wood, moss=.15, attic=False, roof='keys', keys='red')
     with m.at((0, 0, 0)):
         gable_roof(m, 2.2, 1.25, spec, y=2.46, pitch=40, eave=.2, verge=.24, gutter=False, seed=2)
     # Kołowrót obraca się razem z korbą, dlatego jest osobną częścią.
@@ -296,6 +306,18 @@ def well(level):
     return m
 
 
+def data_column(m):
+    """Woda w studni to dane: zera i jedynki pływają po lustrze i pienią się w kolumnie."""
+    r = np.random.default_rng(12)
+    for k in range((46, 26, 12)[m.level]):
+        a, q = r.uniform(0, 2 * np.pi), .7 * np.sqrt(r.random())
+        v, f, n = DIGITS[int(r.integers(2)), 1]
+        t = np.array(TEAL) * r.uniform(.4, .85) + .06
+        s = r.uniform(.12, .2) * (1, 1.2, 1.6)[m.level]
+        with m.at((q * np.cos(a), -.28 + .5 * r.random() ** 2.5, q * np.sin(a)), (-55 + r.uniform(-20, 20), 45 + r.uniform(-25, 25), 0)):
+            m.add(v * [s * .72, s, .02], f, v[:, :2] * .05, GLOW, n, t)
+
+
 def bucket(m, o, full=False):
     with m.at(o):
         n = 14 if m.level == 0 else 8
@@ -310,9 +332,18 @@ def bucket(m, o, full=False):
 
 
 def bench(level):
-    """Prosta ławka z dwóch bali i grubej deski."""
+    """Ławka z klawiszy: siedzisko i oparcie z dużych klawiszy na drewnianych nogach."""
     m = Model('lawka', level)
-    m.box((0, .45, 0), (1.9, .09, .46), WOOD, .025, tint=(.98, .84, .7), wobble=.01, grain=0)
+    r = np.random.default_rng(31)
+    m.box((0, .41, 0), (1.9, .06, .48), WOOD, .02, tint=(.9, .76, .62), grain=0)
+    x = (np.arange(8) + .5) / 8 * 1.88 - .94
+    for z in (-.115, .115):
+        keycaps(m, np.c_[x, np.full(8, .44), np.full(8, z)], (1, 0, 0), (0, 0, -1), (0, 1, 0), .226, .222, .08, 'cream', r, level == 2, [*'KERNEL', '64', 'OK'] if z < 0 else list('01<PIX>0'), .84)
+    with m.at((0, 0, -.25), (-12, 0, 0)):
+        m.box((0, .74, -.02), (1.9, .46, .05), WOOD, .014, tint=(.9, .76, .62), grain=0)
+        for j, y in enumerate((.63, .855)):
+            for s in (1, -1):
+                keycaps(m, np.c_[x, np.full(8, y), np.full(8, .005 if s > 0 else -.045)], (s, 0, 0), (0, 1, 0), (0, 0, s), .226, .22, .06, 'cream' if j else 'teal', r, level == 2, None, .84)
     for s in (-1, 1):
         m.box((s * .66, .2, 0), (.14, .42, .38), WOOD, .02, tint=(.8, .7, .58), wobble=.008)
     m.box((0, .2, 0), (1.3, .09, .07), WOOD, .01, tint=(.8, .7, .58))

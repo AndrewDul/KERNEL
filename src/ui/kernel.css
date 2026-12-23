@@ -642,20 +642,27 @@
   font-size: calc(2.1 * var(--u));
 }
 
-/* Duża mapa. --m to metr makiety na ekranie. Obraz ma 190 × 128 m, tak jak MAP_VIEW. */
+/* Duża mapa. --m to metr makiety na ekranie. Wymiary obrazu podaje MAP_SHEETS. */
 #ui .kernel-map {
-  --m: calc(0.4035 * var(--u));
+  --shift: 6;
+  --m: calc(var(--size, 76.67) / var(--map-width) * var(--u));
 
   position: absolute;
   inset: 0;
 }
 
+/* Kwadratowa makieta wsi sięga dalej w lewo, więc odsuwa się od listy miejsc. */
+#ui[data-world='pierwszy-oddech'] .kernel-map {
+  --size: 71;
+  --shift: 12;
+}
+
 .kernel-map-model {
   position: absolute;
   top: calc(50% + 1.67 * var(--u));
-  left: calc(50% + 6 * var(--u));
-  width: calc(190 * var(--m));
-  height: calc(128 * var(--m));
+  left: calc(50% + var(--shift) * var(--u));
+  width: calc(var(--map-width) * var(--m));
+  height: calc(var(--map-height) * var(--m));
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
@@ -857,7 +864,7 @@
 #ui .kernel .kernel-map-projector {
   position: absolute;
   top: 89.3%;
-  left: calc(50% + 6 * var(--u) - 15 * var(--u));
+  left: calc(50% + (var(--shift) - 15) * var(--u));
   display: block;
   width: calc(30 * var(--u));
   height: 9.2%;
@@ -1019,7 +1026,7 @@
   }
 
   #ui .kernel-map {
-    --m: 0.52vw;
+    --m: calc(98.8vw / var(--map-width));
   }
 
   .kernel-map-model {
@@ -1074,6 +1081,27 @@
 
 }
 
+/* Wieś ma więcej miejsc, więc na telefonie lista ma dwie kolumny i w razie potrzeby się przewija. */
+@media (max-aspect-ratio: 1/1) {
+  #ui[data-world='pierwszy-oddech'] .kernel-map-list {
+    bottom: 10%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 0.5em;
+    align-content: start;
+    overflow-y: auto;
+  }
+
+  #ui[data-world='pierwszy-oddech'] .kernel-map-list h2 {
+    grid-column: 1 / -1;
+  }
+
+  #ui[data-world='pierwszy-oddech'] .kernel .kernel-map-list button {
+    padding: 0.2em 0.5em;
+    font-size: 0.74em;
+  }
+}
+
 /* Telefon w poziomie */
 @media (max-height: 540px) and (min-aspect-ratio: 1/1) {
   #ui .kernel {
@@ -1107,4 +1135,11 @@
 
 [data-motion='reduced'] #ui .holo span {
   transition: none;
+}
+
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  #ui[data-world='pierwszy-oddech'] .kernel-map-list {
+    bottom: 22%;
+    overflow-y: auto;
+  }
 }

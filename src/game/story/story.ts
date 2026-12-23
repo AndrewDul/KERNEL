@@ -60,6 +60,8 @@ export interface StoryWorld {
   setLight: (light: LocalLight, isOn: boolean) => void;
   /** Kot zamieszkał u Móla i dostaje legowisko. */
   welcomeCat: (cat: Cat, how: Welcome) => void;
+  /** Miejsce Pixa przy szafie połączeniowej w domu Móla. */
+  panel: Vec2;
   /** Ustawia kadr scenki. Bez ujęcia wraca widok gracza. */
   frame: (shot?: Shot) => void;
 }
@@ -336,7 +338,7 @@ export class Story {
       await this.#ui.say([line('mol', 'mol.r1'), line('mol', 'mol.r2')]);
       state.returned = true;
       this.#ui.refresh();
-      this.#ui.toast('toast.chapter', 'reward');
+      this.#ui.toast('toast.mainTask', 'quest');
       this.learn();
       return;
     }
@@ -878,6 +880,8 @@ export class Story {
         return above(props.plate.position, 0.6 * GAME_SCALE.items);
       case 'container':
         return above({ ...container.lockSpot, y: 0 }, 1.8);
+      case 'panel':
+        return above({ ...this.#world.panel, y: 0 }, 1.8);
       case 'module':
         return above(container.modulePoint, 0.4 * GAME_SCALE.restoreModule);
       case 'block': {

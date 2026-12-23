@@ -57,6 +57,10 @@ import { ScrapField } from './scrap/scrapField.js';
 import { PLACES } from './story/places.js';
 import { PrinterQuest } from './story/printerQuest.js';
 import { addCaseCollision, QuestProps } from './story/questProps.js';
+import { launch } from '../launch.js';
+import { isMotionReduced } from '../ui/motion.js';
+import { flat } from './home/gestures.js';
+import { enterVillage } from './chapter.js';
 import type { StoryState } from './story/state.js';
 import { Story } from './story/story.js';
 import { StoryProps } from './story/storyProps.js';
@@ -94,6 +98,9 @@ const CONTAINER_REFRESH = 7;
 /** Szerokość łagodnego brzegu podłogi w teksturze dla shaderów, w komórkach po 20 cm. */
 const EDGE_CELLS = 2;
 
+/** Przejście do wsi w sekundach: kiedy ekran gaśnie i kiedy wczytuje się wieś. */
+const DEPARTURE = { dark: 3, end: 3.7 } as const;
+
 export interface Game {
   update: (elapsed: number) => void;
   /** Wstrzymuje świat pod pełnoekranowym interfejsem. Wznawia go następne `update`. */
@@ -106,6 +113,8 @@ export interface Game {
   useBattery: () => void;
   resetCamera: () => void;
   save: () => void;
+  /** Wywoływane raz, gdy Pix właśnie przeszedł tu z poprzedniego rozdziału. */
+  arrive?: () => void;
   dispose: () => void;
 }
 
@@ -128,6 +137,8 @@ export interface GameScreen extends StoryUi, HealthScreen {
   /** Podaje raz stałe miejsca, które podpisuje duża mapa. */
   setPlaces(places: MapPlaces): void;
   setMap(state: MapState): void;
+  /** Zamyka interfejs na czas przejścia do następnego rozdziału. */
+  leave: () => void;
 }
 
 export async function createGame(
@@ -316,6 +327,26 @@ export async function createGame(
       save: () => {
         story.save();
       },
+      module: {
+        place: (point, yaw, size) => {
+          const { module } = container;
+          module.setParent(null);
+          module.rotationQuaternion = null;
+          module.rotation.set(0, yaw, 0);
+          module.position.copyFrom(point);
+          module.scaling.setAll(GAME_SCALE.restoreModule * Math.max(0.01, size));
+          module.setEnabled(size > 0);
+        },
+        hide: () => {
+          container.module.setEnabled(false);
+        },
+      },
+      depart: () =>
+        new Promise(() => {
+          // Obietnica zostaje otwarta: wieś wczytuje się razem ze stroną.
+          ui.leave();
+          departure = 0;
+        }),
       frame: (shot) => {
         rig.frame(shot);
       },
@@ -335,6 +366,7 @@ export async function createGame(
         props,
         home,
         plug: () => plug?.getAbsolutePosition().clone() ?? focus.clone(),
+        panel: flat(homeRoom.get('panel').at(0, 0, 1.4)),
         setLight: (light, isOn) => {
           if (isOn) {
             lighting.addSource(light);
@@ -460,6 +492,17 @@ export async function createGame(
       // Narzędzia z konsoli przeglądarki: podgląd urządzeń, zanim wydawanie podłączy misja,
       // i zapis obrazów mapy z bieżących modeli.
       Object.assign(window, {
+        kernel: {
+          scene,
+          rig,
+          walker,
+          reflections,
+          lighting,
+          state,
+          homeLife,
+          story,
+          population,
+        },
         kernelDevices: {
           dispense: (machine: VendingId, id: string, amount = 1) =>
             deviceDesk.dispense(machine, { id, amount }, devices.time),
@@ -493,6 +536,29 @@ export async function createGame(
         },
       });
     }
+
+    /** Sekundy od otwarcia przejścia. */
+    let departure: number | undefined;
+    let hasLeft = false;
+    /** Wstrząs narasta, ekran gaśnie, a potem wczytuje się wieś. */
+    const depart = (elapsed: number): void => {
+      if (departure === undefined || hasLeft) {
+        return;
+      }
+      departure += elapsed;
+      homeLife.surge = Math.min(1, departure / DEPARTURE.dark);
+      rig.shake = homeLife.surge ** 0.7 * (isMotionReduced() ? 0.2 : 1);
+      if (departure > DEPARTURE.dark) {
+        ui.setBlackout(true);
+      }
+      if (departure > DEPARTURE.end) {
+        hasLeft = true;
+        state.escaped = true;
+        story.save();
+        enterVillage();
+        launch('arrive');
+      }
+    };
 
     let steeringAge = 0;
     /** Obiekt, do którego Pix właśnie idzie. */
@@ -805,6 +871,7 @@ export async function createGame(
       const velocity = director.isActive
         ? { x: 0, z: 0 }
         : { x: walker.velocityX, z: walker.velocityZ };
+      depart(elapsed);
       rig.update(focus, elapsed, aspect(), velocity);
       atmosphere.time += elapsed;
       atmosphere.focus.copyFrom(rig.focus);

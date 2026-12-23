@@ -64,6 +64,9 @@ describe('misje', () => {
     story.hasModule = true;
     expect(goal()).toBe('mol');
     story.returned = true;
+    expect(goal()).toBe('panel');
+    expect(mainTasks(story).every(({ isDone }) => isDone)).toBe(false);
+    story.escaped = true;
     expect(goal()).toBeUndefined();
     expect(mainTasks(story).every(({ isDone }) => isDone)).toBe(true);
   });
@@ -155,6 +158,7 @@ describe('dziennik misji i plecak', () => {
     expect(file?.tasks.map(({ isDone }) => isDone)).toEqual([true, false]);
     expect([escape, cats, file].some((quest) => quest?.isDone)).toBe(false);
     story.returned = true;
+    story.escaped = true;
     story.catsDone = true;
     story.fileFixed = true;
     const open = quests(story).filter(({ isDone }) => !isDone);
@@ -171,6 +175,8 @@ describe('dziennik misji i plecak', () => {
     // Najpierw ucieczka z Kosza, a RANDOM zostaje celem po rozdziale.
     expect(currentObjective(story).key).toBe('obj.talkMol');
     Object.assign(story, { talkedMol: true, returned: true });
+    expect(currentObjective(story).key).toBe('obj.panel');
+    story.escaped = true;
     expect(currentObjective(story).key).toBe('task.random');
   });
 

@@ -2,7 +2,7 @@ import type { TextKey, TextValues } from '../../i18n/index.js';
 import { BLOCK_COUNT, CAT_COUNT, SHEET_COUNT, type StoryState } from './state.js';
 
 /** Miejsca i postacie, do których prowadzi strzałka celu. */
-export type GoalId = 'mol' | 'note' | 'guardian' | 'plate' | 'block' | 'container' | 'module';
+export type GoalId = 'mol' | 'note' | 'guardian' | 'plate' | 'block' | 'container' | 'module' | 'panel';
 
 /** Licznik zadania, na przykład 1 z 3 bloków danych. */
 export interface Progress {
@@ -44,6 +44,9 @@ export function codeDigit(story: StoryState): number {
 export function currentObjective(story: StoryState): Objective {
   if (!story.talkedMol) {
     return { key: 'obj.talkMol', goal: 'mol' };
+  }
+  if (story.returned && !story.escaped) {
+    return { key: 'obj.panel', goal: 'panel' };
   }
   if (story.returned) {
     return { key: story.catsDone ? 'task.random' : 'obj.done' };
@@ -98,6 +101,9 @@ export function mainTasks(story: StoryState): Task[] {
   }
   if (story.hasModule) {
     tasks.push({ key: 'task.return', isDone: story.returned });
+  }
+  if (story.returned) {
+    tasks.push({ key: 'task.panel', isDone: story.escaped });
   }
   return tasks;
 }
@@ -182,7 +188,7 @@ export function quests(story: StoryState): Quest[] {
       // Cel ucieczki zdradza dopiero pierwsza rozmowa z Mólem.
       description: story.talkedMol ? 'quest.escapeDesc' : 'quest.escapeStart',
       tasks: mainTasks(story),
-      isDone: story.returned,
+      isDone: story.escaped,
     },
   ];
   // Odpowiedź przyjdzie dopiero w dalszej części historii, więc misja zostaje otwarta.

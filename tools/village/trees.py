@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from circuits import PARTS
+from digital import ALU, BOARDS, CABLES, CU, braid, can, lin, plates
 from kit import OLD
 from leaves import CELLS
 from mesh import *
@@ -31,7 +33,10 @@ SPECIES = dict(
     bez=dict(h=2.6, crown=(1.35, 1.1), base=.25, trunk=.05, bark=OAK, cell=['elder'], card=.85, cards=180, bush=6, variants=2),
     malina=dict(h=1.25, crown=(.85, .5), base=.1, trunk=.018, bark=OAK, cell=['raspberry'], card=.6, cards=95, bush=8),
 )
-TINTS = dict(brzoza=(1.02, 1.0, .9), sosna=(1.05, 1.02, .9), swierk=(1.0, 1.02, .95), wierzba=(1.02, 1.03, .92))
+#: Żyły pnia według dawnej kory: dąb i lipa są brązowe, brzoza biała, a sosna miedziana.
+STRANDS = {OAK: ['brown', 'black', 'brown', 'copper', 'brown', 'grey', 'brown', 'teal'], BIRCH: ['white', 'white', 'black', 'white', 'white', 'grey', 'white', 'teal'],
+           PINE: ['copper', 'brown', 'amber', 'brown', 'copper', 'black', 'brown', 'red']}
+TINTS = dict(olcha=(.82, 1.04, 1.02), brzoza=(1.02, 1.0, .9), sosna=(1.05, 1.02, .9), swierk=(1.0, 1.02, .95), wierzba=(1.02, 1.03, .92))
 
 
 def limb(m, a, d, length, r0, r1, bark, r, up=.0, crook=.18, n=7, segs=9):
@@ -42,7 +47,12 @@ def limb(m, a, d, length, r0, r1, bark, r, up=.0, crook=.18, n=7, segs=9):
         p.append(p[-1] + d * length / (n - 1))
     p = np.array(p)
     rad = np.linspace(r0, r1, n)
-    m.tube(p, rad, bark, segs, spline=2 * n if m.level == 0 else 0, noise=.1 if r0 > .06 else 0, cap=False)
+    tones = [CABLES[k] for k in STRANDS[bark]]
+    if r0 > .045 and m.level < 2:
+        k = int(r.integers(0, 5))
+        braid(m, p, rad * 1.12, tones[k:k + 3], length * 1.3 / max(.6, r0 * 6), None, 5, rows=(10, 6)[m.level])
+    else:
+        m.tube(p, rad, PLASTIC, 5 if m.level else 6, tint=tones[int(r.integers(0, 7))], cap=False)
     return p, d
 
 
@@ -57,7 +67,19 @@ def trunk(m, s, r, top, lean):
     p = np.c_[lean[0] * t ** 1.5 + sway[:, 0], t * top - .25, lean[1] * t ** 1.5 + sway[:, 1]]
     rad = R * (1 - .72 * t) + R * (flare - 1) * np.exp(-t * top / (R * 1.7))
     amount = np.array([.55, .4, .2, .08, 0, 0, 0, 0, 0])
-    m.tube(p, rad, bark, 20 if R > .4 else 13, spline=26, noise=.12 if bark != BIRCH else .05, cap=False, over=MOSS, amount=.0)
+    # Pień jest skręcony z grubych kabli wokół ciemnego rdzenia, a opaski świecą.
+    tones = [CABLES[k] for k in STRANDS[bark]]
+    if m.level == 2:
+        m.tube(p, rad, PLASTIC, 9, tint=tones[0] * 1.1, cap=False)
+    else:
+        many = tones + tones[:3] if R > .4 else tones
+        m.tube(p, rad * .72, PLASTIC, 8, tint=CABLES['black'], cap=False)
+        braid(m, p, rad * 1.04, many, top / (R * 14 + 3.2), None, 6, rows=(22, 12)[m.level])
+        for f in (.16, .42):
+            c = np.array([np.interp(f, t, p[:, q]) for q in range(3)])
+            rr = float(np.interp(f, t, rad)) * 1.08
+            q = np.linspace(0, 2 * np.pi, 15 if m.level == 0 else 9)
+            m.tube(np.c_[c[0] + rr * np.cos(q), np.full(len(q), c[1]), c[2] + rr * np.sin(q)], .03 + R * .04, GLOW, 6, tint=np.array(TEAL) * .55, cap=False)
     if m.level < 2:
         for k in range(s.get('roots', 5)):
             a = (k + r.uniform(-.3, .3)) / s.get('roots', 5) * 2 * np.pi
@@ -65,7 +87,7 @@ def trunk(m, s, r, top, lean):
             L = R * r.uniform(1.9, 3.0)
             side = np.array([-c[2], 0, c[0]]) * r.normal(0, .3) * L
             m.tube([c * R * .6 + [0, R * .95, 0], c * R * 1.25 + [0, R * .26, 0], c * (R + L * .42) + side * .5 + [0, -.02, 0], c * (R + L * .8) + side + [0, -.2, 0]],
-                   [R * .46, R * .36, R * .24, R * .14], bark, 9, spline=10, noise=.16, cap=False, over=MOSS, amount=.35 * r.random())
+                   [R * .36, R * .28, R * .2, R * .13], PLASTIC, 7, tint=tones[k % 8], spline=8, cap=False)
     return p, rad
 
 
@@ -113,6 +135,8 @@ def tree(name, variant, level):
         P = centre + u * radii * (r.random((count, 1)) ** .33) * .86
         P[:, 1] = np.maximum(P[:, 1], .22)
         crown_cards(m, s, r, P, u, centre, radii, name)
+        if level < 2:
+            dew(m, r, centre, radii * .92, 9 if name != 'malina' else 5, .035, AMBER)
         return finish(m, s, name, h, max(cw, .4), solid=False)
     if s.get('cone'):
         p, rad = trunk(m, s, r, h * .98, r.normal(0, .15, 2))
@@ -171,6 +195,8 @@ def tree(name, variant, level):
     D = np.vstack([unit(pts - centre), u])
     P[:, 1] = np.maximum(P[:, 1], base * .72)
     crown_cards(m, s, r, P, D, centre, radii * 1.02, name)
+    if level < 2:
+        dew(m, r, centre, radii, 10 if level == 0 else 6, .05 if level == 0 else .07)
     if 'fruit' in s and level < 2:
         colour, n, size = s['fruit']
         n = n if level == 0 else n // 2
@@ -179,6 +205,13 @@ def tree(name, variant, level):
             if q[1] > .8:
                 fruit_ball(m, q, size * (1 if level == 0 else 1.25), np.array(colour) * r.uniform(.85, 1.15), name == 'grusza')
     return finish(m, s, name, h, cw)
+
+
+def dew(m, r, centre, radii, count, size, colour=TEAL):
+    """Diody jak krople rosy na końcach gałązek, od strony kamery i słońca."""
+    u = unit(r.normal(size=(count, 3)) + np.array([.3, .3, .3]))
+    p = centre + u * radii * r.uniform(.9, 1.02, (count, 1))
+    m.boxes(p, size, GLOW, 0, tint=np.array(colour) * .72 + .1, vary=.15)
 
 
 def fruit_ball(m, o, size, colour, pear):
@@ -264,16 +297,24 @@ def log(level):
 
 
 def mushrooms(m, places, size):
+    """Grzyby z podzespołów: czerwony przycisk z diodami, okrągła płytka i kondensator."""
     for k, o in enumerate(places):
         s = size * (1 - .2 * (k % 3))
         with m.at(o, (4 * k - 5, 0, 6 - 5 * k)):
-            m.lathe([(.32 * s, -s * .3), (.26 * s, 0), (.24 * s, s)], LIME, 8, tint=(1.05, 1.0, .9))
-            m.lathe([(.24 * s, s * .92), (s, s * .95), (.96 * s, s * 1.12), (.6 * s, s * 1.42), (0, s * 1.55)], FABRIC, 11, tint=[(.75, .48, .3), (.86, .3, .2)][k % 2])
+            if k % 3 == 2:
+                with m.at((0, -s * .3, 0)):
+                    can(m, s * .5, s * 1.9, lin(.03, .05, .2))
+                continue
+            m.lathe([(.32 * s, -s * .3), (.26 * s, 0), (.24 * s, s)], CHROME if k % 3 else LIME, 8, tint=ALU if k % 3 else (1.05, 1.0, .9))
+            m.lathe([(.24 * s, s * .92), (s, s * .95), (.96 * s, s * 1.12), (.6 * s, s * 1.42), (0, s * 1.55)], PLASTIC, 11, tint=BOARDS['green'] * 1.3 if k % 3 else lin(.55, .04, .02))
+            if m.level < 2:
+                a = np.arange(5) * 1.257 + k
+                m.boxes(np.c_[np.cos(a) * s * .68, np.full(5, s * 1.36), np.sin(a) * s * .68], s * .17, GLOW, 0, tint=(.75, .75, .66) if k % 3 == 0 else np.array(TEAL) * .8, vary=0)
 
 
 def mushroom_group(level):
     m = Model('grzyby_0', level)
-    mushrooms(m, [(0, 0, 0), (.16, 0, .06), (-.09, 0, .14), (.06, 0, -.15)], .1)
+    mushrooms(m, [(0, 0, 0), (.3, 0, .1), (-.17, 0, .26), (.12, 0, -.28), (-.3, 0, -.08)], .17)
     m.data.update(radius=.3, height=.2, small=True)
     return m
 

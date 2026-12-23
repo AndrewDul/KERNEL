@@ -13,7 +13,8 @@ import type { VillageWorld } from './world.js';
  * Każdy efekt to jedna siatka z wieloma prostokątami. Ich ruch liczy karta graficzna z czasu,
  * więc procesor nie zmienia żadnych buforów.
  */
-type EffectKind = 'SPRAY' | 'POLLEN' | 'LEAF' | 'FALL' | 'FOAM' | 'RINGS' | 'SHAFT';
+type EffectKind =
+  'SPRAY' | 'POLLEN' | 'LEAF' | 'FALL' | 'FOAM' | 'RINGS' | 'SHAFT' | 'BITS';
 
 Effect.ShadersStore['kernelDriftVertexShader'] = `
 precision highp float;
@@ -86,6 +87,16 @@ void main(){
   vec2 q = position * aMove.xy;
   p = aSeed.xyz + vec3(q.x * c + q.y * s, 0.0, -q.x * s + q.y * c);
 #endif
+#ifdef BITS
+  // Cyfry ulatują z kominów i ze studni. aMove: wysokość lotu, rozrzut, tempo i wielkość.
+  float life = fract(t * aMove.z + aSeed.w);
+  float turn = aSeed.w * 90.0 + life * 5.0;
+  vec2 push = vWind(aSeed.xz, aSeed.w) * life * life * aMove.y;
+  p = aSeed.xyz + vec3(cos(turn) * aMove.y * (0.3 + life), life * aMove.x, sin(turn) * aMove.y * (0.3 + life)) + vec3(push.x, 0.0, push.y);
+  p += (RIGHT * position.x * 0.72 + UP * position.y) * aMove.w * (0.8 + 0.5 * life);
+  vFade = smoothstep(0.0, 0.1, life) * (1.0 - smoothstep(0.55, 1.0, life));
+  vLight = floor(aSeed.w * 40.0 + floor(t * aMove.z + aSeed.w));
+#endif
 #ifdef SHAFT
   vec3 sun = -normalize(V_SUN);
   vec3 across = normalize(cross(sun, vec3(0.57735)));
@@ -144,6 +155,11 @@ void main(){
   float wave = sin(r * 26.0 - t * 2.3 + vNoise(vPositionW.xz * 1.6 + t * 0.2) * 3.0);
   alpha = smoothstep(0.72, 1.0, wave) * (1.0 - smoothstep(0.6, 1.0, r)) * smoothstep(0.42, 0.56, r) * 0.26;
   colour = vec3(0.86, 0.94, 0.98);
+#endif
+#ifdef BITS
+  alpha = vDigit(vAt * 0.5 + 0.5, step(0.5, vHash(vec2(vLight, 7.0))), 0.12) * 0.95;
+  colour = mix(vec3(0.12, 0.95, 1.0), vec3(0.75, 1.0, 0.95), step(0.8, vHash(vec2(vLight, 2.0)))) * 1.25;
+  glow = 0.35;
 #endif
 #ifdef SHAFT
   float high = vAt.y * 0.5 + 0.5;
@@ -239,7 +255,43 @@ export class Effects {
       [lodka.x, WATER_LEVEL + 0.02, lodka.z, 0, 2.7, 5.4, (lodka.yaw * Math.PI) / 180, 0],
       { x: lodka.x, y: WATER_LEVEL, z: lodka.z, radius: 6 },
     );
-    this.#add('SHAFT', promienie.flatMap(([x, y, z, length, width]) => [x, y, z, random(), length, width, 0, 0]));
+    const bits: number[] = [];
+    const rise = (
+      x: number,
+      y: number,
+      z: number,
+      count: number,
+      move: readonly number[],
+    ): void => {
+      for (let i = 0; i < count; i++) {
+        bits.push(x, y, z, (i + random() * 0.6) / count, ...move);
+      }
+    };
+    for (const { points } of world.budynki) {
+      for (const point of points) {
+        if (point.kind === 'smoke') {
+          rise(...point.at, 13, [3.4, 0.34, 0.16, 0.13]);
+        }
+      }
+    }
+    const well = world.miejsca.find((place) => place.id === 'miejsce-dane');
+    if (well !== undefined) {
+      rise(well.x, well.y - 0.1, well.z, 40, [1.7, 0.44, 0.26, 0.12]);
+    }
+    this.#add('BITS', bits);
+    this.#add(
+      'SHAFT',
+      promienie.flatMap(([x, y, z, length, width]) => [
+        x,
+        y,
+        z,
+        random(),
+        length,
+        width,
+        0,
+        0,
+      ]),
+    );
 
     const loose = (count: number): number[] =>
       Array.from({ length: Math.round(count * particles) }, () => [

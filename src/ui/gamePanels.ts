@@ -6,6 +6,7 @@ import { InventoryView } from './inventoryView.js';
 import { JournalView } from './journalView.js';
 import type { MapPlaces, MapState } from './map/mapState.js';
 import { MapView } from './map/mapView.js';
+import type { MapSheet } from './map/projection.js';
 import { QuestView, type Tracking } from './questView.js';
 
 export type Panel = 'inventory' | 'quests' | 'map' | 'journal';
@@ -34,11 +35,11 @@ export class GamePanels {
   readonly #journal: JournalView;
   #panel: Panel | undefined;
 
-  constructor(state: StoryState, actions: PanelActions) {
+  constructor(sheet: MapSheet, state: StoryState, actions: PanelActions) {
     this.#actions = actions;
     this.#inventory = new InventoryView(state, actions.useBattery);
     this.#quests = new QuestView(state, actions);
-    this.#map = new MapView(state, actions, actions.mapState);
+    this.#map = new MapView(sheet, state, actions, actions.mapState);
     this.#journal = new JournalView(state);
     this.#tabs = new Map(
       PANELS.map((panel) => [

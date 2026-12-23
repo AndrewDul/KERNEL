@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+import digital
 from kit import *
 from kit import FLOOR, TOP, WALL
 from mesh import *
@@ -21,11 +22,36 @@ GREEN, BLUE, RED, OCHRE, TEALP, PLUM = (.36, .56, .34), (.36, .6, .8), (.72, .26
 SILVER = (.74, .72, .7)
 
 
+#: Styl każdego domu w świecie wewnątrz systemu: mur z cyfr albo z płyt i rodzaj dachu.
+LOOKS = {
+    '01': dict(look='board', board='blue', roof='ram'),
+    '02': dict(look='digits', stone='cream', roof='keys', keys='red', board='green'),
+    '03': dict(look='digits', stone='brick', roof='keys', keys='dark', board='black', mortar=(1.0, .95, .88)),
+    '04': dict(look='digits', stone='white', roof='chip', board='green'),
+    '05': dict(look='board', board='green', roof='keys', keys='amber'),
+    '06': dict(look='board', board='blue', roof='keys', keys='cream'),
+    '07': dict(look='board', board='black', roof='keys', keys='red'),
+    '08': dict(look='board', board='teal', roof='ram2'),
+    '09': dict(look='digits', stone='stone', roof='cpu', board='green'),
+    '10': dict(look='board', board='green', roof='chip'),
+    'G': dict(look='digits', stone='honey', roof='keys', keys='red', board='green', lit=.26),
+    'S': dict(look='digits', stone='brick', roof='cpu', board='green', mortar=(1.0, .95, .88)),
+    'E': dict(look='digits', stone='white', roof='keys', keys='teal', board='teal'),
+    'M': dict(look='board', board='green', roof='chip'),
+    'A': dict(look='digits', stone='honey', roof='ram', board='green'),
+    'B': dict(look='board', board='green', roof='ram2'),
+    'C': dict(look='board', board='teal', roof='keys', keys='dark'),
+}
+
+
 class House:
     """Korpus domu: cztery mury, podłoga, sufit i dach."""
 
     def __init__(self, key, level, L, B, z=0., x=0., yaw=0, **spec):
         self.m = m = Model(f'dom_{key}', level)
+        spec.update(LOOKS.get(key, {}))
+        # Kamera patrzy z góry od strony +X i +Z świata.
+        m.view = rot(0, -yaw, 0) @ np.full(3, 3 ** -.5)
         self.key, self.L, self.B, self.z, self.x, self.yaw, self.spec = key, L, B, z, x, yaw, spec
         self.x0, self.x1, self.z0, self.z1 = x - L / 2 + WALL, x + L / 2 - WALL, z - B / 2 + WALL, z + B / 2 - WALL
         m.data.update(interior=[self.x0, self.z0, self.x1, self.z1], floor=FLOOR, body=[x - L / 2, z - B / 2, x + L / 2, z + B / 2])
@@ -214,7 +240,7 @@ def dormer(h, x, w=2.0, d=2.4, front=True, spec=None):
     top = y + 1.12
     with m.on('roof'), m.at((h.x + x, 0, h.z), (0, 0 if front else 180, 0)):
         with m.at((0, 0, z)):
-            panel(m, w, y - .1, top, 0, [(0, y + .22, .95, .85)], PLASTER, over=BRICK, wear=.2, tint=spec.get('plaster', WHITE), seed=int(x * 3))
+            digital.skin(m, w, y - .1, top, [(0, y + .22, .95, .85)], spec, abs(int(x * 3)), corners=False)
             with m.at((0, 0, 0)):
                 window(m, 0, y + .22, .95, .85, dict(spec, stonesill=False), t=.2, shutters=False, box=False, inner=False)
             for k in (-1, 1):

@@ -16,10 +16,25 @@ export interface MapState {
   medusas: readonly MapPoint[];
 }
 
-export type PlaceId = 'home' | 'edge' | 'corner' | 'container';
+/** Miejsca podpisane na mapie: najpierw z The Bin, potem ze wsi. */
+export type PlaceId =
+  | 'home'
+  | 'edge'
+  | 'corner'
+  | 'container'
+  | 'cabinet'
+  | 'linden'
+  | 'well'
+  | 'inn'
+  | 'shop'
+  | 'bakery'
+  | 'mill'
+  | 'bridge'
+  | 'echo'
+  | 'pier';
 
 /** Stałe miejsca, które mapa podpisuje. Podaje je gra, bo zna ich położenie. */
-export type MapPlaces = Readonly<Record<PlaceId, MapPoint>>;
+export type MapPlaces = Readonly<Partial<Record<PlaceId, MapPoint>>>;
 
 /** Miejsce, w którym leży cel misji. */
 export const PLACE_OF_GOAL: Readonly<Record<GoalId, PlaceId>> = {
@@ -30,6 +45,7 @@ export const PLACE_OF_GOAL: Readonly<Record<GoalId, PlaceId>> = {
   block: 'corner',
   container: 'container',
   module: 'container',
+  panel: 'home',
 };
 
 export function metresBetween(a: MapPoint, b: MapPoint): number {

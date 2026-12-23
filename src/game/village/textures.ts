@@ -23,6 +23,9 @@ export const SOLID_LAYERS = [
   'pine_bark',
   'rock',
   'end_grain',
+  'pcb',
+  'parts',
+  'printed',
 ] as const;
 
 export const GROUND_LAYERS = [

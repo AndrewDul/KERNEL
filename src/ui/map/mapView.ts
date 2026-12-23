@@ -13,9 +13,8 @@ import {
   type MapState,
   type PlaceId,
 } from './mapState.js';
-import { RISE, toMap } from './projection.js';
+import { RISE, toMap, type MapSheet } from './projection.js';
 
-const PLACES: readonly PlaceId[] = ['home', 'edge', 'corner', 'container'];
 const GOAL_NAMES: Readonly<Record<GoalId, TextKey>> = {
   mol: 'map.goal.mol',
   note: 'map.goal.note',
@@ -24,17 +23,22 @@ const GOAL_NAMES: Readonly<Record<GoalId, TextKey>> = {
   block: 'inv.block',
   container: 'map.goal.container',
   module: 'inv.module',
+  panel: 'name.panel',
 };
-/** Długości nóżek w metrach. Podpisy w tym samym miejscu stają jeden nad drugim. */
+/** Długości nóżek w metrach mapy The Bin. Na większej mapie rosną razem z nią. Podpisy w tym samym miejscu stają jeden nad drugim. */
 const STEMS = { target: 3.4, quest: 6.2, pix: 9.5, place: 15.5 } as const;
 /** Cel misji pobocznej jest żółty, a główny pomarańczowy. */
 const QUEST_COLOUR = '#ffe45c';
 /** Znacznik wisi tyle metrów nad środkiem kopuły MEDUSY. */
 const OVER_MEDUSA = 3.4;
 
-/** Duża mapa: makieta całego Kosza z miejscami, Pixem, celem misji i MEDUSAMI. */
+/** Szerokość mapy The Bin, do której dobrano nóżki podpisów. */
+const STEM_WIDTH = 190;
+
+/** Duża mapa: makieta całego świata rozdziału z miejscami, Pixem, celem misji i MEDUSAMI. */
 export class MapView {
   readonly element = create('section', 'kernel-map');
+  readonly #sheet: MapSheet;
   readonly #state: StoryState;
   readonly #tracking: Tracking;
   readonly #current: () => MapState | undefined;
@@ -46,12 +50,20 @@ export class MapView {
   #places: MapPlaces | undefined;
   #chosen: PlaceId | undefined;
 
-  constructor(state: StoryState, tracking: Tracking, current: () => MapState | undefined) {
+  constructor(
+    sheet: MapSheet,
+    state: StoryState,
+    tracking: Tracking,
+    current: () => MapState | undefined,
+  ) {
+    this.#sheet = sheet;
+    this.element.style.setProperty('--map-width', String(sheet.width));
+    this.element.style.setProperty('--map-height', String(sheet.height));
     this.#state = state;
     this.#tracking = tracking;
     this.#current = current;
     const image = create('img');
-    image.src = mapFile('map.webp');
+    image.src = mapFile(`${sheet.folder}map.webp`);
     image.alt = '';
     image.decoding = 'async';
     image.draggable = false;
@@ -66,7 +78,7 @@ export class MapView {
       this.#projector,
       create('div', 'kernel-map-model', image, this.#marks),
       this.#list,
-      legend(),
+      legend(sheet),
       this.#track,
     );
     onLanguageChange(() => {
@@ -87,7 +99,10 @@ export class MapView {
   /** Po otwarciu zaznaczone jest miejsce, w którym leży cel misji. */
   open(): void {
     const { goal } = currentObjective(this.#state);
-    this.#chosen = goal === undefined ? undefined : PLACE_OF_GOAL[goal];
+    this.#chosen =
+      goal === undefined || this.#current()?.goal === undefined
+        ? undefined
+        : PLACE_OF_GOAL[goal];
   }
 
   refresh(): void {
@@ -96,14 +111,18 @@ export class MapView {
     if (now === undefined || places === undefined) {
       return;
     }
-    // O pozostałych miejscach opowiada Pixowi dopiero Mól.
-    const known = this.#state.talkedMol ? PLACES : PLACES.slice(0, 1);
-    const { goal } = currentObjective(this.#state);
+    // O pozostałych miejscach w Koszu opowiada Pixowi dopiero Mól.
+    const isGuided = this.#state.talkedMol || !this.#sheet.hasMedusas;
+    const known = this.#sheet.places.slice(0, isGuided ? undefined : 1).flatMap((id) => {
+      const place = places[id];
+      return place === undefined ? [] : [{ id, place }];
+    });
+    const goal = now.goal === undefined ? undefined : currentObjective(this.#state).goal;
     const focused = document.activeElement?.getAttribute('data-place');
     this.#list.replaceChildren(
-      create('h2', 'pane-title', 'The Bin'),
+      setText(create('h2', 'pane-title'), this.#sheet.title),
       setText(create('h3'), 'map.places'),
-      ...known.map((id) => this.#row(id, metresBetween(now.pix, places[id]))),
+      ...known.map(({ id, place }) => this.#row(id, metresBetween(now.pix, place))),
     );
     if (focused !== undefined && focused !== null) {
       this.#list
@@ -111,30 +130,50 @@ export class MapView {
         ?.focus({ preventScroll: true });
     }
 
-    const marks = now.medusas.map((medusa) => medusaMark(medusa));
-    for (const id of known) {
-      const mark = pin(places[id], 'place', setText(create('b'), `map.${id}`));
+    const marks = now.medusas.map((medusa) => medusaMark(this.#sheet, medusa));
+    for (const { id, place } of known) {
+      const mark = this.#pin(place, 'place', setText(create('b'), `map.${id}`));
       mark.classList.toggle('chosen', id === this.#chosen);
       marks.push(mark);
     }
     if (goal !== undefined && now.goal !== undefined) {
       const metres = create('small', '', distance(metresBetween(now.pix, now.goal)));
-      marks.push(pin(now.goal, 'target', setText(create('b'), GOAL_NAMES[goal]), metres));
+      marks.push(
+        this.#pin(now.goal, 'target', setText(create('b'), GOAL_NAMES[goal]), metres),
+      );
     }
     if (now.quest !== undefined) {
       const metres = create('small', '', distance(metresBetween(now.pix, now.quest)));
-      const mark = pin(now.quest, 'quest', setText(create('b'), now.quest.name), metres);
+      const mark = this.#pin(
+        now.quest,
+        'quest',
+        setText(create('b'), now.quest.name),
+        metres,
+      );
       mark.classList.add('target');
       mark.style.setProperty('--c', QUEST_COLOUR);
       marks.push(mark);
     }
-    marks.push(pin(now.pix, 'pix', create('b', '', 'Pix')));
+    marks.push(this.#pin(now.pix, 'pix', create('b', '', 'Pix')));
     this.#marks.replaceChildren(...marks);
 
     const isTracked = this.#tracking.isTracked('escape');
     setHoloText(this.#track, isTracked ? 'map.tracking' : 'map.track');
     this.#track.setAttribute('aria-pressed', String(isTracked));
     this.#track.hidden = goal === undefined;
+  }
+
+  /** Okrąg na podłodze, nóżka i podpis. */
+  #pin(
+    { x, y, z }: MapPoint,
+    kind: keyof typeof STEMS,
+    ...label: HTMLElement[]
+  ): HTMLElement {
+    const element = create('div', `kernel-pin ${kind}`, create('p', '', ...label));
+    const stem = (STEMS[kind] * RISE * this.#sheet.width) / STEM_WIDTH;
+    element.style.setProperty('--stem', stem.toFixed(2));
+    put(this.#sheet, element, x, y, z);
+    return element;
   }
 
   #row(id: PlaceId, metres: number): HTMLButtonElement {
@@ -159,43 +198,39 @@ export class MapView {
 
 const distance = (metres: number): string => t('hud.meters', { n: metres });
 
-function put(element: HTMLElement, x: number, y: number, z: number): void {
-  const at = toMap(x, y, z);
+function put(
+  sheet: MapSheet,
+  element: HTMLElement,
+  x: number,
+  y: number,
+  z: number,
+): void {
+  const at = toMap(sheet, x, y, z);
   element.style.left = `${(at.x * 100).toFixed(2)}%`;
   element.style.top = `${(at.y * 100).toFixed(2)}%`;
 }
 
-/** Okrąg na podłodze, nóżka i podpis. */
-function pin(
-  { x, y, z }: MapPoint,
-  kind: keyof typeof STEMS,
-  ...label: HTMLElement[]
-): HTMLElement {
-  const element = create('div', `kernel-pin ${kind}`, create('p', '', ...label));
-  element.style.setProperty('--stem', (STEMS[kind] * RISE).toFixed(2));
-  put(element, x, y, z);
-  return element;
-}
-
-function medusaMark({ x, y, z }: MapPoint): HTMLElement {
+function medusaMark(sheet: MapSheet, { x, y, z }: MapPoint): HTMLElement {
   const picture = create('img');
   picture.src = mapFile('medusa.webp');
   picture.alt = '';
   const element = create('div', 'kernel-medusa', picture, create('i'));
   element.style.setProperty('--over', (OVER_MEDUSA * RISE).toFixed(2));
-  put(element, x, y, z);
+  put(sheet, element, x, y, z);
   return element;
 }
 
-function legend(): HTMLElement {
+function legend({ hasMedusas }: MapSheet): HTMLElement {
   const row = (kind: string, key: TextKey): HTMLElement =>
     create('li', kind, create('i'), setText(create('span'), key));
   return create(
     'ul',
     'kernel-legend',
     create('li', 'pix', create('i'), create('span', '', 'Pix')),
-    row('target', 'map.legendGoal'),
+    ...(hasMedusas ? [row('target', 'map.legendGoal')] : []),
     row('place', 'map.legendPlace'),
-    create('li', 'medusa', create('i'), create('span', '', 'MEDUSA')),
+    ...(hasMedusas
+      ? [create('li', 'medusa', create('i'), create('span', '', 'MEDUSA'))]
+      : []),
   );
 }

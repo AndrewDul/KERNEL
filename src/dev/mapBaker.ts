@@ -18,7 +18,7 @@ import type { RestoreContainer } from '../game/props/restoreContainer.js';
 import type { Reflections } from '../game/reflections.js';
 import type { ScrapField } from '../game/scrap/scrapField.js';
 import type { BinWorld } from '../game/world.js';
-import { MAP_EDGES, MAP_HEIGHTS, MAP_VIEW } from '../ui/map/projection.js';
+import { MAP_HEIGHTS, MAP_SHEETS, type MapSheet } from '../ui/map/projection.js';
 
 /**
  * Narzędzie deweloperskie: zapisuje obrazy do public/assets/map z prawdziwych modeli gry.
@@ -40,6 +40,7 @@ export interface BakeWorld {
   reflections: Reflections;
 }
 
+const SHEET = MAP_SHEETS['the-bin'];
 /** Piksele obrazu na metr. */
 const DENSITY = 17;
 const SPRITE = { size: 9, density: 26 } as const;
@@ -56,11 +57,7 @@ export async function bakeMap(parts: BakeWorld): Promise<Record<string, Blob>> {
   if (canvas === null) {
     throw new Error('Silnik nie ma płótna.');
   }
-  const { near, far } = MAP_EDGES;
-  scene.clipPlane = new Plane(1, 0, 0, -near - 0.1);
-  scene.clipPlane2 = new Plane(0, 0, 1, -near - 0.1);
-  scene.clipPlane3 = new Plane(-1, 0, 0, far);
-  scene.clipPlane4 = new Plane(0, 0, -1, far);
+  clipScene(scene, SHEET);
   scene.clearColor = new Color4(0, 0, 0, 1);
   for (const pipeline of scene.postProcessRenderPipelineManager.supportedPipelines) {
     if (pipeline instanceof DefaultRenderingPipeline) {
@@ -68,7 +65,9 @@ export async function bakeMap(parts: BakeWorld): Promise<Record<string, Blob>> {
       pipeline.imageProcessing.exposure = 2;
     }
   }
-  const sides = createSides(parts);
+  const sides = createSides(scene, SHEET, atmosphere, (x, z) =>
+    parts.world.surface.height(x, z),
+  );
   const model = new Set<AbstractMesh>([
     ...parts.world.meshes,
     ...parts.scrap.meshes,
@@ -78,8 +77,8 @@ export async function bakeMap(parts: BakeWorld): Promise<Record<string, Blob>> {
     ...sides,
   ]);
   const hidden = [...scene.meshes].filter((mesh) => !model.has(mesh));
-  const center = new Vector3(0, MAP_VIEW.focusY, 0);
-  const whole = { center, width: MAP_VIEW.width, height: MAP_VIEW.height };
+  const center = new Vector3(0, SHEET.focusY, 0);
+  const whole = { center, width: SHEET.width, height: SHEET.height };
 
   // Każdy obraz kopiuje się od razu po narysowaniu, bo płótno nie zachowuje zawartości.
   const shoot = async (
@@ -107,8 +106,12 @@ export async function bakeMap(parts: BakeWorld): Promise<Record<string, Blob>> {
   };
 
   const color = await shoot(whole, DENSITY, (mesh) => !hidden.includes(mesh));
-  const floor = await shoot(whole, DENSITY / 2, ({ material }) => material?.name === 'Deck');
-  const heights = await bakeHeights(scene, model, population, () =>
+  const floor = await shoot(
+    whole,
+    DENSITY / 2,
+    ({ material }) => material?.name === 'Deck',
+  );
+  const heights = await bakeHeights(scene, SHEET, model, population.guardian.meshes, () =>
     shoot(whole, DENSITY / 2, (mesh) => !hidden.includes(mesh), 3),
   );
 
@@ -131,6 +134,14 @@ export async function bakeMap(parts: BakeWorld): Promise<Record<string, Blob>> {
     'map-heights.png': await save(heights, 'image/png'),
     'medusa.webp': await save(cutOut(medusa, 0), 'image/webp', 0.9),
   };
+}
+
+/** Odcina wszystko poza makietą. */
+export function clipScene(scene: Scene, { near, far }: MapSheet): void {
+  scene.clipPlane = new Plane(1, 0, 0, -near - 0.1);
+  scene.clipPlane2 = new Plane(0, 0, 1, -near - 0.1);
+  scene.clipPlane3 = new Plane(-1, 0, 0, far);
+  scene.clipPlane4 = new Plane(0, 0, -1, far);
 }
 
 function aim(
@@ -172,18 +183,26 @@ function aim(
 }
 
 /** Boki makiety od krawędzi stert do podstawy, z siatką i świecącą dolną krawędzią. */
-function createSides({ scene, world, atmosphere }: BakeWorld): Mesh[] {
-  const { near, far, bottom } = MAP_EDGES;
+export function createSides(
+  scene: Scene,
+  sheet: MapSheet,
+  { focus }: { focus: Vector3 },
+  surface: (x: number, z: number) => number,
+): Mesh[] {
+  const { near, far, bottom } = sheet;
   const STEPS = 1240;
   const material = new ShaderMaterial(
     'map sides',
     scene,
-    { vertexSource: VERTEX, fragmentSource: SIDES },
-    { attributes: ['position'], uniforms: ['world', 'viewProjection', 'focus'] },
+    { vertexSource: VERTEX, fragmentSource: sidesFor(sheet) },
+    {
+      attributes: ['position'],
+      uniforms: ['world', 'viewProjection', 'focus'],
+    },
   );
   material.backFaceCulling = false;
   material.onBindObservable.add(() => {
-    material.setVector3('focus', atmosphere.focus);
+    material.setVector3('focus', focus);
   });
   return ([true, false] as const).map((isEast) => {
     const positions: number[] = [];
@@ -194,7 +213,7 @@ function createSides({ scene, world, atmosphere }: BakeWorld): Mesh[] {
         isEast ? [near - inward, value] : [value, near - inward];
       let top = 0.1;
       for (let k = -2; k <= 2; k++) {
-        top = Math.max(top, world.surface.height(...at(along + k * 0.1, 0.3)));
+        top = Math.max(top, surface(...at(along + k * 0.1, 0.3)));
       }
       const [x, z] = at(along, -0.02);
       positions.push(x, bottom, z, x, top, z);
@@ -215,23 +234,24 @@ function createSides({ scene, world, atmosphere }: BakeWorld): Mesh[] {
 }
 
 /** Ten sam kadr, w którym odcień szarości to wysokość powierzchni nad posadzką. */
-async function bakeHeights(
+export async function bakeHeights(
   scene: Scene,
+  sheet: MapSheet,
   model: ReadonlySet<AbstractMesh>,
-  { guardian }: Population,
+  /** Modele ze szkieletem, których ten prosty shader nie odczytuje. */
+  skinned: readonly AbstractMesh[],
   shoot: () => Promise<HTMLCanvasElement>,
 ): Promise<HTMLCanvasElement> {
   const material = new ShaderMaterial(
     'map heights',
     scene,
-    { vertexSource: VERTEX, fragmentSource: HEIGHTS },
+    { vertexSource: VERTEX, fragmentSource: heightsFor(sheet) },
     { attributes: ['position'], uniforms: ['world', 'viewProjection'] },
   );
   material.backFaceCulling = false;
   const looks = [...model].map((mesh) => [mesh, mesh.material] as const);
   for (const [mesh] of looks) {
-    // Strażnik ma szkielet, którego ten prosty shader nie odczytuje.
-    if (guardian.meshes.includes(mesh)) {
+    if (skinned.includes(mesh)) {
       mesh.layerMask = 0;
     }
     mesh.material = material;
@@ -246,7 +266,7 @@ async function bakeHeights(
 }
 
 /** Usuwa czarne tło. `reach` to zasięg w pikselach poświaty neonów, która staje się przejrzysta. */
-function cutOut(image: HTMLCanvasElement, reach: number): HTMLCanvasElement {
+export function cutOut(image: HTMLCanvasElement, reach: number): HTMLCanvasElement {
   const { width, height } = image;
   const context = image.getContext('2d');
   if (context === null) {
@@ -318,7 +338,11 @@ function cutOut(image: HTMLCanvasElement, reach: number): HTMLCanvasElement {
   return image;
 }
 
-function save(image: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+export function save(
+  image: HTMLCanvasElement,
+  type: string,
+  quality?: number,
+): Promise<Blob> {
   return new Promise((resolve, reject) => {
     image.toBlob(
       (blob) => {
@@ -356,22 +380,22 @@ void main(){
   gl_Position = viewProjection * place;
 }`;
 
-const HEIGHTS = `
+const heightsFor = ({ near, far }: MapSheet): string => `
 precision highp float;
 varying vec3 vPlace;
 void main(){
-  if (max(vPlace.x, vPlace.z) > ${(MAP_EDGES.near + 0.1).toFixed(2)}
-    || min(vPlace.x, vPlace.z) < ${MAP_EDGES.far.toFixed(2)}) { discard; }
+  if (max(vPlace.x, vPlace.z) > ${(near + 0.1).toFixed(2)}
+    || min(vPlace.x, vPlace.z) < ${far.toFixed(2)}) { discard; }
   float share = clamp((vPlace.y - ${MAP_HEIGHTS.lowest.toFixed(1)}) / ${MAP_HEIGHTS.span.toFixed(1)}, 0.0, 1.0);
   gl_FragColor = vec4(vec3((1.0 + share * 254.0) / 255.0), 1.0);
 }`;
 
-const SIDES = `
+const sidesFor = ({ bottom }: MapSheet): string => `
 precision highp float;
 varying vec3 vPlace;
 uniform vec3 focus;
 void main(){
-  float up = vPlace.y - ${MAP_EDGES.bottom.toFixed(1)};
+  float up = vPlace.y - ${bottom.toFixed(1)};
   bool isEast = vPlace.x > vPlace.z;
   float along = isEast ? vPlace.z : vPlace.x;
   float columns = smoothstep(0.93, 1.0, abs(fract(along / 4.0) * 2.0 - 1.0));

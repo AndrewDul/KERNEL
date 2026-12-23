@@ -6,6 +6,7 @@ Układ: +Z to wschód (wejście), +X to północ. Woda leży na Y = −0,9 wzgl�
 import numpy as np
 
 from houses import GREEN, House, stoop
+from digital import ALU, BOARDS, CABLES, CU, DARK_IC, DIGITS, braid, can, circuit, digits, glyphs, keycaps, lin, plates, slabs
 from kit import *
 from kit import FLOOR, TOP
 from mesh import *
@@ -28,31 +29,40 @@ def ring(m, r0, r1, z0, z1, layer, tint=1., segs=64):
 
 
 def wheel(m):
-    """Koło podsiębierne: dwie obręcze, po osiem szprych, szesnaście łopatek i okuta oś."""
+    """Koło jest wentylatorem: jedenaście wygiętych łopat w drewnianej obręczy z pierścieniem diod."""
     old = np.array([.8, .72, .62])
-    green = (.62, .66, .5)
-    count = 18
     with m.at(WHEEL), m.on('wheel', (0, 0, 0), spin=-.42):
         for s in (-1, 1):
             z = s * WIDTH / 2
-            ring(m, RADIUS - .34, RADIUS - .06, z - .07, z + .07, WOOD, old)
-            for r0, r1 in ((RADIUS - .062, RADIUS - .04), (RADIUS - .36, RADIUS - .338)):
-                ring(m, r0, r1, z - .085, z + .085, METAL, IRON)
-            for k in range(8):
-                a = k * 45
-                c, n = np.cos(np.radians(a)), np.sin(np.radians(a))
-                m.beam((c * .2, n * .2, z), (c * (RADIUS - .2), n * (RADIUS - .2), z), .12, .17, WOOD, .014, up=(0, 0, 1), tint=old, wobble=.004)
-                if m.level < 2:
-                    m.box((c * (RADIUS - .42), n * (RADIUS - .42), z + s * .068), (.36, .1, .014), METAL, .004, a=(0, 0, a), tint=IRON)
-            ring(m, .16, .4, z - .11, z + .11, WOOD, old * .9, 24)
-            ring(m, .38, .43, z - .06, z + .06, METAL, IRON, 24)
-        for k in range(count):
-            a = (k + .5) * 360 / count
+            ring(m, RADIUS - .3, RADIUS - .06, z - .07, z + .07, WOOD, old)
+            for r0, r1 in ((RADIUS - .062, RADIUS - .04), (RADIUS - .32, RADIUS - .298)):
+                ring(m, r0, r1, z - .085, z + .085, CHROME, CU)
+            ring(m, RADIUS - .22, RADIUS - .15, z - .09, z + .09, GLOW, np.array(TEAL) * .62)
+            for k in range(16):
+                a = np.radians(k * 22.5)
+                m.box(((RADIUS - .18) * np.cos(a), (RADIUS - .18) * np.sin(a), z + s * .072), (.3, .09, .02), WOOD, .004, a=(0, 0, k * 22.5), tint=old * .8)
+        # Poprzeczki wiążą obie obręcze i zbierają wodę.
+        for k in range(22):
+            a = k * 360 / 22
             with m.at((0, 0, 0), (0, 0, a)):
-                # Łopatka i pochyła deska dna, która nabiera wodę.
-                m.box((RADIUS - .2, 0, 0), (.52, .045, WIDTH - .16), WOOD, .008, tint=green, vary=.2, grain=2)
-                m.box((RADIUS - .42, .13, 0), (.05, .32, WIDTH - .16), WOOD, .008, a=(0, 0, 24), tint=green, vary=.2, grain=2)
-        m.tube([(0, 0, -1.75), (0, 0, 4.7)], .15, WOOD, 14, tint=old * .85, caplayer=RINGS)
+                m.box((RADIUS - .18, 0, 0), (.26, .05, WIDTH - .12), WOOD, .008, tint=old * .95, vary=.2, grain=2)
+        rows, cols = ((11, 7), (7, 5), (4, 3))[m.level]
+        t, u = np.linspace(0, 1, rows), np.linspace(-1, 1, cols)
+        T, U = np.meshgrid(t, u, indexing='ij')
+        rad = .5 + (RADIUS - .86) * T
+        for k in range(11):
+            a = k * 2 * np.pi / 11 + T * .5 + U * (.24 + .02 * T) * (1.12 - .35 * T)
+            z = U * (WIDTH * .36) * (1 - .35 * T) + .05 * np.cos(U * np.pi / 2)
+            P = np.stack([rad * np.cos(a), rad * np.sin(a), z], -1)
+            m.grid(P, PLASTIC, lin(.03, .3, .3), flip=True)
+            m.grid(P - [0, 0, .025], PLASTIC, lin(.02, .2, .2))
+        for z0, z1, r in ((-.46, .46, .56), (.46, .5, .5), (-.5, -.46, .5)):
+            m.tube([(0, 0, z0), (0, 0, z1)], r, PLASTIC, 26, tint=lin(.03, .032, .036))
+        for s in (-1, 1):
+            plates(m, [(0, 0, s * .5)], (s, 0, 0), (0, 1, 0), (0, 0, s), .68, .68, .012, 'fan', crop=(.03, .03, .97, .97), flat=True)
+        ring(m, .56, .6, -.44, .44, GLOW, np.array(TEAL) * .5, 26)
+        m.tube([(0, 0, -1.75), (0, 0, -.5)], .15, WOOD, 14, tint=old * .85, caplayer=RINGS)
+        m.tube([(0, 0, .5), (0, 0, 4.7)], .15, WOOD, 14, tint=old * .85, caplayer=RINGS)
         for z in (-1.5, -.95, .95, 1.6, 4.3):
             m.tube([(0, 0, z - .04), (0, 0, z + .04)], .172, METAL, 14, tint=IRON)
         m.data['wheel'] = dict(centre=[round(float(v), 3) for v in WHEEL], radius=RADIUS, width=WIDTH, water=WATER_Y)

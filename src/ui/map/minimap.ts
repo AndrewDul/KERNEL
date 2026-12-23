@@ -3,7 +3,7 @@ import { button, create, setText } from '../dom.js';
 import { CORNERS, loadMinimap, saveMinimap, type Corner } from './corner.js';
 import { mapFile, metresBetween, type MapPoint, type MapState } from './mapState.js';
 import { DISC_RADIUS, MinimapPainter } from './minimapPainter.js';
-import { screenAngle, toScreen } from './projection.js';
+import { screenAngle, toScreen, type MapSheet } from './projection.js';
 import { ELEVATION_SIN } from '../../game/view.js';
 
 /** Rysunek ma własne jednostki, a CSS skaluje go do ekranu. */
@@ -61,9 +61,14 @@ export class Minimap {
   /** Strzałka celu jest wyłączona razem ze śledzeniem misji. */
   isGoalOn = true;
 
-  constructor(isLight: boolean, openMap: () => void) {
-    this.#painter = createPainter(isLight);
-    const marks = drawing('minimap-marks', this.#pix, this.#quest.element, this.#goal.element);
+  constructor(sheet: MapSheet, isLight: boolean, openMap: () => void) {
+    this.#painter = createPainter(sheet, isLight);
+    const marks = drawing(
+      'minimap-marks',
+      this.#pix,
+      this.#quest.element,
+      this.#goal.element,
+    );
     const open = button('minimap-open', undefined, openMap);
     this.#body.append(drawing('minimap-base', ...base()));
     if (this.#painter !== undefined) {
@@ -302,9 +307,9 @@ function showSign(
 }
 
 /** Bez WebGL albo plików mapy zostaje sam dysk ze znacznikami, a gra działa dalej. */
-function createPainter(isLight: boolean): MinimapPainter | undefined {
+function createPainter(sheet: MapSheet, isLight: boolean): MinimapPainter | undefined {
   try {
-    const painter = new MinimapPainter();
+    const painter = new MinimapPainter(sheet);
     painter.load(isLight).catch((error: unknown) => {
       console.error('Nie udało się wczytać mini mapki.', error);
     });

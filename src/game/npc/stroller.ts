@@ -5,8 +5,8 @@ import {
   type Gait,
   type Vec2,
   type Walker,
+  type WalkGrid,
 } from '../movement.js';
-import type { NavGrid } from '../navGrid.js';
 import { Navigator } from '../navigator.js';
 import type { Pathfinder } from '../pathfinder.js';
 
@@ -23,7 +23,7 @@ const PROBE = 0.2;
 export class Stroller {
   readonly walker: Walker;
   readonly gait: Gait;
-  readonly #grid: NavGrid;
+  readonly #grid: WalkGrid;
   readonly #pathfinder: Pathfinder;
   readonly #navigator: Navigator;
   readonly #isInside: (x: number, z: number) => boolean;
@@ -31,7 +31,7 @@ export class Stroller {
   #isTurning = false;
 
   constructor(
-    grid: NavGrid,
+    grid: WalkGrid,
     pathfinder: Pathfinder,
     start: Vec2 & { yaw: number },
     gait: Gait,

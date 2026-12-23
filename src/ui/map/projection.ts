@@ -1,24 +1,81 @@
+import type { TextKey } from '../../i18n/index.js';
+import type { WorldId } from '../../game/chapter.js';
 import type { Vec2 } from '../../game/movement.js';
 import { ELEVATION_SIN } from '../../game/view.js';
+import type { PlaceId } from './mapState.js';
 
 /**
- * Obraz mapy (assets/map) to jeden kadr kamery gry obejmujący cały Kosz. Kamera gry nigdy się
+ * Obraz mapy to jeden kadr kamery gry obejmujący cały świat rozdziału. Kamera gry nigdy się
  * nie obraca, więc ten sam obraz wygląda jak model 3D na dużej mapie i na mini mapce.
- * Zapisuje go src/dev/mapBaker.ts, który korzysta z tych samych liczb.
+ * Zapisują go narzędzia z src/dev, które korzystają z tych samych liczb.
  */
-export const MAP_VIEW = {
+export interface MapSheet {
+  /** Katalog obrazów w assets/map, z ukośnikiem na końcu. */
+  folder: string;
   /** Wymiary kadru w metrach. */
+  width: number;
+  height: number;
+  /** Punkt w środku kadru leży nad środkiem mapy na tej wysokości. */
+  focusY: number;
+  /** Makieta jest odcięta na tych liniach, żeby bliższe ściany nie zasłaniały środka. */
+  near: number;
+  far: number;
+  bottom: number;
+  title: TextKey;
+  /** Miejsca w kolejności z listy. */
+  places: readonly PlaceId[];
+  hasMedusas: boolean;
+  /** Jasność podłogi mini mapki w miejscu wyciętych bliższych modeli. */
+  cutShade: number;
+}
+
+const BIN: MapSheet = {
+  folder: '',
   width: 190,
   height: 128,
-  /** Punkt w środku kadru leży nad środkiem mapy na tej wysokości. */
   focusY: 6,
-} as const;
+  near: 62,
+  far: -66,
+  bottom: -5,
+  title: 'map.bin',
+  places: ['home', 'edge', 'corner', 'container'],
+  hasMedusas: true,
+  cutShade: 0.22,
+};
+
+const VILLAGE: MapSheet = {
+  folder: 'pierwszy-oddech/',
+  width: 276,
+  height: 184,
+  focusY: 3,
+  near: 95.8,
+  far: -95.8,
+  bottom: -5,
+  title: 'map.village',
+  places: [
+    'cabinet',
+    'linden',
+    'well',
+    'inn',
+    'shop',
+    'bakery',
+    'mill',
+    'bridge',
+    'echo',
+    'pier',
+  ],
+  hasMedusas: false,
+  // Pod wyciętym drzewem jest zwykła łąka.
+  cutShade: 1,
+};
+
+export const MAP_SHEETS: Readonly<Record<WorldId, MapSheet>> = {
+  'the-bin': BIN,
+  'pierwszy-oddech': VILLAGE,
+};
 
 /** Wysokości zapisane w obrazie wysokości od 1 do 255. Zero oznacza puste miejsce. */
 export const MAP_HEIGHTS = { lowest: -6, span: 32 } as const;
-
-/** Makieta jest odcięta na tych liniach, żeby bliższe ściany nie zasłaniały środka. */
-export const MAP_EDGES = { near: 62, far: -66, bottom: -5 } as const;
 
 /** Ile metrów w górę kadru daje metr wysokości w świecie. */
 export const RISE = Math.sqrt(1 - ELEVATION_SIN * ELEVATION_SIN);
@@ -38,9 +95,9 @@ export function toScreen(x: number, y: number, z: number): ScreenPoint {
 }
 
 /** Położenie punktu świata na obrazie mapy: od 0 do 1 w prawo i w dół. */
-export function toMap(x: number, y: number, z: number): ScreenPoint {
-  const at = toScreen(x, y - MAP_VIEW.focusY, z);
-  return { x: 0.5 + at.x / MAP_VIEW.width, y: 0.5 + at.y / MAP_VIEW.height };
+export function toMap(sheet: MapSheet, x: number, y: number, z: number): ScreenPoint {
+  const at = toScreen(x, y - sheet.focusY, z);
+  return { x: 0.5 + at.x / sheet.width, y: 0.5 + at.y / sheet.height };
 }
 
 /** Kierunek po podłodze jako kąt na ekranie: 0 w prawo, dodatni w dół. */

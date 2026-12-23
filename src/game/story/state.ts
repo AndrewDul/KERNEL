@@ -24,6 +24,8 @@ export interface StoryState {
   containerOpen: boolean;
   hasModule: boolean;
   returned: boolean;
+  /** Pix i Mól przeszli przez szafę do rozdziału 2. */
+  escaped: boolean;
   catQuest: boolean;
   catsFollow: CatId[];
   catsHome: CatId[];
@@ -83,6 +85,7 @@ export function newStory(random: () => number = Math.random): StoryState {
     containerOpen: false,
     hasModule: false,
     returned: false,
+    escaped: false,
     catQuest: false,
     catsFollow: [],
     catsHome: [],
@@ -118,6 +121,7 @@ export function newStory(random: () => number = Math.random): StoryState {
 
 /** Pola dodane później. Starszy zapis ich nie ma, więc dostaje wartości z nowej gry. */
 const ADDED = [
+  'escaped',
   'homeLightsOff',
   'hasBook',
   'knowsPanel',

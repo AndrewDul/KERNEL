@@ -1,12 +1,25 @@
 # Rozdział 2: Pierwszy oddech
 
-Stan na 23 grudnia 2026. Wieś działa w grze, ale fabuła jeszcze do niej nie prowadzi.
+Stan na 23 grudnia 2026. Do wsi prowadzi szafa połączeniowa w domu Móla.
 
 ## Uruchomienie
 
 `npm.cmd run dev`, potem <http://localhost:5173/KERNEL/?start=pierwszy-oddech>. Adres działa tylko na
-komputerze dewelopera (localhost). Bez parametru gra otwiera rozdział 1 i nie pobiera plików wsi.
-Zapis rozdziału 2 ma osobny klucz `kernel-3d-chapter2`, a zapis rozdziału 1 się nie zmienia.
+komputerze dewelopera (localhost). Bez parametru gra otwiera rozdział zapisany w `kernel-3d-chapter`.
+
+## Przejście z The Bin
+
+Gdy Mól ma już moduł Przywróć, Pix podłącza się do szafy, Mól wkłada moduł i pociąga za dźwignię.
+Obraz drży, ekran gaśnie i gra wczytuje wieś (`homeLife.ts`, `panelScripts.ts`, `chapter.ts`).
+Pix zabiera ekwipunek, bity i dziennik z zapisu rozdziału 1. Położenie we wsi i furtki mają osobny
+klucz `kernel-3d-chapter2`. Droga powrotna nie istnieje, a nowa gra zaczyna się od The Bin.
+Mól chodzi za Pixem (`companion.ts`) i na razie nic nie mówi.
+
+## Mapa i minimapa
+
+Obrazy leżą w `public/assets/map/pierwszy-oddech`. Po zmianie układu wsi trzeba je zapisać od nowa:
+otwórz wieś z wysoką jakością, wpisz w konsoli `await kernelBakeMap()` i zapisz zwrócone pliki.
+Wymiary i lista miejsc są w `MAP_SHEETS` (`src/ui/map/projection.ts`).
 
 ## Jak to jest zbudowane
 
@@ -17,6 +30,12 @@ Zapis rozdziału 2 ma osobny klucz `kernel-3d-chapter2`, a zapis rozdziału 1 si
 - Kod: `src/game/village`. Wybór rozdziału: `src/game/worlds.ts`.
 - Punkty na meble są w danych budynków: `room`, `counter`, `kitchen`, `oven`, `sign`, `wall`.
 - Łódka ma punkty `Boat_*` do przyszłego wsiadania i odpływania.
+
+## Wygląd: wieś wewnątrz systemu
+
+Ściany są zbudowane z zer i jedynek albo z płyt drukowanych, dachówki to klawisze, układy, pamięci RAM
+i procesory, kominy to radiatory. Drzewa i płoty są ze splecionych kabli, ścieżki z układów scalonych,
+a w rzece i studni płyną zera i jedynki. Kształty są w `digital.py` i `circuits.py`.
 
 ## Źródła i przebudowa
 
@@ -46,22 +65,19 @@ zmiany kształtu robi się w skryptach.
 
 Laptop z RTX 3050 Ti i Iris Xe, Chrome bez limitu klatek, 1920 × 1080, Pix stoi w miejscu.
 
-| Karta i jakość | Start | Centrum, oddalenie | Most | Las | Las, oddalenie |
-| --- | --- | --- | --- | --- | --- |
-| RTX, Wysoka | 124 | 130 | 133 | 96 | 93 |
-| RTX, Średnia | 149 | 161 | 154 | 91 | 104 |
-| RTX, Niska | 207 | 150 | 179 | 121 | 146 |
-| Iris, Niska | – | 57 | – | 45 | 53 |
+| Karta i jakość | Start | Centrum | Centrum, oddalenie | Most | Las | Las, oddalenie | Pomost |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RTX, Wysoka | 111 | 143 | 99 | 110 | 67 | 81 | 152 |
+| Iris, Niska | 79 | 93 | 66 | 37 | 50 | 52 | 60 |
 
-Iris na Niskiej w rozmiarze telefonu (844 × 390, gęstość 2) daje 81–103 klatki. Na prawdziwym
-telefonie nikt jeszcze nie mierzył. Pierwsze wejście pobiera około 52 MB na Wysokiej i 38 MB na Niskiej.
+The Bin z odbiciami postaci rysowanymi w każdej klatce: RTX na Wysokiej 95–106, Iris na Niskiej 31–42.
+Na prawdziwym telefonie nikt jeszcze nie mierzył.
 
 ## Co zostało
 
 - pomiar na telefonie i dłuższy spacer z ciągłym doczytywaniem sektorów,
 - dźwięki otoczenia (są tylko strefy),
-- minimapa wsi (w rozdziale 2 jest ukryta),
-- meble, postacie, zadania i przejście z rozdziału 1, po decyzji Andrzeja.
+- meble, postacie, rozmowy i zadania, po decyzji Andrzeja.
 
 ## Modele
 
@@ -72,83 +88,89 @@ Rozmiary to pliki `.glb.gz` w kB.
 
 | Model | LOD0 trójkąty | LOD1 | LOD2 | Materiały | Rozmiar LOD0 / 1 / 2 |
 | --- | --- | --- | --- | --- | --- |
-| beczka | 580 | 390 | 306 | Solid | 7 / 5 / 4 |
-| bez_0 | 2088 | 912 | 480 | Leaf, Solid | 33 / 16 / 8 |
-| bez_1 | 2088 | 912 | 480 | Leaf, Solid | 33 / 16 / 8 |
-| brzoza_0 | 15732 | 4634 | 1720 | Leaf, Solid | 186 / 64 / 25 |
-| brzoza_1 | 15732 | 4634 | 1720 | Leaf, Solid | 187 / 65 / 25 |
-| brzoza_2 | 15732 | 4634 | 1720 | Leaf, Solid | 186 / 64 / 25 |
-| brzoza_3 | 15732 | 4634 | 1720 | Leaf, Solid | 187 / 64 / 25 |
-| dab_0 | 14652 | 5268 | 2208 | Leaf, Solid | 193 / 79 / 35 |
-| dab_1 | 14652 | 5268 | 2208 | Leaf, Solid | 194 / 79 / 35 |
-| dab_2 | 14652 | 5268 | 2208 | Leaf, Solid | 193 / 79 / 35 |
+| beczka | 494 | 355 | 228 | Solid | 6 / 5 / 3 |
+| bela | 9276 | 3832 | 968 | Solid | 65 / 30 / 9 |
+| bez_0 | 3168 | 1548 | 480 | Leaf, Solid | 46 / 24 / 8 |
+| bez_1 | 3168 | 1548 | 480 | Leaf, Solid | 46 / 24 / 8 |
+| brzoza_0 | 12890 | 5456 | 1472 | Leaf, Solid | 162 / 74 / 22 |
+| brzoza_1 | 12890 | 5456 | 1472 | Leaf, Solid | 162 / 74 / 22 |
+| brzoza_2 | 12890 | 5456 | 1472 | Leaf, Solid | 162 / 74 / 22 |
+| brzoza_3 | 12890 | 5456 | 1472 | Leaf, Solid | 162 / 74 / 22 |
+| dab_0 | 21428 | 7632 | 1952 | Leaf, Solid | 271 / 109 / 31 |
+| dab_1 | 20540 | 7456 | 1952 | Leaf, Solid | 261 / 107 / 31 |
+| dab_2 | 21428 | 7632 | 1952 | Leaf, Solid | 270 / 109 / 31 |
 | deski | 352 | 96 | 96 | Solid | 3 / 2 / 2 |
-| dom_01 | 72680 | 32276 | 7170 | Glass, Solid | 690 / 428 / 117 |
-| dom_02 | 66766 | 30370 | 6430 | Glass, Solid | 647 / 399 / 108 |
-| dom_03 | 84566 | 37392 | 8380 | Glass, Solid | 804 / 497 / 137 |
-| dom_04 | 65642 | 27884 | 8322 | Glass, Solid | 621 / 385 / 134 |
-| dom_05 | 84894 | 37128 | 9376 | Glass, Solid | 797 / 493 / 151 |
-| dom_06 | 77356 | 34774 | 6620 | Glass, Solid | 743 / 461 / 113 |
-| dom_07 | 85410 | 38256 | 8968 | Glass, Solid | 814 / 503 / 144 |
-| dom_08 | 64172 | 27970 | 6314 | Glass, Solid | 614 / 381 / 106 |
-| dom_09 | 76120 | 33978 | 7022 | Glass, Solid | 734 / 453 / 117 |
-| dom_10 | 50472 | 23296 | 4108 | Glass, Solid | 504 / 314 / 72 |
-| dom_A | 74072 | 32648 | 9572 | Glass, Solid | 693 / 425 / 147 |
-| dom_B | 67330 | 30024 | 5018 | Glass, Solid | 637 / 408 / 89 |
-| dom_C | 70416 | 31434 | 5442 | Glass, Solid | 663 / 428 / 94 |
-| dom_E | 76308 | 34882 | 6608 | Glass, Solid | 768 / 479 / 113 |
-| dom_G | 167066 | 76458 | 17248 | Glass, Solid | 1605 / 981 / 270 |
-| dom_M | 129804 | 56948 | 21316 | Glass, Solid | 1306 / 756 / 321 |
-| dom_S | 80944 | 37722 | 9638 | Glass, Solid | 784 / 483 / 144 |
+| dom_01 | 54704 | 14738 | 6796 | Glass, Solid | 480 / 205 / 98 |
+| dom_02 | 87106 | 43509 | 8612 | Glass, Solid | 774 / 475 / 125 |
+| dom_03 | 89472 | 42286 | 10236 | Glass, Solid | 782 / 486 / 149 |
+| dom_04 | 82670 | 32378 | 11166 | Glass, Solid | 729 / 379 / 157 |
+| dom_05 | 63892 | 26074 | 9752 | Glass, Solid | 550 / 331 / 142 |
+| dom_06 | 54234 | 23156 | 7036 | Glass, Solid | 471 / 288 / 103 |
+| dom_07 | 68783 | 28014 | 9376 | Glass, Solid | 620 / 350 / 135 |
+| dom_08 | 68999 | 17262 | 7644 | Glass, Solid | 650 / 231 / 106 |
+| dom_09 | 81188 | 36874 | 9516 | Glass, Solid | 714 / 428 / 133 |
+| dom_10 | 38326 | 13130 | 5074 | Glass, Solid | 355 / 176 / 72 |
+| dom_A | 90502 | 35873 | 10864 | Glass, Solid | 787 / 404 / 154 |
+| dom_B | 42282 | 10896 | 4638 | Glass, Solid | 344 / 163 / 71 |
+| dom_C | 42832 | 17998 | 5626 | Glass, Solid | 331 / 230 / 82 |
+| dom_E | 81530 | 39645 | 8324 | Glass, Solid | 722 / 447 / 119 |
+| dom_G | 179766 | 87957 | 20650 | Glass, Solid | 1583 / 969 / 284 |
+| dom_M | 104602 | 36658 | 23354 | Glass, Solid | 995 / 485 / 322 |
+| dom_S | 79178 | 36773 | 11942 | Glass, Solid | 697 / 417 / 155 |
 | donica | 322 | 220 | 161 | Solid | 4 / 3 / 2 |
-| drewno | 2232 | 828 | 420 | Solid | 26 / 12 / 7 |
-| furtka | 1416 | 472 | 276 | Solid | 11 / 7 / 5 |
+| drewno | 6674 | 3046 | 926 | Solid | 70 / 40 / 14 |
+| furtka * | 1504 | 496 | 276 | Solid | 11 / 7 / 5 |
 | glaz_0 | 3120 | 1068 | 540 | Solid | 39 / 15 / 8 |
 | glaz_1 | 2352 | 768 | 432 | Solid | 29 / 10 / 6 |
 | glaz_2 | 972 | 300 | 192 | Solid | 13 / 5 / 3 |
 | glaz_3 | 3120 | 1068 | 540 | Solid | 39 / 15 / 8 |
 | gniazdo | 2498 | 1146 | 681 | Solid | 37 / 18 / 11 |
-| grusza_0 | 14840 | 5022 | 1428 | Leaf, Solid | 177 / 68 / 22 |
-| grzyby_0 | 436 | 320 | 264 | Solid | 6 / 5 / 4 |
-| jablon_0 | 14900 | 5058 | 1288 | Leaf, Solid | 173 / 67 / 20 |
-| jablon_1 | 14900 | 5058 | 1288 | Leaf, Solid | 173 / 67 / 20 |
-| jablon_2 | 14900 | 5058 | 1288 | Leaf, Solid | 173 / 67 / 20 |
+| godnik_0 | 34 | 14 | 2 | Solid | 1 / 0 / 0 |
+| godnik_1 | 42 | 26 | 2 | Solid | 1 / 1 / 0 |
+| godnik_2 | 38 | 14 | 2 | Solid | 1 / 0 / 0 |
+| grusza_0 | 13806 | 5664 | 1264 | Leaf, Solid | 169 / 76 / 20 |
+| grzyby_0 | 739 | 602 | 306 | Solid | 12 / 10 / 5 |
+| jablon_0 | 13898 | 5592 | 1136 | Leaf, Solid | 166 / 73 / 18 |
+| jablon_1 | 13898 | 5592 | 1136 | Leaf, Solid | 166 / 73 / 18 |
+| jablon_2 | 13898 | 5592 | 1136 | Leaf, Solid | 165 / 73 / 18 |
 | kamyki_0 | 1728 | 972 | 972 | Solid | 24 / 15 / 15 |
-| klody_0 | 885 | 512 | 350 | Solid | 11 / 7 / 5 |
+| klody_0 | 959 | 594 | 326 | Solid | 12 / 9 / 5 |
 | kosz | 670 | 470 | 344 | Solid | 7 / 5 / 4 |
-| latarnia | 1696 | 860 | 752 | Solid | 21 / 13 / 12 |
-| lawka | 176 | 48 | 48 | Solid | 2 / 1 / 1 |
-| leszczyna_0 | 2276 | 984 | 528 | Leaf, Solid | 36 / 17 / 9 |
-| leszczyna_1 | 2276 | 984 | 528 | Leaf, Solid | 36 / 17 / 9 |
-| lipa_0 | 12648 | 4478 | 1652 | Leaf, Solid | 168 / 68 / 26 |
-| lipa_1 | 12648 | 4478 | 1652 | Leaf, Solid | 167 / 68 / 26 |
-| lipa_wielka_0 | 22070 | 8752 | 3772 | Leaf, Solid | 311 / 136 / 60 |
+| kursor | 84 | 52 | 52 | Solid | 1 / 1 / 1 |
+| latarnia | 2514 | 1344 | 740 | Solid | 30 / 19 / 12 |
+| lawka | 1084 | 924 | 156 | Solid | 12 / 11 / 3 |
+| leszczyna_0 | 1964 | 1092 | 528 | Leaf, Solid | 33 / 19 / 9 |
+| leszczyna_1 | 1964 | 1092 | 528 | Leaf, Solid | 33 / 19 / 9 |
+| lipa_0 | 14872 | 5864 | 1488 | Leaf, Solid | 195 / 85 / 24 |
+| lipa_1 | 14872 | 5864 | 1488 | Leaf, Solid | 195 / 85 / 24 |
+| lipa_wielka_0 | 31088 | 11584 | 3504 | Leaf, Solid | 411 / 169 / 56 |
 | lodka | 8884 | 4522 | 2380 | Solid | 88 / 54 / 31 |
-| malina_0 | 1624 | 632 | 408 | Leaf, Solid | 24 / 11 / 7 |
-| most | 22244 | 4360 | 2392 | Solid | 174 / 60 / 37 |
+| malina_0 | 1204 | 692 | 408 | Leaf, Solid | 20 / 12 / 7 |
+| most | 39740 | 11132 | 2020 | Solid | 434 / 117 / 30 |
 | murek | 9000 | 3240 | 3240 | Solid | 116 / 47 / 47 |
-| olcha_0 | 13444 | 4282 | 1576 | Leaf, Solid | 166 / 62 / 24 |
-| olcha_1 | 13444 | 4282 | 1576 | Leaf, Solid | 166 / 62 / 24 |
+| olcha_0 | 11720 | 5032 | 1376 | Leaf, Solid | 153 / 71 / 21 |
+| olcha_1 | 11720 | 5032 | 1376 | Leaf, Solid | 153 / 71 / 21 |
 | paproc_0 | 208 | 120 | 84 | Leaf | 3 / 2 / 2 |
-| plot_niski | 826 | 282 | 198 | Solid | 7 / 5 / 4 |
-| plot_sztachety | 826 | 282 | 198 | Solid | 8 / 5 / 4 |
-| plot_zerdzie | 208 | 112 | 68 | Solid | 2 / 2 / 1 |
+| plot_niski | 644 | 100 | 76 | Solid | 8 / 2 / 1 |
+| plot_sztachety | 2292 | 1010 | 162 | Solid | 18 / 10 / 3 |
+| plot_zerdzie | 1028 | 468 | 188 | Solid | 11 / 6 / 3 |
 | pnacze_0 | 1068 | 672 | 456 | Leaf, Solid | 17 / 11 / 7 |
-| pniak_0 | 971 | 520 | 362 | Solid | 13 / 8 / 6 |
+| pniak_0 | 1045 | 602 | 338 | Solid | 14 / 9 / 5 |
 | pokrzywa_0 | 192 | 128 | 96 | Leaf | 3 / 2 / 2 |
 | pomost | 17788 | 4960 | 3556 | Solid | 141 / 62 / 43 |
 | pompa | 758 | 414 | 243 | Solid | 8 / 5 / 3 |
+| pranie | 1576 | 424 | 312 | Solid | 14 / 6 / 5 |
 | slup | 1088 | 610 | 452 | Solid | 10 / 7 / 5 |
-| sosna_0 | 12954 | 4062 | 1512 | Leaf, Solid | 159 / 58 / 23 |
-| sosna_1 | 12954 | 4062 | 1512 | Leaf, Solid | 159 / 58 / 23 |
-| sosna_2 | 12954 | 4062 | 1512 | Leaf, Solid | 159 / 58 / 23 |
-| studnia | 22380 | 8696 | 5426 | Solid | 269 / 123 / 79 |
-| swierk_0 | 6774 | 3910 | 1024 | Leaf, Solid | 97 / 61 / 17 |
-| swierk_1 | 5934 | 3398 | 1024 | Leaf, Solid | 85 / 53 / 17 |
-| swierk_2 | 7194 | 4166 | 1024 | Leaf, Solid | 103 / 65 / 17 |
+| sosna_0 | 11994 | 5088 | 1312 | Leaf, Solid | 154 / 71 / 20 |
+| sosna_1 | 11994 | 5088 | 1312 | Leaf, Solid | 153 / 71 / 20 |
+| sosna_2 | 11994 | 5088 | 1312 | Leaf, Solid | 154 / 71 / 20 |
+| studnia | 23658 | 9780 | 5933 | Solid | 281 / 133 / 84 |
+| swierk_0 | 8454 | 4432 | 968 | Leaf, Solid | 114 / 66 / 16 |
+| swierk_1 | 7614 | 3920 | 968 | Leaf, Solid | 102 / 59 / 16 |
+| swierk_2 | 8874 | 4688 | 968 | Leaf, Solid | 121 / 71 / 16 |
 | szafa | 2240 | 1090 | 860 | Solid | 20 / 13 / 11 |
 | tyczki | 988 | 756 | 748 | Solid | 10 / 7 / 7 |
-| ul | 464 | 144 | 144 | Solid | 4 / 2 / 2 |
-| wierzba_0 | 13796 | 4444 | 1880 | Leaf, Solid | 172 / 64 / 28 |
-| wierzba_1 | 13796 | 4444 | 1880 | Leaf, Solid | 172 / 64 / 28 |
+| ul | 612 | 236 | 156 | Solid | 6 / 4 / 3 |
+| wierzba_0 | 21000 | 7056 | 1600 | Leaf, Solid | 255 / 96 / 25 |
+| wierzba_1 | 21000 | 7056 | 1600 | Leaf, Solid | 254 / 96 / 25 |
 | ziemianka | 11908 | 4148 | 4076 | Solid | 148 / 62 / 61 |

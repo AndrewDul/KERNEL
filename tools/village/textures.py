@@ -494,13 +494,19 @@ def cobble():
 
 
 SOLID = ['plaster', 'brick', 'fieldstone', 'old_wood', 'painted_wood', 'clay', 'moss', 'metal', 'fabric',
-         'limestone', 'rope', 'oak_bark', 'birch_bark', 'pine_bark', 'rock', 'end_grain']
+         'limestone', 'rope', 'oak_bark', 'birch_bark', 'pine_bark', 'rock', 'end_grain', 'pcb', 'parts', 'printed']
+#: Te warstwy maluje circuits.py.
+CIRCUITS = ('pcb', 'parts', 'printed')
 GROUND = ['grass', 'meadow', 'path', 'mud', 'sand', 'litter', 'soil', 'cobble']
 
 
 def make(job):
     group, name, out = job
-    colour, height, depth, rough = globals()[name]()
+    if name in CIRCUITS:
+        import circuits
+        colour, height, depth, rough = getattr(circuits, name)()
+    else:
+        colour, height, depth, rough = globals()[name]()
     nx, ny = normal(height.astype('f4'), depth)
     data = np.stack([nx * .5 + .5, ny * .5 + .5, np.clip(rough, 0, 1)], -1)
     done = []

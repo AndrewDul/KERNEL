@@ -14,7 +14,7 @@ export interface Quality {
   pixelRatio: number;
   msaa: number;
   ambientOcclusion: boolean;
-  /** Rozmiar odbicia względem obrazu i odstęp między jego odświeżeniami w klatkach. */
+  /** Rozmiar odbicia względem obrazu i co ile klatek odświeża się w nim nieruchoma mapa. */
   mirrorRatio: number;
   mirrorEvery: number;
   shadowSize: number;

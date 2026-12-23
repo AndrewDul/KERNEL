@@ -44,3 +44,8 @@ export class MotionSetting {
     document.documentElement.dataset['motion'] = this.#isReduced ? 'reduced' : 'full';
   }
 }
+
+/** Gracz wybrał spokojniejszy obraz. Świat gry pyta o to przy wstrząsach. */
+export function isMotionReduced(): boolean {
+  return document.documentElement.dataset['motion'] === 'reduced';
+}

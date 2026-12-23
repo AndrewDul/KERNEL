@@ -12,7 +12,9 @@ import {
   saveStep,
 } from './game/quality.js';
 import { newStory } from './game/story/state.js';
-import { chooseWorld } from './game/worlds.js';
+import { clearChapter, loadChapter } from './game/chapter.js';
+import { clearVillage } from './game/village/save.js';
+import { chooseWorld, isDirectStart } from './game/worlds.js';
 import { loadLanguage, t } from './i18n/index.js';
 import { describeError } from './status.js';
 import { translate } from './ui/dom.js';
@@ -53,9 +55,16 @@ async function start(): Promise<void> {
   });
 
   const quality = loadQuality();
-  const chapter = chooseWorld(window.location.search, window.location.hostname);
   const requested = takeLaunch();
-  const launched = requested === 'menu' && chapter.skipsMenu ? 'continue' : requested;
+  const { search, hostname } = window.location;
+  const isDirect = isDirectStart(search, hostname);
+  if (requested === 'new' && !isDirect) {
+    // Nowa gra zaczyna się od The Bin, także z menu we wsi.
+    clearChapter();
+    clearVillage();
+  }
+  const chapter = chooseWorld(search, hostname, loadChapter());
+  const launched = requested === 'menu' && isDirect ? 'continue' : requested;
   if (launched === 'new') {
     chapter.clearState();
   }
@@ -71,6 +80,7 @@ async function start(): Promise<void> {
   let screen: Screen | undefined;
   const ui = new GameInterface(root, state, {
     quality: quality.name,
+    world: chapter.id,
     hasProgress: saved !== undefined,
     motion,
     onScreen: (next) => {
@@ -172,7 +182,10 @@ async function start(): Promise<void> {
     await loadStage();
     await loadWorld();
   } else {
-    await enter(launched === 'new' && !chapter.skipsMenu);
+    await enter(launched === 'new' && !isDirect);
+    if (launched === 'arrive') {
+      game?.arrive?.();
+    }
   }
 }
 

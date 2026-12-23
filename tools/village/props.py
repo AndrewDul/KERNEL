@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from digital import ALU, BOARDS, CABLES, CU, DARK_IC, DIGITS, braid, can, circuit, digits, glyphs, keycaps, lin, plates, slabs
 from kit import *
 from mesh import *
 from mesh import build_ambient
@@ -16,38 +17,72 @@ GREY = (.9, .82, .72)
 
 
 def fence_post(m, x, h=1.02, w=.14, tint=GREY, cap=True):
+    """Drewniany słupek ze świecącą diodą na czubku."""
     m.box((x, h / 2 - .15, 0), (w, h + .3, w), WOOD, .018, tint=tint, wobble=.008, over=MOSS, amount=.1)
     if cap and m.level < 2:
         m.box((x, h + .02, 0), (w + .03, .035, w + .03), WOOD, .01, tint=np.array(tint) * .9)
+        m.box((x, h + .065, 0), (.075, .06, .075), GLOW, .02, tint=np.array(TEAL) * .6 + .08)
+
+
+def small_digits(m, o, size, tint, seed=0, depth=.012):
+    """Wypalone w drewnie zera i jedynki."""
+    r = np.random.default_rng(seed)
+    for k, c in enumerate(o):
+        v, f, n = DIGITS[int(r.integers(2)), 1]
+        m.add(np.asarray(c, float) + v * [size * .72, size, depth], f, v[:, :2] * .05, PLASTIC, n, tint)
 
 
 def rails(level):
-    """Płot z żerdzi: dwie nieheblowane belki między słupkami."""
+    """Płot wyplatany z kabli wokół drewnianych kołków. Jedna żyła to świecący światłowód."""
     m = Model('plot_zerdzie', level)
     fence_post(m, -1)
-    for y, r in ((.78, .055), (.4, .05)):
-        d = m.r.normal(0, .02, 4)
-        m.tube([(-1.02, y + d[0], .03), (-.35, y + d[1], .035), (.35, y + d[2], .03), (1.02, y + d[3], .03)], [r, r * 1.05, r, r * .95], WOOD, 8, tint=GREY, noise=.1, caplayer=RINGS)
+    stakes = np.array([-.6, -.2, .2, .6])
+    m.boxes(np.c_[stakes, np.full(4, .46), np.zeros(4)], (.05, 1.0, .05), WOOD, .008, tint=GREY, vary=.12, grain=1)
+    x = np.linspace(-1.02, 1.02, (13, 9, 5)[level])
+    tones = [CABLES[k] for k in ('black', 'brown', 'copper', 'grey', 'brown', 'black', 'teal', 'brown')]
+    rows = [.17, .3, .43, .56, .69, .82] if level < 2 else [.2, .44, .68, .84]
+    for k, y in enumerate(rows):
+        wave = np.cos((x + 1.02) * np.pi / .34 * (1 if level == 0 else .5)) * (.045 if k % 2 else -.045)
+        lit = k == (3 if level < 2 else 2)
+        m.tube(np.c_[x, y + .008 * np.sin(x * 7 + k), wave], (.034 if lit else .052) if level < 2 else .07, GLOW if lit else PLASTIC, 5, tint=np.array(TEAL) * .62 if lit else tones[k], cap=False)
     m.solid((0, .5, 0), (2, 1, .16), tag='fence')
     return m
 
 
 def pickets(level, low=False):
-    """Płot ze sztachet o różnej wysokości."""
+    """Płot ze sztachet z wypalonymi cyframi albo niski płotek z modułów pamięci."""
     m = Model('plot_niski' if low else 'plot_sztachety', level)
     h = .74 if low else 1.0
     tint = (1.05, 1.0, .92) if low else GREY
     fence_post(m, -1, h + .04, .12, tint)
+    if low:
+        for y, part in ((.27, 'ram'), (.6, 'ram2')):
+            for s in (-1, 1):
+                plates(m, [(0, y, 0)], (s, 0, 0), (0, 1, 0), (0, 0, s), 1.86, .29, .018, part, edge=BOARDS['green' if part == 'ram' else 'blue'])
+            if level == 0:
+                a = (np.arange(8) + .5) / 8 * 1.76 - .88
+                for s in (-1, 1):
+                    m.boxes(np.c_[a, np.full(8, y + .017), np.full(8, s * .03)], (.17, .17, .03), PLASTIC, 0, tint=DARK_IC, vary=.05)
+        for x in (-.62, .62):
+            m.box((x, .4, 0), (.07, .86, .07), WOOD, .01, tint=tint)
+        m.solid((0, .5, 0), (2, 1, .16), tag='fence')
+        return m
     for y in (h * .28, h * .74):
         m.box((0, y, -.03), (2, .075, .045), WOOD, .008, tint=np.array(tint) * .92)
-    n = 13 if level < 2 else 9
+    n = 9 if level < 2 else 7
     x = -1 + (np.arange(n) + .75) * 2 / (n + .2)
+    w = .15 if level < 2 else .18
     hh = h + m.r.uniform(-.045, .045, n)
-    m.boxes(np.c_[x, hh / 2 + .06, np.full(n, .012)], np.c_[np.full(n, .095), hh - .1, np.full(n, .024)], WOOD, .006,
+    m.boxes(np.c_[x, hh / 2 + .06, np.full(n, .012)], np.c_[np.full(n, w), hh - .1, np.full(n, .024)], WOOD, .006,
             np.array([rot(0, 0, a) for a in m.r.normal(0, 1.1, n)]), tint=tint, vary=.16, grain=1)
     for a, b in zip(x, hh):
-        p = np.array([(a - .046, b + .01, .024), (a + .046, b + .01, .024), (a, b + .075, .024), (a - .046, b + .01, 0), (a + .046, b + .01, 0), (a, b + .075, 0)])
+        q = w / 2 - .002
+        p = np.array([(a - q, b + .01, .024), (a + q, b + .01, .024), (a, b + .085, .024), (a - q, b + .01, 0), (a + q, b + .01, 0), (a, b + .085, 0)])
         m.add(p, [(0, 1, 2), (5, 4, 3), (1, 4, 5), (1, 5, 2), (3, 0, 2), (3, 2, 5)], p[:, :2] / 2, WOOD, None, tint, smooth=False)
+    if level < 2:
+        for s in (-1, 1):
+            with m.at((0, 0, 0), (0, 0 if s > 0 else 180, 0)):
+                small_digits(m, [(s * a, y, .024 if s > 0 else .0) for a in x for y in ((.4, .6) if level == 0 else (.5,))], .155 if level == 0 else .19, lin(.05, .024, .012), 3)
     m.solid((0, .5, 0), (2, 1, .16), tag='fence')
     return m
 
@@ -98,19 +133,24 @@ def gate(level):
 
 
 def hive(level):
+    """Ul jest małym serwerem: szuflady z diodami, a pod nimi wylot dla pszczół."""
     m = Model('ul', level)
-    y = (1.0, .78, .34)
+    y = lin(.56, .36, .09)
     for sx in (-1, 1):
         for sz in (-1, 1):
             m.box((sx * .26, .14, sz * .2), (.06, .3, .06), WOOD, .008, tint=GREY)
     m.box((0, .3, .02), (.68, .05, .62), WOOD, .01, tint=GREY)
-    m.box((0, .52, 0), (.6, .4, .5), PAINT, .012, tint=y)
-    m.box((0, .87, 0), (.6, .28, .5), PAINT, .012, tint=np.array(y) * 1.04)
-    m.box((0, .725, 0), (.63, .025, .53), PAINT, .006, tint=np.array(y) * .8)
+    for c, h in ((.53, .4), (.875, .27)):
+        m.box((0, c, 0), (.6, h, .5), PLASTIC, .012, tint=y)
+        for s in (-1, 1):
+            crop = (.03, .02, .97, .98) if h > .3 else (.03, .02, .97, .5)
+            plates(m, [(0, c, s * .25)], (s, 0, 0), (0, 1, 0), (0, 0, s), .54, h - .06, .014, 'server', crop=crop, flat=level == 2)
+        for s in (-1, 1):
+            plates(m, [(s * .3, c, 0)], (0, 0, -s), (0, 1, 0), (s, 0, 0), .4, h - .08, .01, 'server', crop=(.05, .04, .6, .5), flat=level == 2)
+    m.box((0, .735, 0), (.63, .03, .53), CHROME, .006, tint=ALU)
     m.box((0, 1.05, .0), (.76, .05, .66), WOOD, .012, a=(4, 0, 0), tint=(.8, .7, .6), grain=0)
-    m.box((0, .38, .26), (.4, .035, .02), METAL, 0, tint=(.06, .05, .04))
-    m.box((0, .335, .33), (.46, .02, .16), WOOD, .006, tint=GREY)
-    m.box((.2, .9, .255), (.09, .06, .016), GLOW, 0, tint=np.array(TEAL) * .7)
+    m.box((0, .345, .33), (.46, .02, .16), WOOD, .006, tint=GREY)
+    m.tube([(.25, .4, -.26), (.3, .2, -.34), (.34, .02, -.5)], .018, PLASTIC, 6, tint=CABLES['black'], spline=8)
     m.solid((0, .5, 0), (.72, 1.1, .62), tag='prop')
     m.data.update(small=True)
     return m
@@ -127,37 +167,52 @@ def pot(level):
 
 
 def barrel(level):
+    """Beczka z kondensatora: granatowa koszulka, biały pasek i nacięte denko, spięte miedzianymi obręczami."""
     m = Model('beczka', level)
-    n = 16 if level == 0 else 10
-    y = np.array([0, .22, .46, .7, .92])
-    r = np.array([.27, .325, .34, .325, .27])
-    for k in range(n):
-        a = k / n * 2 * np.pi
-        q = np.array([[(np.cos(a + s * np.pi / n * .97) * rr, yy, np.sin(a + s * np.pi / n * .97) * rr) for s in (-1, 1)] for yy, rr in zip(y, r)])
-        m.grid(q, WOOD, np.array([.98, .8, .62]) * m.r.uniform(.84, 1.12), flip=True)
-    for yy, rr in ((.1, .3), (.32, .336), (.6, .336), (.82, .3)):
-        m.lathe([(rr + .004, yy - .025), (rr + .01, yy), (rr + .004, yy + .025)], METAL, 22, tint=IRON)
-    m.lathe([(.27, .92), (.25, .92), (.25, .84), (0, .84)], WOOD, 20, tint=(.8, .66, .5))
+    m.lathe([(.29, 0), (.31, .03), (.31, .84), (.285, .87)], PLASTIC, 24, tint=lin(.02, .045, .16))
+    m.lathe([(.285, .87), (.27, .92), (.25, .91), (0, .91)], CHROME, 24, tint=ALU)
+    if level < 2:
+        m.boxes([(0, .915, 0), (0, .915, 0)], [(.4, .012, .018), (.018, .012, .4)], PLASTIC, 0, tint=lin(.08, .085, .09), vary=0)
+        q = np.linspace(-.42, .42, 5) + np.pi / 4
+        P = np.array([np.c_[.314 * np.sin(q), np.full(5, yy), .314 * np.cos(q)] for yy in (.06, .82)])
+        m.grid(P, PLASTIC, lin(.6, .6, .56))
+        d = np.array([np.sin(np.pi / 4), 0, np.cos(np.pi / 4)])
+        glyphs(m, [d * .322 + [0, yy, 0] for yy in (.22, .45, .68)], .17, ['0', '1', '0'], lin(.6, .6, .56), 0., (d[2], 0, -d[0])) if level == 0 else None
+    for yy in (.16, .74):
+        m.lathe([(.316, yy - .025), (.326, yy), (.316, yy + .025)], CHROME, 24, tint=CU)
     m.solid((0, .5, 0), (.62, 1, .62), tag='prop')
     m.data.update(small=True)
     return m
 
 
 def firewood(level):
-    """Stos szczap: 2,2 m szerokości, przecięte końce zwrócone do przodu."""
+    """Drewutnia z bateriami zamiast polan i daszkiem z klawiszy."""
     m = Model('drewno', level)
     r = m.r
-    rows, cols = (7, 10) if level < 2 else (5, 7)
+    rows, cols = (6, 9) if level < 2 else (4, 6)
     s = 2.2 / cols
+    tones = [lin(.62, .3, .05), lin(.6, .58, .52), lin(.05, .28, .27), lin(.5, .09, .04)]
     for j in range(rows):
         for i in range(cols - j % 2):
             x = -1.1 + (i + .5 + (j % 2) * .5) * s
             y = s * .5 + j * s * .87
-            q = s * .5 * r.uniform(.9, 1.06)
-            z = r.uniform(-.05, .05)
-            m.tube([(x, y, -.33 + z), (x, y, .33 + z)], q, [OAK, OAK, BIRCH, PINE][r.integers(4)], 9 if level == 0 else 6, tint=r.uniform(.85, 1.1), caplayer=RINGS, noise=.08)
+            q = s * .48
+            z = r.uniform(-.04, .04)
+            back = r.random() < .4
+            t = tones[r.integers(4)]
+            a, b = (.33, -.33) if not back else (-.33, .33)
+            seg = 9 if level == 0 else 6
+            m.tube([(x, y, b + z), (x, y, a * .25 + z)], q, PLASTIC, seg, tint=DARK_IC * 1.1)
+            m.tube([(x, y, a * .25 + z), (x, y, a + z)], q, PLASTIC, seg, tint=t)
+            m.tube([(x, y, .32 + z), (x, y, .345 + z)], q * .9, CHROME, seg, tint=ALU)
+            if not back and level < 2:
+                m.tube([(x, y, .34 + z), (x, y, .385 + z)], q * .36, CHROME, 7, tint=ALU)
     for x in (-1.16, 1.16):
-        m.box((x, .62, 0), (.09, 1.3, .09), WOOD, .01, tint=GREY)
+        m.box((x, .82, .3), (.09, 1.7, .09), WOOD, .01, tint=GREY)
+        m.box((x, .72, -.3), (.09, 1.5, .09), WOOD, .01, tint=GREY)
+    # Spadek daszku jest zwrócony do przodu.
+    spec = dict(roof='keys', keys='red', timber=GREY)
+    shed_roof(m, 2.3, .92, 1.86, 1.5, -.46, spec, 5, 'tiles', .16)
     m.solid((0, .6, 0), (2.4, 1.3, .75), tag='prop')
     return m
 
@@ -184,7 +239,7 @@ def lamp_post(level):
     m.box((0, 2.5, .0), (.18, .05, .18), METAL, .006, tint=IRON)
     with m.at((0, 2.38, .07)):
         lamp(m, 0, 0, 0)
-    copper(m, [(.085, .1, .03), (.085, 2.3, .03)], .014, level == 0)
+    braid(m, [(0, .05, 0), (0, 1.1, 0), (0, 2.3, 0)], .115, [CABLES['black'], CABLES['copper'], CABLES['teal']], 3.2, .1, 5) if level < 2 else None
     with m.at((0, 1.4, .075)):
         tech_panel(m, 0, 0, 0, .12, .2)
     m.solid((0, 1, 0), (.2, 2, .2), tag='post')
@@ -273,8 +328,92 @@ def oar_rack(level):
     return m
 
 
+def laundry(level):
+    """Pranie: okna systemu wyschną na sznurze między dwoma słupkami."""
+    m = Model('pranie', level)
+    for s in (-1, 1):
+        m.box((s * 2.1, .95, 0), (.1, 2.1, .1), WOOD, .014, tint=GREY, wobble=.004)
+        m.box((s * 2.1, 1.92, 0), (.1, .08, .7), WOOD, .012, tint=GREY, grain=2)
+        m.box((s * 2.1, 2.03, 0), (.07, .06, .07), GLOW, .015, tint=np.array(TEAL) * .65)
+        m.solid((s * 2.1, .9, 0), (.2, 1.8, .2), tag='post')
+    x = np.linspace(-2.1, 2.1, 17)
+    line = lambda a: 1.9 - .1 * (1 - (a / 2.1) ** 2)
+    m.tube(np.c_[x, line(x), np.zeros(17)], .014, PLASTIC, 6, tint=CABLES['black'], cap=False)
+    from circuits import PARTS
+    n = (9, 5, 2)[level]
+    for k, (part, c, w, h) in enumerate((('window', -1.35, 1.0, .52), ('code', -.42, .62, .62), ('photo', .36, .62, .62), ('window', 1.28, .94, .5))):
+        u, v = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, max(2, n - 2)))
+        X = c + (u - .5) * w
+        Z = (.05 * np.sin(u * 7 + k * 2) + .03 * np.sin(v * 5 + k)) * v
+        P = np.stack([X, line(X) - .03 - v * h, Z], -1)
+        a, b, d, e = PARTS[part]
+        uv = np.stack([a + d * (.01 + u * .98), b + e * (.01 + v * .98)], -1)
+        m.grid(P, PARTS_LAYER, 1., uv=uv, flip=True)
+        back = uv.copy()
+        m.grid(P - [0, 0, .006], PARTS_LAYER, .9, uv=back)
+        for s in (-.42, .42):
+            m.box((c + s * w, float(line(c + s * w)) - .01, 0), (.03, .09, .035), PLASTIC, .004, tint=[CABLES['red'], CABLES['teal'], CABLES['amber']][k % 3])
+    m.solid((0, 1, 0), (4.0, 1.2, .2), tag='prop')
+    return m
+
+
+def cursor(level):
+    """Strach na wróble w kształcie kursora myszy."""
+    m = Model('kursor', level)
+    m.box((0, .7, 0), (.09, 1.7, .09), WOOD, .012, tint=GREY)
+    # Strzałka to dwa wypukłe kawałki: grot i ogonek.
+    for size, layer, tint, t in ((1., PLASTIC, lin(.02, .022, .025), .08), (.84, PLASTIC, lin(.78, .77, .72), .12)):
+        with m.at((-.12, 2.12, 0), (0, 0, 14)):
+            c = np.array([.24, -.42])
+            at = lambda *p: (np.array(p) - c) * size + c
+            m.sheet(np.array([at(0, 0), at(0, -1.12), at(.8, -.8)]), t, layer, tint=tint)
+            m.sheet(np.array([at(.24, -.82), at(.42, -1.3), at(.62, -1.22), at(.44, -.76)]), t * .99, layer, tint=tint)
+    m.solid((0, .7, 0), (.4, 1.5, .4), tag='prop')
+    return m
+
+
+def bale(level):
+    """Bela zwiniętych kabli zamiast słomy."""
+    m = Model('bela', level)
+    with m.at((0, .62, 0)):
+        n = (44, 26, 14)[level]
+        q = np.linspace(0, 2 * np.pi, n + 1)
+        tones = [CABLES[k] for k in ('amber', 'brown', 'amber', 'copper', 'amber', 'brown', 'amber', 'grey')]
+        for k in range(8 if level < 2 else 4):
+            z = (k - (3.5 if level < 2 else 1.5)) * (.12 if level < 2 else .24)
+            rr = .06 if level < 2 else .12
+            m.tube(np.c_[.56 * np.cos(q), .56 * np.sin(q), np.full(n + 1, z)], rr, PLASTIC, 7, tint=tones[k], cap=False)
+        for s in (-1, 1):
+            for j, rad in enumerate((.46, .36, .26, .16) if level < 2 else (.4, .2)):
+                m.tube(np.c_[rad * np.cos(q), rad * np.sin(q), np.full(n + 1, s * .43)], .055 if level < 2 else .1, PLASTIC, 6, tint=tones[(j * 3 + 1) % 8], cap=False)
+            m.tube([(0, 0, s * .38), (0, 0, s * .47)], .1, CHROME, 8, tint=CU)
+        m.box((0, 0, 0), (.6, .6, .8), PLASTIC, 0, tint=CABLES['brown'])
+        a = np.linspace(-.5, .5, 5)
+        m.tube(np.c_[np.full(5, .1), .63 + 0 * a, a], .02, GLOW, 6, tint=np.array(TEAL) * .6)
+    m.solid((0, .6, 0), (1.2, 1.3, 1.0), tag='prop')
+    return m
+
+
+def paving(kind):
+    """Kamień ścieżki w kształcie układu scalonego: miedziane nóżki, a czasem świecąca kropka."""
+    def build(level):
+        m = Model(f'godnik_{kind}', level)
+        w, d = ((.62, .46), (.5, .46), (.7, .46))[kind]
+        plates(m, [(0, -.05, 0)], (1, 0, 0), (0, 0, -1), (0, 1, 0), w, d, .1, 'chip', edge=lin(.1, .105, .115), tint=2.35 + .15 * kind, taper=.96, flat=level == 2)
+        n = (6, 5, 7)[kind] if level == 0 else 1
+        if level < 2:
+            for s in (-1, 1):
+                o = [((k + .5) / n * w * .9 - w * .45, .022, s * (d / 2 + .03)) for k in range(n)]
+                slabs(m, np.array(o), np.array([1., 0, 0]), unit(np.array([0, .35 * s, -1.])), .045 if n > 1 else w * .8, .09, CHROME, CU)
+        if kind == 1 and level < 2:
+            m.box((w * .28, .05, -d * .26), (.05, .02, .05), GLOW, 0, tint=np.array(TEAL) * .7)
+        m.data.update(radius=.5, height=.1, small=True)
+        return m
+    return build
+
+
 MODELS = dict(plot_zerdzie=rails, plot_sztachety=pickets, plot_niski=lambda level: pickets(level, True), murek=wall_stones, furtka=gate, ul=hive, donica=pot, beczka=barrel,
-              drewno=firewood, kosz=basket, latarnia=lamp_post, slup=pole, gniazdo=nest, tyczki=tripod, pompa=pump, deski=oar_rack)
+              drewno=firewood, kosz=basket, latarnia=lamp_post, slup=pole, gniazdo=nest, tyczki=tripod, pompa=pump, deski=oar_rack, pranie=laundry, kursor=cursor, bela=bale, godnik_0=paving(0), godnik_1=paving(1), godnik_2=paving(2))
 
 if __name__ == '__main__':
     from structures import export

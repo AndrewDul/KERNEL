@@ -1,12 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { parseMinimap } from '../src/ui/map/corner.js';
 import { metresBetween } from '../src/ui/map/mapState.js';
-import { MAP_VIEW, screenAngle, toMap, toScreen } from '../src/ui/map/projection.js';
+import { MAP_SHEETS, screenAngle, toMap, toScreen } from '../src/ui/map/projection.js';
 
 describe('rzut mapy', () => {
-  it('środek kadru leży nad środkiem Kosza', () => {
-    expect(toMap(0, MAP_VIEW.focusY, 0)).toEqual({ x: 0.5, y: 0.5 });
-  });
+  it.each(Object.values(MAP_SHEETS))(
+    'środek kadru leży nad środkiem mapy $title',
+    (sheet) => {
+      expect(toMap(sheet, 0, sheet.focusY, 0)).toEqual({ x: 0.5, y: 0.5 });
+    },
+  );
+
+  it.each(Object.values(MAP_SHEETS))(
+    'cała makieta $title mieści się w kadrze',
+    (sheet) => {
+      const { near, far, bottom } = sheet;
+      for (const [x, z] of [
+        [near, near],
+        [near, far],
+        [far, near],
+        [far, far],
+      ] as const) {
+        const at = toMap(sheet, x, x === near && z === near ? bottom : 0, z);
+        expect(Math.min(at.x, at.y)).toBeGreaterThan(0);
+        expect(Math.max(at.x, at.y)).toBeLessThan(1);
+      }
+    },
+  );
 
   it('kierunki świata są takie same jak w kamerze gry', () => {
     const near = toScreen(10, 0, 10);

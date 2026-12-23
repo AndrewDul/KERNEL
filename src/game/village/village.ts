@@ -7,7 +7,7 @@ import { Atmosphere } from '../atmosphere.js';
 import { CameraRig, type WorldBounds } from '../cameraRig.js';
 import { Character } from '../character.js';
 import { Dash, DASH_GAIT } from '../dash.js';
-import { downloadModels, parsePix } from '../files.js';
+import { downloadModels, parseModel, parsePix } from '../files.js';
 import { FixedStep } from '../fixedStep.js';
 import type { Game, GameScreen } from '../game.js';
 import { GAME_SCALE } from '../gameScale.js';
@@ -34,11 +34,12 @@ import { InteractionTiles, NO_TILES } from '../tiles.js';
 import { Interactions, type Interactable } from '../interactions.js';
 import { Boat } from './boat.js';
 import { Buildings } from './buildings.js';
+import { Companion } from './companion.js';
 import { Climate } from './climate.js';
 import { DAY_LOOK, DayLight } from './dayLight.js';
 import { Effects } from './effects.js';
 import { Gates } from './gates.js';
-import { loadGates, saveVillage } from './save.js';
+import { loadGates, saveVillage, START } from './save.js';
 import { sagging, Strand } from './strand.js';
 import { Flora, loadPlants } from './flora.js';
 import { Instances } from './instances.js';
@@ -49,7 +50,9 @@ import { forgetModels } from './villageGlb.js';
 import { VillageGrid, VILLAGE_SIZE } from './villageGrid.js';
 import { VILLAGE_QUALITY } from './villageQuality.js';
 import { createWaterMaterial } from './waterMaterial.js';
-import { loadWorld } from './world.js';
+import { loadWorld, type VillageWorld } from './world.js';
+import type { MapPlaces, MapPoint, PlaceId } from '../../ui/map/mapState.js';
+import { isMotionReduced } from '../../ui/motion.js';
 
 const FOCUS_HEIGHT = 0.5 * GAME_SCALE.pix;
 const STEERING_INTERVAL = 0.1;
@@ -60,13 +63,12 @@ const STANDING_SPEED = 0.25;
 const BOUNDS: WorldBounds = { limit: 159, floor: -4 };
 const PICK_RANGE: PickRange = { highest: 9, lowest: -4 };
 
+/** Czas gaśnięcia wstrząsu po przejściu w sekundach. */
+const AFTERSHOCK = 2.2;
 /** Promień w metrach, w którym furtka zmienia przejścia. */
 const GATE_REFRESH = 4;
 /** Miedziany przewód między słupami. */
 const WIRE = { layer: 'metal', tint: [0.95, 0.5, 0.3], radius: 0.016 } as const;
-
-/** Łąka przy szafie na południowym zachodzie. */
-export const START = { x: -73, z: 53.6, yaw: 0.6 } as const;
 
 /** Rozdział 2, „Pierwszy oddech”: letnia wieś nad jeziorem. */
 export async function createVillage(
@@ -89,16 +91,18 @@ export async function createVillage(
       done += count;
       onProgress(Math.min(1, done / steps));
     };
-    const pixBytes = downloadModels(['Pix.glb'], () => undefined)('Pix.glb');
-    const [solid, ground, grid, pixModel, world, leaves, plants] = await Promise.all([
-      loadLayers(scene, 'bryly', SOLID_LAYERS, settings.textures, advance),
-      loadLayers(scene, 'teren', GROUND_LAYERS, settings.textures, advance),
-      VillageGrid.load(advance),
-      pixBytes.then((bytes) => parsePix(bytes, scene)),
-      loadWorld(),
-      loadLeaves(scene, settings.textures === 512 ? 2048 : 4096, advance),
-      loadPlants(),
-    ]);
+    const bytesOf = downloadModels(['Pix.glb', 'Mol.glb'], () => undefined);
+    const [solid, ground, grid, pixModel, molModel, world, leaves, plants] =
+      await Promise.all([
+        loadLayers(scene, 'bryly', SOLID_LAYERS, settings.textures, advance),
+        loadLayers(scene, 'teren', GROUND_LAYERS, settings.textures, advance),
+        VillageGrid.load(advance),
+        bytesOf('Pix.glb').then((bytes) => parsePix(bytes, scene)),
+        bytesOf('Mol.glb').then((bytes) => parseModel(new Uint8Array(bytes), scene)),
+        loadWorld(),
+        loadLeaves(scene, settings.textures === 512 ? 2048 : 4096, advance),
+        loadPlants(),
+      ]);
     const floorAt = (x: number, z: number): number => grid.floorHeight(x, z) ?? 0;
 
     const climate = new Climate();
@@ -166,6 +170,15 @@ export async function createVillage(
     const navigator = new Navigator(pathfinder);
     const start = state.pix ?? START;
     const walker = createWalker(grid, start.x, start.z, start.yaw);
+    const mol = new Companion(
+      molModel,
+      scene,
+      () => atmosphere,
+      grid,
+      pathfinder,
+      walker,
+    );
+    light.casters.push(() => mol.casters);
     let previous = { ...walker };
     const focus = new Vector3(walker.x, walker.y + FOCUS_HEIGHT, walker.z);
     const aspect = (): number => engine.getRenderWidth() / engine.getRenderHeight();
@@ -183,6 +196,8 @@ export async function createVillage(
         PICK_RANGE,
       );
 
+    /** Wstrząs, który cichnie po przejściu z Kosza. Od 1 do 0. */
+    let aftershock = 0;
     let steeringAge = 0;
     const interactions = new Interactions();
     gates.addInteractions(
@@ -332,7 +347,12 @@ export async function createVillage(
 
       focus.copyFrom(pix.node.position);
       focus.y += FOCUS_HEIGHT;
-      rig.update(focus, elapsed, aspect(), { x: walker.velocityX, z: walker.velocityZ });
+      aftershock = Math.max(0, aftershock - elapsed / AFTERSHOCK);
+      rig.shake = aftershock ** 1.5 * (isMotionReduced() ? 0.15 : 0.8);
+      rig.update(focus, elapsed, aspect(), {
+        x: walker.velocityX,
+        z: walker.velocityZ,
+      });
       climate.time += elapsed;
       climate.focus.copyFrom(rig.focus);
       climate.hero.copyFrom(focus);
@@ -343,6 +363,7 @@ export async function createVillage(
       atmosphere.hero.copyFrom(focus);
       atmosphere.viewWidth = climate.viewWidth;
       void sectors.update(rig.view);
+      mol.update(elapsed, walker, rig.view);
       buildings.update(elapsed, pix.node.position, rig.view);
       instances.update(rig.view);
       gates.update(elapsed, rig.view);
@@ -363,16 +384,59 @@ export async function createVillage(
       ui.setRunning(input.isRunning);
       ui.setDashWait(dash.wait);
       ui.setTiles(isFree ? tiles.update(walker) : NO_TILES);
+      ui.setMap({
+        pix: { x: walker.x, y: walker.y, z: walker.z, yaw: walker.yaw },
+        goal: undefined,
+        medusas: [],
+      });
       marker.update(elapsed, climate.time);
       scene.render();
     };
 
+    ui.setPlaces(placesOf(world));
     await sectors.update(rig.view);
     advance(20);
     update(0);
     await scene.whenReadyAsync();
     if (import.meta.env.DEV) {
-      Object.assign(window, { village: { scene, rig, walker, grid, climate, sectors, light, buildings, instances, flora, gates, boat, pathfinder, navigator, world } });
+      Object.assign(window, {
+        kernelBakeMap: async () => {
+          const { bakeVillageMap } = await import('../../dev/villageMapBaker.js');
+          return bakeVillageMap({
+            scene,
+            rig,
+            climate,
+            sectors,
+            light,
+            buildings,
+            instances,
+            flora,
+            gates,
+            boat,
+            grid,
+          });
+        },
+      });
+      Object.assign(window, {
+        village: {
+          mol,
+          scene,
+          rig,
+          walker,
+          grid,
+          climate,
+          sectors,
+          light,
+          buildings,
+          instances,
+          flora,
+          gates,
+          boat,
+          pathfinder,
+          navigator,
+          world,
+        },
+      });
     }
     let isPaused = false;
     return {
@@ -401,6 +465,11 @@ export async function createVillage(
         const { x, z, yaw } = walker;
         saveVillage({ pix: { x, z, yaw }, furtki: gates.state });
       },
+      arrive: () => {
+        aftershock = 1;
+        ui.toast('toast.chapter', 'reward');
+        ui.toast('toast.chapter2', 'quest');
+      },
       dispose: () => {
         input.dispose();
         scene.dispose();
@@ -411,6 +480,41 @@ export async function createVillage(
     scene.dispose();
     throw error;
   }
+}
+
+/** Miejsca podpisane na mapie i ich identyfikatory w swiat.json. */
+const MAP_PLACES = {
+  cabinet: 'miejsce-szafa',
+  linden: 'miejsce-lipa',
+  well: 'miejsce-dane',
+  inn: 'miejsce-gospoda',
+  shop: 'miejsce-sklep',
+  mill: 'miejsce-mlyn',
+  echo: 'miejsce-dom_echo',
+  pier: 'miejsce-pomost',
+  bakery: 'budynek-A',
+} as const satisfies Partial<Record<PlaceId, string>>;
+
+function placesOf({ miejsca, budynki }: VillageWorld): MapPlaces {
+  const all = [...miejsca, ...budynki];
+  const places: Partial<Record<PlaceId, MapPoint>> = {};
+  for (const [place, id] of Object.entries(MAP_PLACES) as [PlaceId, string][]) {
+    const spot = all.find((other) => other.id === id);
+    if (spot !== undefined) {
+      places[place] = { x: spot.x, y: spot.y, z: spot.z };
+    }
+  }
+  const [west, east] = ['miejsce-most_zachod', 'miejsce-most_wschod'].map((id) =>
+    all.find((other) => other.id === id),
+  );
+  if (west !== undefined && east !== undefined) {
+    places.bridge = {
+      x: (west.x + east.x) / 2,
+      y: west.y,
+      z: (west.z + east.z) / 2,
+    };
+  }
+  return places;
 }
 
 /** Kierunek prostopadły do ziemi, potrzebny do ułożenia znacznika na zboczu. */

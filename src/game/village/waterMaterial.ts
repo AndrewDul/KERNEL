@@ -1,3 +1,7 @@
+import '@babylonjs/core/Shaders/ShadersInclude/clipPlaneFragment.js';
+import '@babylonjs/core/Shaders/ShadersInclude/clipPlaneFragmentDeclaration.js';
+import '@babylonjs/core/Shaders/ShadersInclude/clipPlaneVertex.js';
+import '@babylonjs/core/Shaders/ShadersInclude/clipPlaneVertexDeclaration.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
@@ -7,6 +11,7 @@ import { COMMON, FRAGMENT_COMMON } from './villageShader.js';
 
 Effect.ShadersStore['kernelWaterVertexShader'] = `
 precision highp float;
+#include<clipPlaneVertexDeclaration>
 attribute vec3 position;
 attribute vec4 wFlow;
 uniform mat4 viewProjection;
@@ -15,7 +20,9 @@ varying vec4 vFlow;
 void main(){
   vPositionW = position;
   vFlow = wFlow;
-  gl_Position = viewProjection * vec4(position, 1.0);
+  vec4 worldPos = vec4(position, 1.0);
+  gl_Position = viewProjection * worldPos;
+#include<clipPlaneVertex>
 }`;
 
 /**
@@ -44,7 +51,9 @@ vec2 stream(vec2 p, vec2 flow, float t){
   return mix(g1, g2, abs(f1 * 2.0 - 1.0));
 }
 
+#include<clipPlaneFragmentDeclaration>
 void main(){
+#include<clipPlaneFragment>
   float t = vScene.x;
   vec2 p = vPositionW.xz;
   // Wnętrze kadłuba jest suche. Obrys ma ten sam kształt co burty w structures.py.
@@ -98,6 +107,20 @@ void main(){
   colour = mix(colour, vec3(0.82, 0.88, 0.88) * (0.5 + 0.5 * cloud), foam);
   alpha = max(alpha, foam) * edge;
   colour = colour * edge + (glint * 6.0 + star * 5.0) * vec3(1.0, 0.95, 0.82) * cloud * edge;
+  // Strumień niesie dane: rzędy zer i jedynek płyną z prądem i gasną na płyciznach.
+  float current = clamp(speed * 3.0, 0.0, 1.0);
+  vec2 data = vec2(p.x - slope.x * 0.35, p.y - slope.y * 0.35 - sign(vFlow.z + 0.0001) * t * 0.62) / vec2(0.36, 0.5);
+  float lane = floor(data.x);
+  data.y += vHash(vec2(lane, 3.0)) * 7.0 + t * 0.12 * (vHash(vec2(lane, 9.0)) - 0.5);
+  vec2 field = floor(data);
+  float chance = vHash(field + 17.0);
+  float show = step(0.52, chance) * (0.35 + 0.65 * vHash(field + 5.0)) * (0.75 + 0.25 * sin(t * 2.0 + chance * 60.0));
+  vec2 glyph = fract(data);
+  glyph = (vec2(glyph.x, 1.0 - glyph.y) - 0.5) / vec2(0.78, 0.8) + 0.5;
+  float digit = vDigit(glyph, step(0.76, chance), 0.1 + vScene.z * 0.004) * show * step(max(abs(glyph.x - 0.5), abs(glyph.y - 0.5)), 0.5);
+  float wash = digit * current * smoothstep(0.12, 0.5, depth) * (1.0 - foam) * (0.7 + 0.3 * cloud);
+  colour += vec3(0.1, 0.62, 0.66) * wash;
+  alpha = max(alpha, wash * 0.5);
   float back = dot(vPositionW - vFocus, vec3(-0.57735));
   float haze = clamp((back + 4.0) / 90.0, 0.0, 1.0) * smoothstep(14.0, 60.0, vScene.z) * 0.07;
   colour = mix(colour, vec3(0.62, 0.76, 0.86) * alpha, haze);
@@ -113,6 +136,8 @@ export function createWaterMaterial(
     scene,
     { vertex: 'kernelWater', fragment: 'kernelWater' },
     {
+      // Null: tylko wtedy, gdy scena jest odcięta, czyli przy zapisywaniu mapy.
+      useClipPlane: null,
       attributes: ['position', 'wFlow'],
       uniforms: [
         'viewProjection',

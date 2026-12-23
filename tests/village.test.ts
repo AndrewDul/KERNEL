@@ -86,7 +86,9 @@ describe('ruch po wsi', () => {
     expect(walk(room)).toBeLessThan(0.3);
   });
 
-  it.each(world.miejsca)('Pix dochodzi do punktu $id', (place) => {
+  // Woda w studni to źródło efektów, a nie miejsce dla Pixa.
+  const spots = world.miejsca.filter(({ id }) => id !== 'miejsce-dane');
+  it.each(spots)('Pix dochodzi do punktu $id', (place) => {
     expect(walk(place)).toBeLessThan(0.3);
   });
 

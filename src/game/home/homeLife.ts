@@ -28,6 +28,7 @@ import {
   plugIn,
   plugPins,
   socketPins,
+  type ModuleProp,
   type PanelSession,
 } from './panelScripts.js';
 import { Reservations } from './reservations.js';
@@ -48,7 +49,7 @@ import {
   type Pickable,
 } from './storageScripts.js';
 
-/** Zdarzenia z domu Móla dla dalszej fabuły. Na razie nikt ich jeszcze nie słucha. */
+/** Zdarzenia z domu Móla dla dalszej fabuły. */
 export type HomeEvent = 'escape_ready' | 'book_collected';
 
 /** Identyfikator książki z dokumentacji paczki. */
@@ -71,6 +72,10 @@ export interface HomeWorld {
   /** Wykonuje jedną akcję naraz, razem z zapisem postępu. */
   run: (action: () => Promise<void>) => void;
   save: () => void;
+  /** Moduł Przywróć, który Mól wkłada do szafy. */
+  module: Pick<ModuleProp, 'place' | 'hide'>;
+  /** Przejście z Kosza do następnego rozdziału. Po nim strona wczytuje się od nowa. */
+  depart: () => Promise<void>;
   frame: (shot?: Shot) => void;
   refreshPaths: (center: Vec2, radius: number) => void;
 }
@@ -198,6 +203,8 @@ export class HomeLife {
   /** Czas do zgaśnięcia błysku po złym podłączeniu. */
   #errorLeft = 0;
   #panelTime = 0;
+  /** Od 0 do 1: przejście się otwiera i szafa świeci coraz mocniej. */
+  surge = 0;
 
   constructor(world: HomeWorld) {
     this.#world = world;
@@ -369,7 +376,11 @@ export class HomeLife {
       wanted = 1 + Math.sin(this.#panelTime * 2.2) * 0.06;
       dotsWanted = 1;
     }
-    const follow = 1 - Math.exp(-7 * dt);
+    if (this.surge > 0) {
+      wanted = 1 + this.surge * (1.6 + 0.7 * Math.sin(this.#panelTime * 23));
+      dotsWanted = wanted;
+    }
+    const follow = 1 - Math.exp(-(this.surge > 0 ? 20 : 7) * dt);
     screen.level += (wanted - screen.level) * follow;
     dots.level += (dotsWanted - dots.level) * follow;
   }
@@ -924,11 +935,14 @@ export class HomeLife {
     const pix = this.#pix;
     const plugged = new Signal();
     const unplugged = new Signal();
+    /** Pix, moduł i dźwignia są na miejscu, więc przejście się otwiera. */
+    const opened = new Signal();
     const flags = {
       isEnding: false,
       isOpened: false,
       isRefused: false,
       isFar: false,
+      isInserted: false,
       mol: 'away' as 'away' | 'coming' | 'there' | 'gone',
     };
     const session: PanelSession = {
@@ -950,17 +964,35 @@ export class HomeLife {
         flags.isFar = true;
       },
     };
+    // Moduł ma tylko Mól, któremu Pix już go oddał. Bez modułu szafa działa jak dotąd.
+    const module: ModuleProp | undefined = state.returned
+      ? {
+          ...this.#world.module,
+          onInserted: () => {
+            flags.isInserted = true;
+            this.#panelTime = 0;
+            ui.toast('panel.module');
+          },
+        }
+      : undefined;
+    const stopListening = this.on('escape_ready', () => {
+      if (flags.isInserted) {
+        opened.fire();
+        ui.withdraw();
+      }
+    });
     const task: MolTask = {
       id: 'panel',
       spot: molPanelSpot(panel),
       retries: 24,
       play: (actor) => {
         flags.mol = 'there';
-        return holdLever(actor, panel, session);
+        return holdLever(actor, panel, session, module);
       },
       onEnd: () => {
         flags.mol = 'gone';
         this.#isLeverHeld = false;
+        module?.hide();
       },
     };
     // Mól najpierw kończy to, co robi, więc wołanie powtarza się aż do skutku.
@@ -1007,6 +1039,10 @@ export class HomeLife {
         }, MOL_PATIENCE * 1000);
         await ui.ask([say('panel.hint')], [{ id: 'stop', key: 'panel.unplug' }]);
         window.clearTimeout(patience);
+        if (opened.isDone) {
+          await this.#world.depart();
+          return;
+        }
         const isAlone = flags.mol !== 'there';
         flags.isEnding = true;
         await finished;
@@ -1026,6 +1062,7 @@ export class HomeLife {
     } finally {
       flags.isEnding = true;
       window.clearInterval(calling);
+      stopListening();
       mol.cancel(task);
       frame();
     }

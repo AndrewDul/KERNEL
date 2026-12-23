@@ -1,6 +1,6 @@
 /** Teksty angielskie. Ten plik wyznacza listę kluczy dla wszystkich języków. */
 export const en = {
-  'app.loading': 'Loading The Bin…',
+  'app.loading': 'Loading…',
   'app.progress': 'Loading progress',
   'app.error': 'Error: {text}',
   'container.locked': 'The Old Container. A lock with four switches: 8, 4, 2, 1.',
@@ -41,7 +41,8 @@ export const en = {
   'hint.lock2':
     'Put the two fragments together into one number. Then light the switches that add up to it.',
   'hint.return': 'You have the module! Come back to the cave.',
-  'hint.done': 'You have done everything for now. I am working on our way out.',
+  'hint.done':
+    'Plug into the connection cabinet. I will insert the module and pull the lever.',
   'hud.close': 'CLOSE',
   'hud.run': 'Run',
   'hud.dash': 'Dash',
@@ -153,7 +154,7 @@ export const en = {
     '“Optyma is blind to what she throws away. Nothing in the Bin exists for her anymore. A program that comes back from here would be a ghost in her system, and she would never see it coming. Mól needs to hear this!”',
   'journal.passageTitle': 'The way out',
   'journal.passage':
-    '“Mól has the module now and is getting our way out ready. It will take a while, but he says that for the first time in years we have a chance.”',
+    '“Mól has the module now. When I plug into the connection cabinet, he will insert the module and pull the lever. He says that for the first time in years we have a chance.”',
   'journal.binPlace': 'The Bin',
   'journal.pixTitle': 'Pix',
   'journal.k7Title': 'K-7',
@@ -245,6 +246,18 @@ export const en = {
   'map.edge': 'Edge of the Bin',
   'map.corner': 'Forgotten Corner',
   'map.container': 'Old Container',
+  'map.cabinet': 'Connection cabinet',
+  'map.linden': 'Linden tree',
+  'map.well': 'Well',
+  'map.inn': 'Inn',
+  'map.shop': 'Szóstka’s shop',
+  'map.bakery': 'Bakery',
+  'map.mill': 'Water mill',
+  'map.bridge': 'Bridge',
+  'map.echo': 'Echo’s house',
+  'map.pier': 'Pier',
+  'map.bin': 'The Bin',
+  'map.village': 'First Breath',
   'map.goal.mol': 'Mól',
   'map.goal.note': 'Container code',
   'map.goal.guardian': 'Warden',
@@ -347,7 +360,7 @@ export const en = {
   'mol.i9':
     'The lock wants a code. Someone always writes codes down. Check the Edge of the Bin, east of here. And the old Warden robot that guarded the container sits in the Forgotten Corner, on the platform in the north-east.',
   'mol.r2':
-    'Now I have to get our way out ready. It will take a while, but for the first time in years we have a chance. Get some rest, kid. To be continued.',
+    'I have everything we need now. Plug into the connection cabinet, and I will insert the module and pull the lever. For the first time in years we have a chance.',
   'mol.cats2':
     'Six little pet programs. Glitchy, noisy, the best company in the Bin. They must be hiding out there somewhere.',
   'mol.cats4': 'Take them and they will follow you. Bring them back to the cave.',
@@ -358,7 +371,7 @@ export const en = {
   'obj.openContainer': 'Open the Old Container',
   'obj.returnMol': 'Bring the Restore module to Mól',
   'obj.takeModule': 'Take the Restore module from the container',
-  'obj.done': 'Chapter 1 complete. To be continued',
+  'obj.done': 'Chapter 1 complete',
   'obj.catsHome': "Lead the cats to Mól's cave",
   'pix.wardenThink': 'One and {d}. That makes 1{d}.',
   'prompt.talk': 'Talk',
@@ -507,6 +520,10 @@ export const en = {
   'bed.lying': 'Quiet and warm.',
   'bed.lie': 'Lie down',
   'bed.sit': 'Sit up',
+  'obj.panel': 'Connect to the cabinet with Mól',
+  'task.panel': 'Connect to the cabinet with Mól',
+  'panel.module': 'Mól inserted the Restore module',
+  'toast.chapter2': 'CHAPTER 2: FIRST BREATH',
   'panel.hint': 'Pix holds the connection and Mol holds the lever.',
   'panel.unplug': 'Disconnect',
   'panel.wrong': 'The cabinet rejects the connection. The plug is the wrong way round.',

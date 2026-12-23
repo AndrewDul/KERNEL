@@ -1,7 +1,7 @@
 import type { TextKey } from './index.js';
 
 export const pl: Record<TextKey, string> = {
-  'app.loading': 'Wczytywanie The Bin…',
+  'app.loading': 'Wczytywanie…',
   'app.progress': 'Postęp wczytywania',
   'app.error': 'Błąd: {text}',
   'container.locked': 'Stary Kontener. Zamek z czterema przełącznikami: 8, 4, 2, 1.',
@@ -42,7 +42,8 @@ export const pl: Record<TextKey, string> = {
   'hint.lock2':
     'Połącz oba fragmenty w jedną liczbę. Potem zapal przełączniki, które razem ją dają.',
   'hint.return': 'Masz moduł! Wracaj do jaskini.',
-  'hint.done': 'Na razie zrobiłeś wszystko. Ja pracuję nad przejściem.',
+  'hint.done':
+    'Podłącz się do szafy połączeniowej. Ja włożę moduł i pociągnę za dźwignię.',
   'hud.close': 'ZAMKNIJ',
   'hud.run': 'Bieg',
   'hud.dash': 'Zryw',
@@ -154,7 +155,7 @@ export const pl: Record<TextKey, string> = {
     '„Optyma jest ślepa na to, co wyrzuca. Nic w Koszu już dla niej nie istnieje. Program, który stąd wróci, byłby duchem w jej systemie i nigdy by go nie zauważyła. Mól musi to usłyszeć!”',
   'journal.passageTitle': 'Przejście',
   'journal.passage':
-    '„Mól ma już moduł i przygotowuje dla nas przejście. To potrwa, ale mówi, że po raz pierwszy od lat mamy szansę.”',
+    '„Mól ma już moduł. Gdy podłączę się do szafy połączeniowej, on włoży moduł i pociągnie za dźwignię. Mówi, że po raz pierwszy od lat mamy szansę.”',
   'journal.binPlace': 'Kosz',
   'journal.pixTitle': 'Pix',
   'journal.k7Title': 'K-7',
@@ -246,6 +247,18 @@ export const pl: Record<TextKey, string> = {
   'map.edge': 'Krawędź Kosza',
   'map.corner': 'Zapomniany Zakątek',
   'map.container': 'Stary Kontener',
+  'map.cabinet': 'Szafa połączeniowa',
+  'map.linden': 'Lipa',
+  'map.well': 'Studnia',
+  'map.inn': 'Gospoda',
+  'map.shop': 'Sklep Szóstki',
+  'map.bakery': 'Piekarnia',
+  'map.mill': 'Młyn wodny',
+  'map.bridge': 'Most',
+  'map.echo': 'Dom Echo',
+  'map.pier': 'Pomost',
+  'map.bin': 'The Bin',
+  'map.village': 'Pierwszy oddech',
   'map.goal.mol': 'Mól',
   'map.goal.note': 'Kod do kontenera',
   'map.goal.guardian': 'Strażnik',
@@ -347,7 +360,7 @@ export const pl: Record<TextKey, string> = {
   'mol.i9':
     'Zamek chce kodu. Kody zawsze ktoś zapisuje. Sprawdź Krawędź Kosza, na wschód stąd. A stary robot Strażnik, który pilnował kontenera, siedzi w Zapomnianym Zakątku, na platformie na północnym wschodzie.',
   'mol.r2':
-    'Teraz muszę przygotować dla nas przejście. To potrwa, ale po raz pierwszy od lat mamy szansę. Odpocznij, młody. Ciąg dalszy nastąpi.',
+    'Mam już wszystko, czego nam trzeba. Podłącz się do szafy połączeniowej, a ja włożę moduł i pociągnę za dźwignię. Po raz pierwszy od lat mamy szansę.',
   'mol.cats2':
     'Sześć małych programów-zwierzaków. Zacinają się, hałasują, najlepsze towarzystwo w Koszu. Muszą się gdzieś tam chować.',
   'mol.cats4': 'Weź je, a pójdą za tobą. Przyprowadź je do jaskini.',
@@ -359,7 +372,7 @@ export const pl: Record<TextKey, string> = {
   'obj.openContainer': 'Otwórz Stary Kontener',
   'obj.returnMol': 'Zanieś moduł Przywróć Mólowi',
   'obj.takeModule': 'Zabierz moduł Przywróć z kontenera',
-  'obj.done': 'Rozdział 1 ukończony. Ciąg dalszy nastąpi',
+  'obj.done': 'Rozdział 1 ukończony',
   'obj.catsHome': 'Zaprowadź koty do jaskini Móla',
   'pix.wardenThink': 'Jeden i {d}. Czyli 1{d}.',
   'prompt.talk': 'Rozmawiaj',
@@ -508,6 +521,10 @@ export const pl: Record<TextKey, string> = {
   'bed.lying': 'Cicho i ciepło.',
   'bed.lie': 'Połóż się',
   'bed.sit': 'Usiądź',
+  'obj.panel': 'Podłącz się z Mólem do szafy połączeniowej',
+  'task.panel': 'Podłącz się z Mólem do szafy połączeniowej',
+  'panel.module': 'Mól włożył moduł Przywróć',
+  'toast.chapter2': 'ROZDZIAŁ 2: PIERWSZY ODDECH',
   'panel.hint': 'Pix trzyma połączenie, a Mól dźwignię.',
   'panel.unplug': 'Odłącz',
   'panel.wrong': 'Szafa odrzuca połączenie. Wtyczka jest odwrotnie.',

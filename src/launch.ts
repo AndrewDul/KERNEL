@@ -1,5 +1,5 @@
 /** Co gra ma zrobić po ponownym wczytaniu strony. */
-export type Launch = 'new' | 'continue' | 'menu';
+export type Launch = 'new' | 'continue' | 'menu' | 'arrive';
 
 const STORAGE_KEY = 'kernel-3d-launch';
 
@@ -18,7 +18,7 @@ export function takeLaunch(): Launch {
   try {
     const mode = window.sessionStorage.getItem(STORAGE_KEY);
     window.sessionStorage.removeItem(STORAGE_KEY);
-    return mode === 'new' || mode === 'continue' ? mode : 'menu';
+    return mode === 'new' || mode === 'continue' || mode === 'arrive' ? mode : 'menu';
   } catch {
     return 'menu';
   }

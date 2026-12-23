@@ -1,6 +1,6 @@
 import { ELEVATION_SIN } from '../../game/view.js';
 import { mapFile, type MapPoint } from './mapState.js';
-import { MAP_HEIGHTS, MAP_VIEW, RISE, toMap } from './projection.js';
+import { MAP_HEIGHTS, RISE, toMap, type MapSheet } from './projection.js';
 
 /** Promień wycinka mapy na dysku, w metrach. */
 export const DISC_RADIUS = 24;
@@ -13,13 +13,13 @@ void main(){ gl_Position = vec4(corner, 0.0, 1.0); }`;
  * Wycina z obrazu mapy walec wokół Pixa. Z zapisanej wysokości odtwarza miejsce piksela
  * w świecie, więc zwały i ściany wystają nad dysk tak jak prawdziwe modele.
  */
-const FRAGMENT = `#version 300 es
+const fragmentFor = ({ width, height, cutShade }: MapSheet): string => `#version 300 es
 precision highp float;
 uniform sampler2D picture, floorPicture, heights;
 uniform vec4 frame;      // środek dysku w pikselach od lewego dolnego rogu, piksele na metr, wysokość podłogi
 uniform vec2 middle;     // środek dysku na obrazie mapy
 out vec4 color;
-const vec2 SIZE = vec2(${MAP_VIEW.width.toFixed(1)}, ${MAP_VIEW.height.toFixed(1)});
+const vec2 SIZE = vec2(${width.toFixed(1)}, ${height.toFixed(1)});
 const float RADIUS = ${DISC_RADIUS.toFixed(1)};
 void main(){
   vec2 at = vec2(gl_FragCoord.x - frame.x, frame.y - gl_FragCoord.y) / frame.z;
@@ -36,9 +36,9 @@ void main(){
   if (code > 0.5 && (base > 0.0 || at.y < 0.0)) {
     model = texture(picture, uv) * smoothstep(0.0, pixel * 1.5, inside);
   }
-  // Tam, gdzie wycięto bliższy zwał, zostaje ciemny przekrój. Jasna podłoga udawałaby przejście.
+  // W Koszu po wyciętym bliższym zwale zostaje ciemny przekrój. Jasna podłoga udawałaby przejście.
   vec4 ground = isMap ? texture(floorPicture, uv) : vec4(0.0);
-  ground *= code > 0.5 ? 0.22 : 1.0;
+  ground *= code > 0.5 ? ${cutShade.toFixed(2)} : 1.0;
   vec2 grid = smoothstep(0.93, 1.0, abs(fract(vec2(at.x, at.y / ${ELEVATION_SIN.toFixed(5)}) / 4.0) * 2.0 - 1.0));
   vec3 earth = vec3(0.045, 0.036, 0.085) + vec3(0.12, 0.08, 0.24) * max(grid.x, grid.y) * 0.45;
   vec4 disc = vec4(ground.rgb + earth * (1.0 - ground.a), 1.0) * smoothstep(0.0, pixel * 1.5, base);
@@ -52,10 +52,19 @@ interface Images {
   heights: ImageBitmap;
 }
 
+/** Piksele na metr głównego obrazu na telefonach. */
+const LIGHT_DENSITY = 8.5;
+
 /** Jeden wspólny zestaw obrazów. `isLight` zmniejsza główny obraz dla telefonów. */
-async function loadImages(isLight: boolean): Promise<Images> {
-  const load = async (name: string, options: ImageBitmapOptions = {}): Promise<ImageBitmap> => {
-    const response = await fetch(mapFile(name));
+async function loadImages(
+  { folder, width, height }: MapSheet,
+  isLight: boolean,
+): Promise<Images> {
+  const load = async (
+    name: string,
+    options: ImageBitmapOptions = {},
+  ): Promise<ImageBitmap> => {
+    const response = await fetch(mapFile(folder + name));
     if (!response.ok) {
       throw new Error(`Nie można wczytać ${name} (HTTP ${String(response.status)}).`);
     }
@@ -64,7 +73,13 @@ async function loadImages(isLight: boolean): Promise<Images> {
   const [picture, floorPicture, heights] = await Promise.all([
     load('map.webp', {
       premultiplyAlpha: 'premultiply',
-      ...(isLight ? { resizeWidth: 1615, resizeHeight: 1088, resizeQuality: 'high' } : {}),
+      ...(isLight
+        ? {
+            resizeWidth: Math.round(width * LIGHT_DENSITY),
+            resizeHeight: Math.round(height * LIGHT_DENSITY),
+            resizeQuality: 'high',
+          }
+        : {}),
     }),
     load('map-floor.webp', { premultiplyAlpha: 'premultiply' }),
     load('map-heights.png', { colorSpaceConversion: 'none' }),
@@ -76,14 +91,19 @@ async function loadImages(isLight: boolean): Promise<Images> {
 export class MinimapPainter {
   readonly canvas = document.createElement('canvas');
   readonly #gl: WebGL2RenderingContext;
+  readonly #sheet: MapSheet;
   #frame: WebGLUniformLocation | null = null;
   #middle: WebGLUniformLocation | null = null;
   #isReady = false;
   /** Wartości z ostatniego rysowania. Bez zmian nie ma po co rysować drugi raz. */
   #drawn = '';
 
-  constructor() {
-    const gl = this.canvas.getContext('webgl2', { antialias: false, depth: false });
+  constructor(sheet: MapSheet) {
+    this.#sheet = sheet;
+    const gl = this.canvas.getContext('webgl2', {
+      antialias: false,
+      depth: false,
+    });
     if (gl === null) {
       throw new Error('Przeglądarka nie udostępnia WebGL 2 dla mini mapki.');
     }
@@ -91,13 +111,13 @@ export class MinimapPainter {
   }
 
   async load(isLight: boolean): Promise<void> {
-    this.#prepare(await loadImages(isLight));
+    this.#prepare(await loadImages(this.#sheet, isLight));
     this.canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
       this.#isReady = false;
     });
     this.canvas.addEventListener('webglcontextrestored', () => {
-      loadImages(isLight)
+      loadImages(this.#sheet, isLight)
         .then((images) => {
           this.#prepare(images);
         })
@@ -113,8 +133,16 @@ export class MinimapPainter {
     if (!this.#isReady || width === 0 || height === 0) {
       return;
     }
-    const middle = toMap(center.x, center.y, center.z);
-    const key = [middle.x.toFixed(5), middle.y.toFixed(5), x, y, scale, width, height].join();
+    const middle = toMap(this.#sheet, center.x, center.y, center.z);
+    const key = [
+      middle.x.toFixed(5),
+      middle.y.toFixed(5),
+      x,
+      y,
+      scale,
+      width,
+      height,
+    ].join();
     if (key === this.#drawn) {
       return;
     }
@@ -131,7 +159,7 @@ export class MinimapPainter {
     const program = gl.createProgram();
     for (const [type, source] of [
       [gl.VERTEX_SHADER, VERTEX],
-      [gl.FRAGMENT_SHADER, FRAGMENT],
+      [gl.FRAGMENT_SHADER, fragmentFor(this.#sheet)],
     ] as const) {
       const shader = gl.createShader(type);
       if (shader === null) {

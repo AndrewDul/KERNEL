@@ -4,9 +4,11 @@ import type { Vec2 } from '../movement.js';
 import type { Pins } from './escapeLink.js';
 import type { Furniture } from './furniture.js';
 import {
+  before,
   facing,
   flat,
   follow,
+  lookAt,
   reach,
   release,
   walkAlong,
@@ -37,9 +39,21 @@ export interface PanelSession {
   onOutOfReach: () => void;
 }
 
+/** Moduł Przywróć w dłoni Móla i w gnieździe szafy. */
+export interface ModuleProp {
+  /** Ustawia środek podstawy modułu i jego przód. `size` od 0 do 1 pokazuje go w dłoni. */
+  place: (point: Vector3, yaw: number, size: number) => void;
+  hide: () => void;
+  /** Moduł siedzi w gnieździe. */
+  onInserted: () => void;
+}
+
 const PIX_PLACE = { x: -0.42, z: 1.36 };
 /** Pix stoi prawym bokiem do szafy, bo tam sam układa się jego przewód. */
 const PIX_YAW = -2.2;
+/** Gniazdo modułu nad dźwignią, w układzie szafy. Moduł wsuwa się w głąb o tyle metrów. */
+const MODULE_SLOT = { x: 0.2, y: 1.36, z: 0.33 };
+const MODULE_PUSH = 0.24;
 const MOL_APPROACH = { x: 1.05, z: 1.62 };
 const MOL_PLACE = { x: 0.86, z: 1.02 };
 /** Tu Mól odchodzi po wszystkim, żeby Pix miał miejsce na zamknięcie drzwi i odejście. */
@@ -231,8 +245,51 @@ function plugGrip(actor: Actor): Grip {
   };
 }
 
+/** Mól wyjmuje moduł, przykłada go do gniazda i wciska do końca. */
+function* insertModule(actor: Actor, panel: Furniture, module: ModuleProp): Script {
+  const { puppet, body } = actor;
+  const { pose } = puppet;
+  const inward = panel.yaw + Math.PI;
+  const hand = (point: Vector3): Grip => ({
+    point,
+    fingers: facing(puppet, 0.35, 0.2, 1),
+    thumb: facing(puppet, 0.4, 1, 0),
+    curl: 0.55,
+  });
+  const chest = (): Vector3 =>
+    before(puppet, -0.12 * body.size, 0.42 * body.size, 0.33 * body.size);
+  const slot = (away: number): Vector3 =>
+    panel.at(MODULE_SLOT.x, MODULE_SLOT.y, MODULE_SLOT.z + away);
+  yield* reach(actor, 'right', 0.7, () => hand(chest()));
+  yield* during(0.45, (share) => {
+    module.place(chest(), inward, ease(share));
+  });
+  // Moduł jest w dłoni, więc dłoń i moduł mają wspólny punkt.
+  const carry = function* (seconds: number, from: Vector3, to: Vector3): Script {
+    yield* during(seconds, (share, dt) => {
+      const point = Vector3.Lerp(from, to, ease(share));
+      follow(actor, 'right', hand(point), dt);
+      module.place(point, inward, 1);
+      const look = lookAt(actor, point);
+      pose.headPitch = mix(pose.headPitch, look.pitch, 1 - Math.exp(-6 * dt));
+      pose.headYaw = mix(pose.headYaw, look.yaw, 1 - Math.exp(-6 * dt));
+    });
+  };
+  yield* carry(1, chest(), slot(MODULE_PUSH));
+  yield* during(0.15);
+  yield* carry(0.55, slot(MODULE_PUSH), slot(0));
+  module.onInserted();
+  yield* during(0.2);
+  yield* release(actor, 0.45);
+}
+
 /** Mól przy dźwigni: czeka na wtyczkę Pixa, opuszcza dźwignię, trzyma ją i oddaje. */
-export function* holdLever(actor: Actor, panel: Furniture, session: PanelSession): Script {
+export function* holdLever(
+  actor: Actor,
+  panel: Furniture,
+  session: PanelSession,
+  module?: ModuleProp,
+): Script {
   if (session.isEnding()) {
     return;
   }
@@ -253,6 +310,9 @@ export function* holdLever(actor: Actor, panel: Furniture, session: PanelSession
     // Mól patrzy na Pixa, dopóki ten nie skończy.
     pose.headYaw += (0.6 + Math.sin(time) * 0.05 - pose.headYaw) * (1 - Math.exp(-4 * dt));
   }
+  if (!session.isEnding() && module !== undefined) {
+    yield* insertModule(actor, panel, module);
+  }
   if (!session.isEnding()) {
     yield* reach(actor, 'left', 0.8, grip);
     const down = panel.run('LeverDown');
@@ -271,6 +331,7 @@ export function* holdLever(actor: Actor, panel: Furniture, session: PanelSession
       follow(actor, 'left', grip(), dt);
     });
   }
+  module?.hide();
   yield* release(actor, 0.5);
   halt(walker);
   const away = flat(panel.at(MOL_AWAY.x, 0, MOL_AWAY.z));

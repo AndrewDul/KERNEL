@@ -1,3 +1,4 @@
+import type { WorldId } from '../game/chapter.js';
 import type { AfterDeath } from '../game/health.js';
 import type { QualityName } from '../game/quality.js';
 import { quests, type QuestId } from '../game/story/quests.js';
@@ -15,6 +16,7 @@ import { LockPanel } from './lockPanel.js';
 import { Menu } from './menu.js';
 import type { MapPlaces, MapState } from './map/mapState.js';
 import { Minimap } from './map/minimap.js';
+import { MAP_SHEETS } from './map/projection.js';
 import type { MotionSetting } from './motion.js';
 import type { StageView } from './stage/uiStage.js';
 
@@ -39,6 +41,8 @@ export interface Screen {
 }
 
 export interface InterfaceOptions {
+  /** Rozdział, z którego pochodzi mapa. */
+  world: WorldId;
   quality: QualityName;
   hasProgress: boolean;
   motion: MotionSetting;
@@ -50,6 +54,7 @@ export interface InterfaceOptions {
 export class GameInterface implements StoryUi {
   readonly menu: Menu;
   readonly #root: HTMLElement;
+  #isLeaving = false;
   readonly #state: StoryState;
   readonly #hud: Hud;
   readonly #dialog = new Dialog();
@@ -72,13 +77,14 @@ export class GameInterface implements StoryUi {
     this.#root = root;
     this.#state = state;
     this.#onScreen = options.onScreen;
+    const sheet = MAP_SHEETS[options.world];
     const onChange = (): void => {
       this.#updateScreen();
     };
     const openMenu = (): void => {
       this.openMenu();
     };
-    this.#panels = new GamePanels(state, {
+    this.#panels = new GamePanels(sheet, state, {
       leave: () => {
         this.#panels.close();
       },
@@ -129,7 +135,7 @@ export class GameInterface implements StoryUi {
         canContinue: () => this.#hasStarted || options.hasProgress,
       },
     );
-    this.#minimap = new Minimap(options.quality === 'low', () => {
+    this.#minimap = new Minimap(sheet, options.quality === 'low', () => {
       this.#panels.open('map');
     });
     this.#hud.element.append(this.#minimap.element);
@@ -217,6 +223,12 @@ export class GameInterface implements StoryUi {
     // Odczyt rozmiaru każe przeglądarce zacząć animację od nowa przy każdym trafieniu.
     this.#hit.getBoundingClientRect();
     this.#hit.classList.add('on');
+  }
+
+  /** Przejście do następnego rozdziału: interfejs znika i nie da się go już otworzyć. */
+  leave(): void {
+    this.#isLeaving = true;
+    this.#root.classList.add('is-leaving');
   }
 
   setBlackout(isOn: boolean): void {
@@ -318,6 +330,9 @@ export class GameInterface implements StoryUi {
 
   /** Zwraca true, gdy klawisz coś zrobił w interfejsie. */
   #handleKey(code: string): boolean {
+    if (this.#isLeaving) {
+      return true;
+    }
     if (code === 'Escape') {
       this.#escape();
       return true;

@@ -24,6 +24,17 @@ float vNoise(vec2 p){
              mix(vHash(i + vec2(0.0, 1.0)), vHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+/** Zero albo jedynka w polu 1 × 1, z miękkim brzegiem. */
+float vDigit(vec2 p, float isOne, float soft){
+  vec2 q = (p - 0.5) * 2.0;
+  float ring = abs(length(q / vec2(0.62, 0.86)) - 0.82) - 0.17;
+  float bar = max(abs(q.x - 0.05) - 0.14, abs(q.y) - 0.84);
+  float foot = max(abs(q.x) - 0.48, abs(q.y + 0.74) - 0.12);
+  float flag = max(abs(q.x + q.y * 0.0 + 0.2) - 0.2, abs(q.y - 0.5 - q.x * 0.6) - 0.13);
+  float d = isOne > 0.5 ? min(bar, min(foot, flag)) : ring;
+  return 1.0 - smoothstep(-soft, soft, d);
+}
+
 /** Wspólny wiatr z zachodu. Podmuchy przesuwają się falami, więc cała łąka faluje razem. */
 vec2 vWind(vec2 xz, float phase){
   float t = vScene.x;
@@ -236,6 +247,38 @@ vec3 vGlow = vec3(0.0);
     normalW = vec3(0.0, 1.0, 0.0);
     vAo = 1.0;
     vRough = 0.95;
+  } else if (layer > 16.5) {
+    // Wnętrze komputera. Płyta i nadruki to maski, a barwę podaje model.
+    vec3 paint = vTints.rgb * 2.0;
+    paint *= paint;
+    float grain = vNoise(vPositionW.xz * 7.0 + vPositionW.y * 5.0);
+    if (layer < 19.5) {
+      vec3 mask = texture(vSolidColour, vec3(vUvs, layer - 1.0)).rgb;
+      vec3 relief = texture(vSolidRelief, vec3(vUvs, layer - 1.0)).xyz;
+      normalW = vBend(normalW, vPositionW, vUvs, relief.xy * 2.0 - 1.0);
+      vRough = clamp(relief.z, 0.2, 1.0);
+      if (layer < 17.5) {
+        vec3 trace = paint * 3.0 + vec3(0.02, 0.05, 0.045);
+        surfaceAlbedo = mix(paint, trace, mask.r);
+        surfaceAlbedo = mix(surfaceAlbedo, vec3(0.62, 0.6, 0.52), mask.b);
+        surfaceAlbedo = mix(surfaceAlbedo, vec3(0.86, 0.52, 0.15), mask.g);
+        vMetal = 0.7 * mask.g;
+      } else if (layer < 18.5) {
+        surfaceAlbedo = mask * paint;
+        vMetal = 0.6 * (1.0 - smoothstep(0.36, 0.44, vRough));
+      } else {
+        // vCodes.z: 0 to jasny znak na barwnym tle, 1 barwny znak na ciemnej fudze.
+        vec3 ground = mix(paint, paint * 0.12, vCodes.z);
+        surfaceAlbedo = mix(ground, mix(vec3(0.84, 0.8, 0.7), paint, vCodes.z), mask.r);
+        vRough = mix(vRough, 0.85, vCodes.z);
+      }
+      surfaceAlbedo *= 0.9 + 0.2 * grain;
+    } else {
+      surfaceAlbedo = paint * (0.86 + 0.28 * grain);
+      bool isChrome = layer > 20.5;
+      vRough = isChrome ? 0.3 + 0.12 * grain : 0.42 + 0.16 * grain;
+      vMetal = isChrome ? 0.8 : 0.0;
+    }
   } else if (layer > 15.5) {
     surfaceAlbedo = vTints.rgb * 0.5;
     vGlow = vTints.rgb * vTints.rgb * 2.6;
@@ -325,7 +368,7 @@ varying vec3 vBlade;
 const FLORA_SURFACE = `
 float vMetal = 0.0;
 float vRough = 0.7;
-float vAo = vTints.a;
+float vAo = vTints.a < 0.02 ? 1.0 : vTints.a;
 {
   float rib = 0.9 + 0.16 * abs(vBlade.x);
   surfaceAlbedo = vTints.rgb * vTints.rgb * rib;
@@ -335,6 +378,8 @@ float vAo = vTints.a;
 `;
 
 const FLORA_LIGHT = `
+// Okluzja równa zero oznacza diodę: środek kwiatu, pestkę albo koniec światłowodu.
+if (vTints.a < 0.02) { finalEmissive += surfaceAlbedo * 1.7; }
 finalDiffuse += surfaceAlbedo * vec3(0.95, 1.0, 0.5) * vBlade.y * 0.42 * clamp(aggShadow * 1.4 - 0.25, 0.0, 1.0);
 `;
 

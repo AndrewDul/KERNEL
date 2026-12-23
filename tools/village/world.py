@@ -16,7 +16,7 @@ import cv2
 
 import pack
 from mesh import value_noise
-from plan import (BRIDGE, BUILDINGS, CABINET, CELLAR, FRONT_YAW, HALF, LINDEN, PIER, SECTOR, SHORE, STREAM, WATER, WELL, WORLD, lot, world,
+from plan import (BRIDGE, BUILDINGS, CABINET, CELLAR, FRONT_YAW, HALF, LINDEN, PATHS, PIER, SECTOR, SHORE, STREAM, WATER, WELL, WORLD, lot, world,
                   x_at)
 from terrain import CELL, footprint, garden_beds
 
@@ -440,6 +440,9 @@ def flora(s, r, c, k):
     for name, x, y, z, yaw, scale in s.pots:
         if ox <= x < ox + SECTOR and oz <= z < oz + SECTOR:
             add(name, np.array([x]), np.array([z]), np.array([y]), scale, [yaw])
+    # Światłowody w trawie mają osobny ciąg losowy, więc nie przesuwają innych roślin.
+    r = np.random.default_rng(6400 + c * 10 + k)
+    scatter('swiatlowod', .3 * far, lambda x, z: green(x, z) * np.clip(drift(x, z, 6, 31) * 2.4 - .6, .06, 1), (.8, 1.25))
     return {n: (np.vstack([p for p, _ in v]), np.vstack([l for _, l in v])) for n, v in out.items()}
 
 
@@ -484,6 +487,49 @@ def gardens(s, r, plans):
     for x, y, z, yaw, k in s.items.get('donica', []):
         s.pots.append(('pelargonia', x, y + .36, z, 0, 1.25))
         s.pots.append(('rabata', x, y + .3, z, 90, .8))
+
+
+def system(s):
+    """Znaki świata wewnątrz systemu: kamienie ścieżek z układów, pranie z okien, bele kabli i kursor na polu.
+
+    Stoją na końcu i mają własny ciąg losowy, więc reszta wsi zostaje na swoich miejscach."""
+    r = np.random.default_rng(64)
+    laid = {}
+    for line in PATHS:
+        L = np.r_[0, np.linalg.norm(np.diff(line, axis=0), axis=1).cumsum()]
+        for row, t in enumerate(np.arange(.4, L[-1], .66)):
+            c = np.array([np.interp(t, L, line[:, k]) for k in (0, 1)])
+            if np.abs(c).max() > 112:
+                continue
+            d = np.array([np.interp(t + .8, L, line[:, k]) - np.interp(t - .8, L, line[:, k]) for k in (0, 1)])
+            d = d / max(1e-6, np.linalg.norm(d))
+            side = np.array([-d[1], d[0]])
+            yaw = np.degrees(np.arctan2(-side[1], side[0]))
+            for k in (-1, 0, 1):
+                p = c + side * (k * .78 + (.18 if row % 2 else -.18) + r.normal(0, .025)) + d * r.normal(0, .03)
+                a, b = int(p[0] // .7), int(p[1] // .7)
+                if any(np.hypot(*(p - q)) < .68 for i in (-1, 0, 1) for j in (-1, 0, 1) for q in laid.get((a + i, b + j), ())):
+                    continue
+                if s.at(s.taken_map, *p) or s.at(s.stream, *p) < 5.2 or s.house(*p) < .25 or s.at(s.splat[..., 2], *p) < 90 or s.g.y(*p) < WATER + .2 or r.random() < .05:
+                    continue
+                laid.setdefault((a, b), []).append(p)
+                s.put(f'godnik_{r.choice(3, p=[.5, .2, .3])}', *p, yaw + r.normal(0, 2.5))
+    for key, u, v, yaw in (('02', .1, -.86, 0), ('08', -.1, .82, 0), ('05', .0, .84, 0), ('01', .55, .72, 0)):
+        x, z, front = lot_place(key, u, v)
+        best = None
+        for d in np.arange(0, 5, .4):
+            for a in np.arange(0, 6.28, .5):
+                p = np.array([x + d * np.cos(a), z + d * np.sin(a)])
+                e = np.array(turn(1, 0, front + yaw))
+                line = [p + e * q for q in (-2.2, -1.1, 0, 1.1, 2.2)]
+                if best is None and min(s.gap(*q) for q in line) > .45 and min(s.at(s.path, *q) for q in line) > 1.9 and not any(s.at(s.taken_map, *q) for q in line) and min(float(s.house(*q)) for q in line) > .9:
+                    best = p
+        if best is not None:
+            s.put('pranie', *best, front + yaw, radius=1.5)
+    for x, z, yaw in ((-84.8, 11.5, 20), (-81.4, 24.5, 75), (-80.2, 26.2, 10), (-88.5, -.2, 50)):
+        if s.at(s.path, x, z) > 2 and s.gap(x, z) > .3:
+            s.put('bela', x, z, yaw, radius=.8)
+    s.put('kursor', -87.4, 17.5, 45, radius=.5)
 
 
 def maps(s):
@@ -547,7 +593,7 @@ def sounds(s):
 
 def places(s):
     """Punkty fabularne i orientacyjne. Same miejsca, bez postaci i zdarzeń."""
-    spots = dict(start=(23, 149.6), szafa=(CABINET[0] + HALF + 1.4, CABINET[1] + HALF + 1.6), most_zachod=(109.5, 88), most_wschod=(128.5, 88), lipa=(64, 95), studnia=(80, 101.5), pomost=(163.5, 88), wejscie_lodki=(172, 88.2), gospoda=(48, 79), sklep=(77, 68),
+    spots = dict(start=(23, 149.6), szafa=(CABINET[0] + HALF + 1.4, CABINET[1] + HALF + 1.6), most_zachod=(109.5, 88), most_wschod=(128.5, 88), lipa=(64, 95), studnia=(80, 101.5), dane=(WELL[0] + HALF, WELL[1] + HALF), pomost=(163.5, 88), wejscie_lodki=(172, 88.2), gospoda=(48, 79), sklep=(77, 68),
                  dom_echo=(142, 41), mlyn=(144, 65), las=(72, 8), pole=(16, 112), sad=(18, 30))
     return [dict(id=f'miejsce-{k}', x=round(float(v[0]) - HALF, 2), z=round(float(v[1]) - HALF, 2), y=round(float(s.g.y(v[0] - HALF, v[1] - HALF)), 3)) for k, v in spots.items()]
 
@@ -581,6 +627,8 @@ def main(work, out):
     wires = centre(s)
     trees(s, r)
     gardens(s, r, plans)
+    maps(s)
+    system(s)
     maps(s)
     boat = boat_place(s)
     models = {}

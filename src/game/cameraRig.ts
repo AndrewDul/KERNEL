@@ -59,6 +59,17 @@ export function leadFor(velocity: Vec2): Vec2 {
   return { x: (right / length) * share, z: (up / length) * share };
 }
 
+/** Największe przesunięcie kadru podczas wstrząsu jako część jego wysokości. */
+const SHAKE_REACH = 0.028;
+
+/** Przesunięcie kadru od −1 do 1. Suma nierównych fal wygląda jak drżenie, a nie jak huśtanie. */
+export function shakeAt(time: number): { x: number; y: number } {
+  return {
+    x: 0.6 * Math.sin(time * 47) + 0.4 * Math.sin(time * 83 + 1.3),
+    y: 0.55 * Math.sin(time * 59 + 2.1) + 0.45 * Math.sin(time * 97 + 0.4),
+  };
+}
+
 /** Ujęcie scenki: środek i najmniejszy wymiar kadru w metrach. */
 export interface Shot {
   center: Vector3;
@@ -112,6 +123,9 @@ export class CameraRig {
   #shot: Shot | undefined;
   /** Bieżące, wygładzone wyprzedzenie ruchu jako część szerokości (x) i wysokości (z) kadru. */
   readonly lead = { x: 0, z: 0 };
+  /** Wstrząs od 0 do 1. Rusza samą kamerą, więc cienie i odbicia zostają na miejscu. */
+  shake = 0;
+  #shakeTime = 0;
 
   constructor(scene: Scene, start: Vector3, aspect: number, bounds = BIN_BOUNDS) {
     this.#bounds = bounds;
@@ -172,6 +186,7 @@ export class CameraRig {
     );
     // Oddalanie zmniejsza dozwolony obszar, dlatego granica obowiązuje też po wygładzeniu.
     this.focus.copyFrom(clampToWorld(this.focus, this.#height, aspect, this.#bounds));
+    this.#shakeTime += dt;
     this.#apply(aspect);
   }
 
@@ -198,6 +213,15 @@ export class CameraRig {
 
   #apply(aspect: number): void {
     this.focus.addToRef(this.#offset, this.camera.position);
+    if (this.shake > 0) {
+      const { x, y } = shakeAt(this.#shakeTime);
+      const right = x * this.shake * this.#height * SHAKE_REACH * Math.SQRT1_2;
+      this.camera.position.addInPlaceFromFloats(
+        right,
+        y * this.shake * this.#height * SHAKE_REACH,
+        -right,
+      );
+    }
     const half = this.#height / 2;
     this.camera.orthoTop = half;
     this.camera.orthoBottom = -half;

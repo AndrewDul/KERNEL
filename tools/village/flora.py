@@ -57,8 +57,8 @@ class Plant:
         self.add(p, col, bb, idx, a, sd)
         return mid[-1]
 
-    def disc(self, o, normal, rad, petals, colour, core, cup=.2, bend=.5, inner=.26, core_h=.25, double=False):
-        """Kwiat: osobne płatki i wypukły środek."""
+    def disc(self, o, normal, rad, petals, colour, core, cup=.2, bend=.5, inner=.26, core_h=.25, double=False, lit=False):
+        """Kwiat: osobne płatki i wypukły środek. `lit` robi ze środka świecącą diodę."""
         normal = np.asarray(normal, float) / np.linalg.norm(normal)
         u = np.cross(normal, [.3, .1, .9])
         u /= np.linalg.norm(u)
@@ -76,7 +76,7 @@ class Plant:
         n = 6
         q = np.arange(n) / n * 2 * np.pi
         ring = o + rad * inner * (np.cos(q)[:, None] * u + np.sin(q)[:, None] * v) + normal * rad * .06
-        self.add(np.vstack([ring, o + normal * rad * core_h]), np.vstack([np.tile(np.asarray(core) * .7, (n, 1)), core]), bend, [(i, (i + 1) % n, n) for i in range(n)], 1., .5)
+        self.add(np.vstack([ring, o + normal * rad * core_h]), np.vstack([np.tile(np.asarray(core) * .7, (n, 1)), core]), bend, [(i, (i + 1) % n, n) for i in range(n)], 0. if lit else 1., .5)
 
     def leaf(self, o, yaw, L, w, lift, colour, bend=.1, droop=.3, seg=3):
         """Szeroki liść złożony wzdłuż nerwu."""
@@ -142,6 +142,29 @@ def stems(q, n, h, spread, head, leaf=None, thick=.012):
         head(top, np.array([.25 + q.r.normal(0, .3), 1, .25 + q.r.normal(0, .3)]), hh)
 
 
+def fan(q, o, normal, rad, h):
+    """Tarcza słonecznika: bursztynowy wentylator z łopatkami i świecącymi pestkami."""
+    normal = np.asarray(normal, float) / np.linalg.norm(normal)
+    u = np.cross(normal, [.3, .1, .9])
+    u /= np.linalg.norm(u)
+    v = np.cross(normal, u)
+    at = lambda a, r, z=0.: o + (u * np.cos(a) + v * np.sin(a)) * r + normal * z
+    n = np.tile(normal, (6, 1))
+    for k in range(11):
+        a = k * 2 * np.pi / 11
+        p = [at(a - .16, rad * .42, .02), at(a + .2, rad * .42, -.01), at(a - .02, rad * .75, .035), at(a + .42, rad * .75, -.015), at(a + .2, rad, .03), at(a + .6, rad * .96, -.01)]
+        c = np.array((.95, .5, .02)) * q.r.uniform(.88, 1.1)
+        q.add(p, np.array([c * .6, c * .6, c * 1.05, c * .8, c * 1.15, c * .9]), h, [(0, 1, 3), (0, 3, 2), (2, 3, 5), (2, 5, 4)], 1., .5, n)
+    t = np.arange(12) / 12 * 2 * np.pi
+    disc = np.vstack([[o + normal * .045], [at(a, rad * .5, .03) for a in t]])
+    q.add(disc, (.035, .03, .03), h, [(0, i + 1, (i + 1) % 12 + 1) for i in range(12)], 1., .5, np.tile(normal, (13, 1)))
+    for k in range(15):
+        a, r = k * 2.39996, rad * .44 * np.sqrt((k + .5) / 15)
+        s = .014
+        c = at(a, r, .052)
+        q.add([c - u * s - v * s, c + u * s - v * s, c + u * s + v * s, c - u * s + v * s], (1., .55, .1), h, [(0, 1, 2), (0, 2, 3)], 0., .5, np.tile(normal, (4, 1)))
+
+
 def build():
     out = {}
 
@@ -163,11 +186,11 @@ def build():
         a, d = q.r.uniform(0, 7), .17 * q.r.random() ** .5
         q.ball((d * np.cos(a), q.r.uniform(.13, .19), d * np.sin(a)), .026, [(.8, .74, .66), (.66, .26, .42)][q.r.integers(2)], .12, .9, 4)
     q = new('mak', 5)
-    stems(q, 5, .52, .17, lambda o, n, h: q.disc(o, n, .062, 4, (.78, .045, .02), (.03, .03, .03), .5, h, .2, .2), 2)
+    stems(q, 5, .52, .17, lambda o, n, h: q.disc(o, n, .062, 4, (.78, .045, .02), (.9, .8, .55), .5, h, .24, .25, lit=True), 2)
     q = new('chaber', 6)
-    stems(q, 6, .5, .17, lambda o, n, h: q.disc(o, n, .046, 8, (.09, .16, .74), (.16, .06, .42), .35, h, .3, .3), 2)
+    stems(q, 6, .5, .17, lambda o, n, h: q.disc(o, n, .046, 8, (.09, .16, .74), (.1, .8, .85), .35, h, .34, .34, lit=True), 2)
     q = new('stokrotka', 7)
-    stems(q, 8, .36, .19, lambda o, n, h: q.disc(o, n, .04, 9, (.86, .86, .82), (.85, .5, .03), .08, h, .34, .32), 1)
+    stems(q, 8, .36, .19, lambda o, n, h: q.disc(o, n, .04, 9, (.86, .86, .82), (.95, .5, .06), .08, h, .38, .34, lit=True), 1)
     q = new('jaskier', 8)
     stems(q, 9, .32, .19, lambda o, n, h: q.disc(o, n, .026, 5, (.86, .62, .02), (.7, .42, .01), .45, h, .3, .3), 1)
     q = new('dzwonek', 9)
@@ -180,9 +203,13 @@ def build():
         top = q.blade(o, a, h, .011, q.r.uniform(.05, .22), STRAW0, STRAW1, 2, tip=False)
         c = np.array(STRAW1) * q.r.uniform(.86, 1.16)
         dirn = np.array([np.sin(a) * .35, 1, np.cos(a) * .35])
-        q.ball(top + dirn * .055, .022, c, h, 3.6, 3)
-        for j in range(3):
-            q.blade(top + dirn * .06, a + j * 2.1, .12, .005, .35, c, c * 1.2, 1, h)
+        # Kłos to złote styki: płaska listwa z ząbkami po obu stronach.
+        gold = np.array((.92, .56, .13)) * q.r.uniform(.85, 1.15)
+        q.ball(top + dirn * .06, .02, c * .5, h, 4., 3)
+        for j in range(4):
+            y = top + dirn * (.0 + j * .035)
+            for e in (0, np.pi):
+                q.blade(y, a + e, .05, .022, 1.1, gold, gold * 1.25, 1, h, tip=False)
         q.blade((o[0], h * .35, o[2]), a + 2, .3, .015, 1.0, STRAW0, np.array(STRAW1) * .8, 2, h * .5)
     q = new('trzcina', 11)
     grass(q, 15, 1.5, .034, .24, (.05, .09, .02), (.24, .34, .08), (.08, .5), 4)
@@ -209,7 +236,7 @@ def build():
     q = new('slonecznik', 13)
     h = 1.75
     top = q.blade((0, 0, 0), .8, h, .05, .06, G0, G1, 4, tip=False)
-    q.disc(top, (.75, .45, .75), .24, 17, (.9, .5, .015), (.1, .045, .012), .1, h, .5, .1, True)
+    fan(q, top, (.75, .45, .75), .27, h)
     for k in range(9):
         q.leaf((0, h * (.15 + .7 * k / 9), 0), k * 2.4, .42, .34, .35, G1, .4, .45)
     q = new('grazel', 14)
@@ -250,6 +277,14 @@ def build():
     for ring in range(3):
         for k in range(6):
             q.leaf((0, .01, 0), k * 1.047 + ring * .5, .17 - .03 * ring, .13, .3 + .4 * ring, np.array((.27, .46, .09)) * (1 + .2 * ring), .03, .3, 2)
+    q = new('swiatlowod', 19)
+    for k in range(7):
+        a = k * .9 + q.r.normal(0, .2)
+        hh = q.r.uniform(.3, .62)
+        top = q.blade((.03 * np.cos(a), 0, .03 * np.sin(a)), a, hh, .01, q.r.uniform(.2, .8), (.1, .2, .16), (.2, .55, .5), 2, tip=False)
+        c = [(.1, .85, .9), (.1, .85, .9), (.95, .85, .6)][k % 3]
+        s = .014
+        q.add([top + [0, s * 1.6, 0], top + [s, 0, -s], top + [-s, 0, s], top - [0, s * 1.6, 0]], c, hh, [(0, 2, 1), (3, 1, 2)], 0., .5, np.tile([0, 1., 0], (4, 1)))
     return out
 
 
