@@ -5,6 +5,11 @@ obrazy referencyjne leżą w `docs/art/references/` (`echo.png`, `merchant.png`,
 Pixa nie dołączono, więc wzorcem jest sam model `public/assets/models/Pix.glb`. Budowę plików, szkieletu
 i kodu opisuje [CHARACTER_PIPELINE.md](CHARACTER_PIPELINE.md).
 
+Echo, Szóstka i Host są od 23 grudnia 2026 **zatwierdzonym poziomem jakości**. Dokładne wartości modelowania,
+materiałów i renderu, spis zatwierdzonych plików i gotowe studio opisuje
+[APPROVED_CHARACTER_RENDERING_STANDARD.md](APPROVED_CHARACTER_RENDERING_STANDARD.md). Tego standardu nie wolno
+upraszczać bez wyraźnej zgody reżysera artystycznego.
+
 ## 1. Pix jako punkt odniesienia
 
 | Cecha | Pix | Wniosek dla nowych postaci |

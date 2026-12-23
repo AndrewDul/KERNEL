@@ -1,6 +1,7 @@
 # Postacie fabularne: pliki, rig, ruchy i użycie w grze
 
-Standard wyglądu jest w [CHARACTER_ART_DIRECTION.md](CHARACTER_ART_DIRECTION.md).
+Standard wyglądu jest w [CHARACTER_ART_DIRECTION.md](CHARACTER_ART_DIRECTION.md), a zatwierdzone wartości, spis
+plików i studio renderów w [APPROVED_CHARACTER_RENDERING_STANDARD.md](APPROVED_CHARACTER_RENDERING_STANDARD.md).
 
 ## Pliki
 
@@ -25,9 +26,12 @@ Potrzebny jest Blender 5.3. W folderze `tools/characters`:
 ./r.sh echo glb             # modele, ruchy i opis
 ./r.sh echo glb klipy=1     # same ruchy
 ./r.sh echo blend           # plik .blend
-./r.sh echo podglad         # rendery kontrolne
+./r.sh echo podglad         # podgląd roboczy na teksturach próbnych
 ./r.sh echo arkusz clips=Echo_Walk   # plansza klatek ruchu
 ```
+
+`bake`, `glb` i `blend` nadpisują pliki. Echo, Szóstka i Host są zatwierdzeni, więc nie uruchamia się ich dla tych
+postaci bez decyzji reżysera artystycznego. Czy nic się nie zmieniło, sprawdza `node tools/characters/approved.ts`.
 
 Zmienna `KARTA=1` liczy na karcie graficznej, a `SZYBKO=1` rysuje podgląd w EEVEE. Kształt każdej postaci opisuje
 jej plik (`echo.py`, `merchant.py`, `innkeeper.py`), a ruchy `clips_*.py`. Wspólne są `shapes.py` (bryły),
@@ -88,3 +92,6 @@ przybliża, a prawy przycisk przesuwa kadr w pionie.
 
 W konsoli `kernelViewer.photo(1600, 1000, { who: 'echo', light: 'pora dnia', hour: 22 })` zwraca zdjęcie, a
 `kernelViewer.sheet(...)` planszę kilku ujęć.
+
+Plansze w tych samych warunkach co zatwierdzone robi z katalogu projektu `node tools/characters/studio.ts wszystkie`.
+Podgląd otwarty ręcznie ma barwy dzisiejszej wsi, a `&barwy=zatwierdzone` w adresie włącza te ze zdjęć wzorcowych.

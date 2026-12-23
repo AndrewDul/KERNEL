@@ -75,6 +75,59 @@ vec2 vWind(vec2 xz, float phase){
   float flutter = sin(t * (2.6 + phase * 1.7) + phase * 40.0 + xz.x * 0.9);
   return along * power + vec2(-along.y, along.x) * flutter * 0.16 * vScene.y;
 }
+
+/** Jaka część powierzchni zostaje widoczna: 1 cała, 0 nic. */
+float vHouseVisible(vec3 p){
+  float visible = 1.0;
+  for (int i = 0; i < V_HOUSES; i++) {
+    float open = vHouseLevel[i].y;
+    if (open <= 0.0) { continue; }
+    vec4 area = vHouseArea[i];
+    float height = p.y - vHouseLevel[i].x;
+    #ifdef V_ROOF
+    // Dach leży na osobnych siatkach i znika w całości, razem z okapem i daszkami.
+    vec2 beside = max(area.xy - p.xz, p.xz - area.zw);
+    if (max(beside.x, beside.y) < 5.0) { visible = min(visible, 1.0 - open); }
+    #else
+    #ifdef V_WALLS
+    bool isAbove = height > 3.32;
+    #else
+    // Drzewa i przedmioty znikają tylko tam, gdzie zasłaniają podłogę.
+    bool isAbove = false;
+    #endif
+    if (isAbove) {
+      vec2 out2 = max(area.xy - p.xz, p.xz - area.zw);
+      // Dach razem z okapem i daszkami, które zasłaniałyby pokoje.
+      if (max(out2.x, out2.y) < 3.2) { visible = min(visible, 1.0 - open); }
+    } else if (height > 0.9) {
+      // Punkt podłogi zasłonięty przez ten fragment, bo kamera patrzy wzdłuż (-1, -1, -1).
+      vec2 behind = p.xz - height;
+      vec2 depth = min(behind - area.xy, area.zw - behind);
+      if (min(depth.x, depth.y) > -0.2) { visible = min(visible, 1.0 - open); }
+    }
+    #endif
+  }
+  return visible;
+}
+
+/**
+ * Próg znikania. Świat jest wnętrzem systemu, więc rzeczy rozpadają się na sześciany o boku
+ * ćwierci metra, od góry w dół. Kropki rozsiane po pikselach wyglądały jak usterka obrazu.
+ */
+float vBlock(vec3 p){
+  vec3 cell = floor(p * 4.0 + 0.013);
+  float own = vHash(cell.xz + cell.y * 17.3);
+  // Dom rozbiera się od kalenicy, a poszarpany brzeg ma tylko metr czy dwa.
+  float rise = clamp((cell.y * 0.25 - vHero.y + 0.8) / 8.0, 0.0, 1.0);
+  return clamp(own * 0.24 + 0.76 * rise, 0.002, 0.998);
+}
+
+/** Miękkie cienie chmur wędrujące po ziemi. */
+float vCloud(vec3 p){
+  vec2 at = (p.xz - vSun.xz / vSun.y * p.y) * 0.016 - vec2(0.021, 0.008) * vScene.x;
+  float n = vNoise(at) * 0.62 + vNoise(at * 2.3 + 7.0) * 0.28 + vNoise(at * 5.1 + 3.0) * 0.1;
+  return mix(1.0, 0.66, smoothstep(0.58, 0.78, n));
+}
 `;
 
 export const FRAGMENT_COMMON = `
@@ -162,52 +215,6 @@ float vMistAt(vec3 p){
   return min(0.5, vHorizon.a * deep * 0.8 * exp(-lift * 0.95)) * ground.b;
 }
 
-/** Jaka część powierzchni zostaje widoczna: 1 cała, 0 nic. */
-float vHouseVisible(vec3 p){
-  float visible = 1.0;
-  for (int i = 0; i < V_HOUSES; i++) {
-    float open = vHouseLevel[i].y;
-    if (open <= 0.0) { continue; }
-    vec4 area = vHouseArea[i];
-    float height = p.y - vHouseLevel[i].x;
-    #ifdef V_ROOF
-    // Dach leży na osobnych siatkach i znika w całości, razem z okapem i daszkami.
-    vec2 beside = max(area.xy - p.xz, p.xz - area.zw);
-    if (max(beside.x, beside.y) < 5.0) { visible = min(visible, 1.0 - open); }
-    #else
-    #ifdef V_WALLS
-    bool isAbove = height > 3.32;
-    #else
-    // Drzewa i przedmioty znikają tylko tam, gdzie zasłaniają podłogę.
-    bool isAbove = false;
-    #endif
-    if (isAbove) {
-      vec2 out2 = max(area.xy - p.xz, p.xz - area.zw);
-      // Dach razem z okapem i daszkami, które zasłaniałyby pokoje.
-      if (max(out2.x, out2.y) < 3.2) { visible = min(visible, 1.0 - open); }
-    } else if (height > 0.9) {
-      // Punkt podłogi zasłonięty przez ten fragment, bo kamera patrzy wzdłuż (-1, -1, -1).
-      vec2 behind = p.xz - height;
-      vec2 depth = min(behind - area.xy, area.zw - behind);
-      if (min(depth.x, depth.y) > -0.2) { visible = min(visible, 1.0 - open); }
-    }
-    #endif
-  }
-  return visible;
-}
-
-/**
- * Próg znikania. Świat jest wnętrzem systemu, więc rzeczy rozpadają się na sześciany o boku
- * ćwierci metra, od góry w dół. Kropki rozsiane po pikselach wyglądały jak usterka obrazu.
- */
-float vBlock(vec3 p){
-  vec3 cell = floor(p * 4.0 + 0.013);
-  float own = vHash(cell.xz + cell.y * 17.3);
-  // Dom rozbiera się od kalenicy, a poszarpany brzeg ma tylko metr czy dwa.
-  float rise = clamp((cell.y * 0.25 - vHero.y + 0.8) / 8.0, 0.0, 1.0);
-  return clamp(own * 0.24 + 0.76 * rise, 0.002, 0.998);
-}
-
 /** Przejście wariantów: nowy zajmuje coraz więcej sześcianów, a stary dokładnie te pozostałe. */
 bool vIsFaded(vec3 p){
   return vSwap > 0.0 ? vBlock(p) >= vSwap : vSwap < 0.0 && vBlock(p) < -vSwap;
@@ -221,13 +228,6 @@ float vContact(vec3 p){
   float one = exp(-dot(a, a)) * (1.0 - smoothstep(0.2, 0.7, abs(p.y - vScene.w)));
   float two = exp(-dot(b, b)) * (1.0 - smoothstep(0.2, 0.7, abs(p.y - vFriend.y)));
   return 1.0 - 0.5 * max(one, two);
-}
-
-/** Miękkie cienie chmur wędrujące po ziemi. */
-float vCloud(vec3 p){
-  vec2 at = (p.xz - vSun.xz / vSun.y * p.y) * 0.016 - vec2(0.021, 0.008) * vScene.x;
-  float n = vNoise(at) * 0.62 + vNoise(at * 2.3 + 7.0) * 0.28 + vNoise(at * 5.1 + 3.0) * 0.1;
-  return mix(1.0, 0.66, smoothstep(0.58, 0.78, n));
 }
 
 /** Układ styczny z pochodnych. Zastępuje styczne zapisane w wierzchołkach. */
@@ -244,7 +244,12 @@ vec3 vBend(vec3 n, vec3 p, vec2 uv, vec2 slope){
 
 /** Rozproszone światło przechodzi przez liście, a chmury przygaszają słońce. */
 export const SUNLIGHT = `
+#if defined(V_KIND_TERRAIN) || defined(V_KIND_FLORA) || defined(V_KIND_LEAF)
+// Gęste siatki liczą szerokie plamy chmur w wierzchołkach.
+float vShade = vClouds;
+#else
 float vShade = vCloud(vPositionW);
+#endif
 finalDiffuse *= vShade;
 #ifdef SPECULARTERM
 finalSpecularScaled *= vShade;
@@ -296,6 +301,8 @@ finalColor.a = vDepth;
 `;
 
 const TERRAIN_FRAGMENT = `
+varying vec3 vMeadows;
+varying float vClouds;
 varying vec4 vSplatA;
 varying vec4 vSplatB;
 uniform highp sampler2DArray vGroundColour;
@@ -309,7 +316,6 @@ uniform highp sampler2DArray vGroundRelief;
 const TERRAIN_SURFACE = `
 vec2 vAt = vPositionW.xz * 0.5;
 float vPatch = vNoise(vPositionW.xz * 0.31);
-float vWide = vNoise(vPositionW.xz * 0.045 + 11.0);
 float vMetal = 0.0;
 float vRough = 0.0;
 float vAo = 1.0;
@@ -327,8 +333,11 @@ float vAo = 1.0;
   vec3 colour = vec3(0.0);
   vec3 relief = vec3(0.0);
   float total = 0.0;
+  // Materiał z udziałem poniżej piątej części najsilniejszego i tak ginie w wadze do czwartej potęgi.
+  float most = 0.0;
+  for (int i = 0; i < 8; i++) { most = max(most, w[i]); }
   for (int i = 0; i < 8; i++) {
-    if (w[i] < 0.02) { continue; }
+    if (w[i] < most * 0.2) { continue; }
     float layer = float(i);
     vec4 c;
     vec3 r;
@@ -358,7 +367,7 @@ float vAo = 1.0;
   relief /= total;
   float green = clamp(vSplatA.x + vSplatA.y, 0.0, 1.0);
   // Trawa ma odcienie od soczystej do spłowiałej od słońca. Te same liczy shader źdźbeł.
-  colour = mix(colour, vNatural(colour, 0.86) * vMeadow(vPositionW.xz), green);
+  colour = mix(colour, vNatural(colour, 0.86) * vMeadows, green);
   colour *= 0.9 + 0.2 * mix(0.5, vPatch, 1.0 - green);
   // Przy wodzie ziemia jest mokra: ciemniejsza i gładsza.
   float wet = 1.0 - smoothstep(0.03, 0.34, vPositionW.y - V_WATER + (vPatch - 0.5) * 0.12);
@@ -518,6 +527,7 @@ const LEAF_FRAGMENT = `
 varying vec2 vUvs;
 varying vec4 vTints;
 varying vec3 vCrown;
+varying float vClouds;
 uniform sampler2D vLeafColour;
 uniform sampler2D vLeafRelief;
 ${LEAF_COVER}
@@ -554,6 +564,7 @@ finalDiffuse += surfaceAlbedo * vec3(0.96, 1.1, 0.62) * min(vSunshine.rgb, vec3(
 `;
 
 const FLORA_FRAGMENT = `
+varying float vClouds;
 varying vec4 vTints;
 varying vec3 vBlade;
 `;
@@ -605,7 +616,8 @@ export const FRAGMENTS: Readonly<Record<VillageKind, FragmentParts>> = {
   solid: { definitions: SOLID_FRAGMENT, begin: HOUSE_DISCARD, surface: SOLID_SURFACE, light: 'finalEmissive += vGlow;' },
   house: { definitions: SOLID_FRAGMENT, begin: HOUSE_DISCARD, surface: SOLID_SURFACE, light: 'finalEmissive += vGlow;' },
   leaf: { definitions: LEAF_FRAGMENT, begin: LEAF_DISCARD, surface: LEAF_SURFACE, light: LEAF_LIGHT },
-  flora: { definitions: FLORA_FRAGMENT, begin: HOUSE_DISCARD, surface: FLORA_SURFACE, light: FLORA_LIGHT },
+  // O zniknięciu kępy decyduje shader wierzchołków, a bez `discard` karta wcześniej odrzuca zasłonięte piksele.
+  flora: { definitions: FLORA_FRAGMENT, begin: '', surface: FLORA_SURFACE, light: FLORA_LIGHT },
 };
 
 /** Zakres współrzędnych tekstury zapisanych w 16 bitach, jak w mesh.py. */
@@ -768,9 +780,12 @@ attribute vec4 vSplat0;
 attribute vec4 vSplat1;
 varying vec4 vSplatA;
 varying vec4 vSplatB;
+varying vec3 vMeadows;
+varying float vClouds;
 `,
     position: 'vSplatA = vSplat0; vSplatB = vSplat1;',
-    world: '',
+    // Siatka ma pół metra, a najmniejsza plama ponad trzy, więc odcienie nie muszą się liczyć w pikselach.
+    world: 'vMeadows = vMeadow(worldPos.xz); vClouds = vCloud(worldPos.xyz);',
   },
   solid: {
     attributes: ['vUv', 'vTint', 'vCode'],
@@ -796,12 +811,14 @@ attribute vec4 vTint;
 varying vec2 vUvs;
 varying vec4 vTints;
 varying vec3 vCrown;
+varying float vClouds;
 vec3 vLightAt;
 `,
     position: 'vUvs = vUv; vTints = vTint;',
     world: `
 worldPos = vec4(vPlaceLeaf(positionUpdated, finalWorld, vCrown, vLightAt), 1.0);
 vPositionW = worldPos.xyz;
+vClouds = vCloud(vPositionW);
 // Milimetry bliżej niż w przebiegu głębi, bo oba shadery różnie zaokrąglają. Kierunek jest
 // kierunkiem patrzenia, więc obraz się nie przesuwa.
 worldPos.xyz += 0.008;
@@ -821,6 +838,7 @@ attribute vec4 vPlace;    // położenie i skala
 attribute vec4 vLook;     // obrót, odcień, wysokość, faza
 varying vec4 vTints;
 varying vec3 vBlade;
+varying float vClouds;
 `,
     position: `
 {
@@ -839,16 +857,25 @@ varying vec3 vBlade;
   positionUpdated = turn * grown;
   normalUpdated = turn * normalUpdated;
   vec2 push = vWind(vPlace.xz, vLook.w) * 0.9;
-  // Pix rozchyla wysoką trawę wokół nóg.
-  vec2 away = vPlace.xz + positionUpdated.xz * 0.5 - vHero.xz;
-  float near = 1.0 - smoothstep(0.35, 1.15, length(away));
-  near *= 1.0 - smoothstep(0.6, 1.4, abs(vPlace.y - vScene.w));
-  push += normalize(away + 0.0001) * near * 2.6;
   float bend = vSway.x * vPlace.w;
   vec2 lean = push * bend * 0.34;
   positionUpdated.xz += lean;
-  positionUpdated.y -= dot(lean, lean) * 0.55 / max(0.2, bend) + near * bend * 0.12;
+  positionUpdated.y -= dot(lean, lean) * 0.55 / max(0.2, bend);
+  // Pix lekko rozchyla rośliny wokół nóg. Cała kępa przechyla się od korzeni w jedną stronę i nie
+  // zmienia długości, a kierunek i siła są u każdej trochę inne, więc wokół Pixa nie powstaje gwiazda.
+  vec2 away = vPlace.xz - vHero.xz;
+  float near = 1.0 - smoothstep(0.2, 0.95, length(away));
+  near *= 1.0 - smoothstep(0.6, 1.4, abs(vPlace.y - vScene.w));
+  float side = atan(away.y, away.x + 0.0001) + (vLook.x - 0.5) * 1.8;
+  float tilt = near * (0.3 + 0.35 * vLook.y) * clamp(0.4 + vSway.x, 0.0, 1.0);
+  float stem = max(0.0, positionUpdated.y);
+  positionUpdated.xz += vec2(cos(side), sin(side)) * stem * sin(tilt);
+  positionUpdated.y -= stem * (1.0 - cos(tilt));
+  // Rośliny, które zasłaniałyby podłogę otwartego domu, znikają całymi kępami.
+  float shown = vHouseVisible(vPlace.xyz + vec3(0.0, 1.0, 0.0));
+  positionUpdated *= shown > 0.999 || shown > vBlock(vPlace.xyz) ? 1.0 : 0.0;
   positionUpdated += vPlace.xyz;
+  vClouds = vCloud(vPlace.xyz);
   // Ten sam odcień co na podłożu, więc źdźbła wyrastają z łąki, a nie leżą na niej.
   vec3 meadow = vMeadow(vPlace.xz);
   float isGreen = step(vTint.r, vTint.g * 1.02) * step(vTint.b, vTint.g * 0.9);

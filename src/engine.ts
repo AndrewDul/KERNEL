@@ -2,6 +2,8 @@ import { Engine } from '@babylonjs/core/Engines/engine.js';
 
 export interface RunningEngine {
   engine: Engine;
+  /** Praca JavaScriptu w ostatniej klatce, w sekundach. */
+  readonly busy: number;
   /** Uruchamia pętlę. `frame` dostaje czas od poprzedniej klatki w sekundach. */
   run: (frame: (elapsed: number) => void) => void;
   dispose: () => void;
@@ -62,11 +64,16 @@ export function startEngine(
     engine.dispose();
   };
 
+  let busy = 0;
   return {
     engine,
+    get busy() {
+      return busy;
+    },
     dispose,
     run: (frame) => {
       engine.runRenderLoop(() => {
+        const started = performance.now();
         try {
           // Zmiana rozmiaru w tej samej klatce co rysowanie zapobiega migotaniu.
           if (resizeNeeded) {
@@ -74,6 +81,7 @@ export function startEngine(
             resize();
           }
           frame(engine.getDeltaTime() / 1000);
+          busy = (performance.now() - started) / 1000;
         } catch (error) {
           dispose();
           onError(error);

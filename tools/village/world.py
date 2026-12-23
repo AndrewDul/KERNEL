@@ -500,32 +500,7 @@ def gardens(s, r, plans):
 
 
 def system(s):
-    """Znaki świata wewnątrz systemu: kamienie ścieżek z układów, pranie z okien, bele kabli i kursor na polu.
-
-    Stoją na końcu i mają własny ciąg losowy, więc reszta wsi zostaje na swoich miejscach."""
-    r = np.random.default_rng(64)
-    laid = {}
-    for line in PATHS:
-        L = np.r_[0, np.linalg.norm(np.diff(line, axis=0), axis=1).cumsum()]
-        for row, t in enumerate(np.arange(.4, L[-1], .66)):
-            c = np.array([np.interp(t, L, line[:, k]) for k in (0, 1)])
-            if np.abs(c).max() > 112:
-                continue
-            d = np.array([np.interp(t + .8, L, line[:, k]) - np.interp(t - .8, L, line[:, k]) for k in (0, 1)])
-            d = d / max(1e-6, np.linalg.norm(d))
-            side = np.array([-d[1], d[0]])
-            yaw = np.degrees(np.arctan2(-side[1], side[0]))
-            for k in (-1, 0, 1):
-                p = c + side * (k * .78 + (.18 if row % 2 else -.18) + r.normal(0, .025)) + d * r.normal(0, .03)
-                a, b = int(p[0] // .7), int(p[1] // .7)
-                if any(np.hypot(*(p - q)) < .68 for i in (-1, 0, 1) for j in (-1, 0, 1) for q in laid.get((a + i, b + j), ())):
-                    continue
-                if s.at(s.taken_map, *p) or s.at(s.stream, *p) < 5.2 or s.house(*p) < .25 or s.at(s.splat[..., 2], *p) < 90 or s.g.y(*p) < WATER + .2 or r.random() < .05:
-                    continue
-                laid.setdefault((a, b), []).append(p)
-                # Każdy kamień jest inaczej wgnieciony w ziemię i lekko przekręcony.
-                worn = np.random.default_rng(int(abs(p[0]) * 977 + abs(p[1]) * 7919))
-                s.put(f'godnik_{r.choice(5, p=[.3, .12, .2, .2, .18])}', *p, yaw + r.normal(0, 2.5) + worn.normal(0, 3), sink=worn.uniform(.004, .04))
+    """Znaki świata wewnątrz systemu: pranie z okien, bele kabli i kursor na polu."""
     for key, u, v, yaw in (('02', .1, -.86, 0), ('08', -.1, .82, 0), ('05', .0, .84, 0), ('01', .55, .72, 0)):
         x, z, front = lot_place(key, u, v)
         best = None

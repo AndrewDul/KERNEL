@@ -11,6 +11,7 @@ import paint
 import stage
 from export import export
 from shapes import rot
+from views import LENS, frame
 
 args = sys.argv[sys.argv.index('--') + 1:]
 name, command = args[0], args[1]
@@ -42,9 +43,6 @@ def textures(size, ao_samples):
     return files
 
 
-VIEWS = {   # kąt w stopniach od przodu, wysokość, cel, odległość kadru
-    'przod': (0, .12), '34': (-28, .30), 'tyl': (180, .15), 'lewy': (90, .1), 'prawy': (-90, .1), 'gra': (45, .615), 'gora': (0, 1.5)}
-
 if command == 'podglad':
     files = textures(size, int(options.get('ao_samples', 12)))
     for lod in range(3):
@@ -56,16 +54,8 @@ if command == 'podglad':
     pose = pose() if callable(pose) else pose
     stage.place(body, files, size, pose, int(options.get('lod', 0)))
     for shot in options.get('views', '34').split(','):
-        view, _, close = shot.partition(':')
-        angle, high = VIEWS[view]
-        tall = getattr(module, 'VIEW', module.H)
-        target, width = (0, tall * .5, 0), tall * 1.22
-        if close:
-            target, width = module.CLOSE[close]
-        a = np.radians(angle)
-        d = np.array([np.sin(a) * np.cos(high), np.sin(high), np.cos(a) * np.cos(high)]) * width * 3.0
-        at = np.array(target) + d
-        stage.camera(stage.zup(at), stage.zup(np.array(target)), lens=108)
+        target, at, _ = frame(module, shot)
+        stage.camera(stage.zup(at), stage.zup(target), lens=LENS)
         px = int(options.get('px', 900))
         stage.shoot(os.path.join(stage.ROOT, 'podglad', f'{body.name}_{shot.replace(":", "_")}{options.get("tag", "")}.png'), (px, px), int(options.get('spp', 24)))
 

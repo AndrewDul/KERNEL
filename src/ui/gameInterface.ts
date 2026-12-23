@@ -1,6 +1,6 @@
 import type { WorldId } from '../game/chapter.js';
 import type { AfterDeath } from '../game/health.js';
-import type { ProfileName } from '../game/quality.js';
+import type { FrameLimit, ProfileName, Resolution } from '../game/quality.js';
 import { quests, type QuestId } from '../game/story/quests.js';
 import type { StoryState } from '../game/story/state.js';
 import type { Choice, Line, StoryUi, ToastTone } from '../game/story/storyUi.js';
@@ -33,6 +33,8 @@ export interface InterfaceActions {
   continueGame: () => void;
   setQuality: (name: ProfileName) => void;
   setDynamic: (isOn: boolean) => void;
+  setResolution: (resolution: Resolution) => void;
+  setFrameLimit: (limit: FrameLimit) => void;
 }
 
 /** Pełnoekranowy widok, który zasłania świat, i napisy z projektorami. */
@@ -45,6 +47,7 @@ export interface InterfaceOptions {
   /** Rozdział, z którego pochodzi mapa. */
   world: WorldId;
   quality: ProfileName;
+  frameLimit: () => FrameLimit;
   hasProgress: boolean;
   motion: MotionSetting;
   /** Otwarto, zmieniono albo zamknięto (undefined) pełnoekranowy widok. */
@@ -123,6 +126,8 @@ export class GameInterface implements StoryUi {
         newGame: () => this.actions?.newGame(),
         setQuality: (name) => this.actions?.setQuality(name),
         setDynamic: (isOn) => this.actions?.setDynamic(isOn),
+        setResolution: (resolution) => this.actions?.setResolution(resolution),
+        setFrameLimit: (limit) => this.actions?.setFrameLimit(limit),
         setArrow: (isOn) => {
           this.#sideQuest = isOn ? undefined : this.#sideQuest;
           this.#setArrow(isOn);
@@ -131,6 +136,7 @@ export class GameInterface implements StoryUi {
       },
       {
         quality: options.quality,
+        frameLimit: options.frameLimit,
         motion: options.motion,
         isArrowOn: () => this.#isArrowOn,
         isPaused: () => this.#hasStarted,

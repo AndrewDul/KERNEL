@@ -231,7 +231,7 @@ it('najdroższe efekty wyłączają się dopiero, gdy brakuje płynności', () =
   expect(new ResolutionGovernor(60, governor.step).detail).toBe('light');
 });
 
-it('gdy mniejszy obraz niczego nie przyspiesza, wraca pełny', () => {
+it('na telefonie, gdy mniejszy obraz niczego nie przyspiesza, wraca pełny', () => {
   const governor = new ResolutionGovernor(60);
   const steps: number[] = [];
   for (let i = 0; i < 30 * 40; i++) {

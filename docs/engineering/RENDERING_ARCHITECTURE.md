@@ -19,10 +19,35 @@ Nie ma podwójnego skalowania: `hardwareScalingLevel` odpowiada tylko za gęsto�
 ## Strażnik płynności
 
 `ResolutionGovernor` (`src/game/quality.ts`) mierzy okna po 1,5 s i zmienia stopień dopiero po dwóch
-wolnych z rzędu. Najpierw znika okluzja, potem rzadsze odbicia i dwie próbki MSAA, a dopiero na końcu
-rozdzielczość, nie niżej niż 62%. Do lepszego stopnia wraca po coraz dłuższym czekaniu, więc obraz nie
-pulsuje. Gdy mniejszy obraz nic nie daje, wraca pełny, bo hamuje procesor. Gracz może go wyłączyć i wtedy
-nic nie zmienia obrazu po cichu.
+wolnych z rzędu. Przerwy dłuższe niż 0,25 s (ukryta karta, wczytywanie) i sekunda po nich się nie liczą.
+Są dwa zestawy zasad, a wybiera je urządzenie (`guard`), nie profil:
+
+| Zasada | `sharp`, komputer | `smooth`, ekran dotykowy |
+| --- | --- | --- |
+| Kolejność | okluzja, potem 92% i 85% | okluzja, 2 próbki MSAA i rzadsze odbicia, potem 90% do 62% |
+| Najniżej | 85% i 4 próbki MSAA | 62% i 2 próbki MSAA |
+| Kiedy zmniejsza obraz | poniżej 75% celu | poniżej 87% celu |
+| Skok | zawsze o jeden stopień | do trzech naraz poniżej 60% celu |
+| Ocena zysku | po każdym zmniejszeniu, 4% | po czterech stopniach, 4% |
+| Procesor zajęty ponad 80% klatki | nie zmniejsza obrazu | nie sprawdza |
+| Następne uruchomienie | pełny obraz | zapamiętany stopień, o jeden lepszy |
+
+Gdy obniżka nic nie dała, wraca poprzedni obraz, a kolejna próba czeka minutę, potem dwie i cztery.
+Powrót do lepszego obrazu wymaga 8 s z płynnością co najmniej 95% celu. Jeśli po powrocie gra zaraz znów
+zwolni, następne czekanie jest dwa razy dłuższe, najwyżej dwie minuty, więc obraz nie pulsuje.
+
+Zasady `smooth` działają tak jak przed zmianą, bo obraz na iPhonie jest zatwierdzony.
+
+Gracz ma w ustawieniach trzy wybory: adaptacyjną grafikę, rozdzielczość świata (100, 90, 85, 80% albo
+automatyczną) i limit klatek. Stałej rozdzielczości strażnik nie rusza i ogranicza tylko efekty.
+Wyłączona adaptacyjna grafika zostawia profil i wybraną rozdzielczość bez zmian.
+
+### Dlaczego obraz na komputerze się psuł
+
+Poprzedni strażnik przeskakiwał po trzy stopnie, oceniał zysk dopiero na dole i schodził do 62%
+z dwiema próbkami MSAA. Na Intel Iris Xe przy 2560 × 1271 pełny obraz zajmuje karcie ponad 30 ms, więc
+schodził na sam dół i wracał najwyżej częściowo. Chrome na laptopie z dwiema kartami bierze zintegrowaną,
+gdy Windows ma dla niego „Oszczędzanie energii”. Nazwę karty podaje Studio.
 
 ## Roślinność
 
@@ -33,6 +58,11 @@ nic nie zmienia obrazu po cichu.
 | Brzegi liści | `LEAF_COVER` | krycie próbek MSAA z alfy przeliczonej na szerokość piksela |
 | Udział kęp | `climate.leafShare` | maleje płynnie z zoomem, a pozostałe kępy rosną |
 | Łąka | `flora.ts`, `plantBeds.ts` | każdy gatunek to jedno polecenie rysowania, kwadraty po 8 m |
+| Ruch wokół Pixa | `villageShader.ts`, `flora` | cała kępa przechyla się od korzeni i nie zmienia długości |
+| Sylwetka zza przeszkód | `withoutSilhouette` | rośliny oznaczają swoje piksele w szablonie, więc zarys Pixa je omija |
+
+Cienie chmur i odcienie łąki ziemia, trawa i liście liczą w wierzchołkach, bo plamy mają ponad trzy metry.
+Shader trawy nie używa `discard`: kępy w otwartym domu znikają w shaderze wierzchołków.
 
 Liście rysują się po terenie i domach, dzięki czemu zasłonięte kępy nie liczą światła. Shader głębi
 i shader koloru liczą położenie tą samą funkcją, a kolor ma 8 mm przesunięcia do kamery, bo dwa różne

@@ -6,12 +6,17 @@ import { startEngine } from './engine.js';
 import type { Game } from './game/game.js';
 import {
   loadDynamic,
+  loadFrameLimit,
   loadQuality,
+  loadResolution,
   loadStep,
   ResolutionGovernor,
   saveDynamic,
+  saveFrameLimit,
   saveQuality,
+  saveResolution,
   saveStep,
+  targetFor,
 } from './game/quality.js';
 import { newStory } from './game/story/state.js';
 import { clearChapter, loadChapter } from './game/chapter.js';
@@ -85,15 +90,21 @@ async function start(): Promise<void> {
   const running = startEngine(canvas, quality.pixelRatio, showError, () => {
     recover();
   });
-  if (quality.maxFps !== undefined) {
-    running.engine.maxFPS = quality.maxFps;
-  }
   /** Zanim powstanie zapis i menu, wystarczy wczytać stronę od nowa. */
   let recover = (): void => {
     launch(launched);
   };
-  const governor = new ResolutionGovernor(quality.targetFps, loadStep(quality.profile));
+  const governor = new ResolutionGovernor(quality.targetFps, loadStep(quality), quality.guard);
   governor.isOn = loadDynamic();
+  /** Ręcznie wybrana rozdzielczość i limit klatek mają pierwszeństwo przed strażnikiem. */
+  const applyPreferences = (): void => {
+    const resolution = loadResolution();
+    governor.fixedScale = resolution === 'auto' ? undefined : resolution;
+    const limit = loadFrameLimit(quality);
+    running.engine.maxFPS = limit === 'display' ? undefined : limit;
+    governor.targetFps = targetFor(quality, limit);
+  };
+  applyPreferences();
   const stage = new UiStage(running.engine, canvas, quality);
   let game: Game | undefined;
   /** Studio graficzne przestawia Pixa, więc wtedy gra nie zapisuje postępu. */
@@ -101,6 +112,7 @@ async function start(): Promise<void> {
   let screen: Screen | undefined;
   const ui = new GameInterface(root, state, {
     quality: quality.profile,
+    frameLimit: () => loadFrameLimit(quality),
     world: chapter.id,
     hasProgress: saved !== undefined,
     motion,
@@ -126,9 +138,9 @@ async function start(): Promise<void> {
     if (screen !== undefined) {
       stage.update(elapsed, motion.isReduced);
     } else if (game !== undefined) {
-      if (governor.update(elapsed)) {
+      if (governor.update(elapsed, running.busy)) {
         game.setDetail(governor.detail, governor.scale);
-        saveStep(quality.profile, governor.step);
+        saveStep(quality, governor.step);
       }
       game.update(elapsed);
     }
@@ -193,8 +205,17 @@ async function start(): Promise<void> {
     setDynamic: (isOn) => {
       saveDynamic(isOn);
       governor.isOn = isOn;
-      saveStep(quality.profile, governor.step);
+      saveStep(quality, governor.step);
       game?.setDetail(governor.detail, governor.scale);
+    },
+    setResolution: (resolution) => {
+      saveResolution(resolution);
+      applyPreferences();
+      game?.setDetail(governor.detail, governor.scale);
+    },
+    setFrameLimit: (limit) => {
+      saveFrameLimit(limit);
+      applyPreferences();
     },
     setQuality: (name) => {
       saveQuality(name);

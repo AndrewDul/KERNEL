@@ -1,4 +1,13 @@
-import { loadDynamic, PROFILE_NAMES, type ProfileName } from '../game/quality.js';
+import {
+  FRAME_LIMITS,
+  loadDynamic,
+  loadResolution,
+  PROFILE_NAMES,
+  RESOLUTIONS,
+  type FrameLimit,
+  type ProfileName,
+  type Resolution,
+} from '../game/quality.js';
 import { language, onLanguageChange, setLanguage, t, type TextKey } from '../i18n/index.js';
 import { button, create, moveFocus, setText } from './dom.js';
 import { addArrowKeys, holoButton, INK, setHoloText } from './holo.js';
@@ -11,6 +20,8 @@ export interface MenuActions {
   newGame: () => void;
   setQuality: (name: ProfileName) => void;
   setDynamic: (isOn: boolean) => void;
+  setResolution: (resolution: Resolution) => void;
+  setFrameLimit: (limit: FrameLimit) => void;
   setArrow: (isOn: boolean) => void;
   /** Widok albo zestaw napisów się zmienił. */
   onChange: () => void;
@@ -18,6 +29,7 @@ export interface MenuActions {
 
 export interface MenuState {
   quality: ProfileName;
+  frameLimit: () => FrameLimit;
   motion: MotionSetting;
   isArrowOn: () => boolean;
   /** Pod menu czeka wstrzymana gra. */
@@ -233,6 +245,32 @@ export class Menu {
         }),
       ),
       setText(create('p', 'pane-note'), 'settings.dynamicNote'),
+      setting(
+        'settings.resolution',
+        [...RESOLUTIONS, 'auto' as const].map((value) =>
+          option(
+            value === 'auto' ? t('settings.auto') : `${String(value * 100)}%`,
+            value === loadResolution(),
+            () => {
+              this.#actions.setResolution(value);
+              redraw();
+            },
+          ),
+        ),
+      ),
+      setting(
+        'settings.frameLimit',
+        FRAME_LIMITS.map((value) =>
+          option(
+            value === 'display' ? t('settings.display') : `${String(value)} FPS`,
+            value === this.#state.frameLimit(),
+            () => {
+              this.#actions.setFrameLimit(value);
+              redraw();
+            },
+          ),
+        ),
+      ),
       setting(
         'settings.motion',
         onOff(motion.isReduced, (isOn) => {

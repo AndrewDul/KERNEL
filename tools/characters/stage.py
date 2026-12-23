@@ -16,7 +16,11 @@ def zup(p):
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    s = bpy.context.scene
+    return engine(bpy.context.scene)
+
+
+def engine(s):
+    """Silnik rysujący. Domyślnie Cycles na procesorze, tak jak powstały gotowe postacie."""
     s.render.engine = 'CYCLES'
     s.cycles.device = 'CPU'
     if os.environ.get('SZYBKO') == '1':

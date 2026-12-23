@@ -57,8 +57,10 @@ export function createMaterials(
     solid: make('bryły', 'solid'),
     tree: make('drzewa', 'solid', ['V_TREE']),
     leaf: plainMaterial(createLeafMaterial(scene, climate, leaves)),
-    flora: plainMaterial(
-      createVillageMaterial('rośliny', scene, climate, { kind: 'flora', samplers: {} }),
+    flora: withoutSilhouette(
+      plainMaterial(
+        createVillageMaterial('rośliny', scene, climate, { kind: 'flora', samplers: {} }),
+      ),
     ),
     terrain: plainMaterial(
       createVillageMaterial('ziemia', scene, climate, {
@@ -68,6 +70,18 @@ export function createMaterials(
       }),
     ),
   };
+}
+
+/**
+ * Źdźbła przed postacią zasłaniają ją zwyczajnie, bez świecącego zarysu, który pokazuje ją za
+ * domami i drzewami. Zarys omija piksele z wartością 1 w szablonie.
+ */
+function withoutSilhouette(material: Material): Material {
+  material.stencil.enabled = true;
+  material.stencil.func = Constants.ALWAYS;
+  material.stencil.funcRef = 1;
+  material.stencil.opStencilDepthPass = Constants.REPLACE;
+  return material;
 }
 
 /** Typy Babylona składają PBRMaterial z domieszek, więc przynależność do Material sprawdza kod. */

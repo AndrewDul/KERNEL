@@ -6,6 +6,7 @@ import { hourOf } from '../../game/daytime/worldClock.js';
 import { runBenchmark, type PlanName, type Report } from './benchmark.js';
 import { FrameMeter } from './frameMeter.js';
 import { moveTo, PLACES, ZOOMS } from './places.js';
+import { Recorder } from './recorder.js';
 import {
   compareReports,
   describeReport,
@@ -53,8 +54,10 @@ export class Studio {
   readonly #root = document.createElement('section');
   readonly #facts = document.createElement('pre');
   readonly #output = document.createElement('pre');
-  readonly #meter: FrameMeter;
+  readonly meter: FrameMeter;
   readonly #source: StudioSource;
+  /** Historia jakości od początku gry. */
+  readonly recorder: Recorder;
   readonly #defaults: Defaults;
   readonly #controls: (() => void)[] = [];
   readonly #events: string[] = [];
@@ -69,7 +72,10 @@ export class Studio {
 
   constructor(source: StudioSource) {
     this.#source = source;
-    this.#meter = new FrameMeter(source.running.engine);
+    this.meter = new FrameMeter(source.running.engine);
+    this.meter.watch(source.game.inspect().scene);
+    this.meter.isOn = true;
+    this.recorder = new Recorder(source, this.meter);
     this.#defaults = {
       samples: source.quality.msaa,
       shadowSize: villageTools()?.light.shadowSize,
@@ -118,8 +124,7 @@ export class Studio {
 
   toggle(isOpen = this.#root.hidden === true): void {
     this.#root.hidden = !isOpen;
-    this.#meter.isOn = isOpen || this.#isRunning;
-    this.#meter.watch(this.#source.game.inspect().scene);
+    this.meter.watch(this.#source.game.inspect().scene);
   }
 
   /** Zdarzenia, które tłumaczą skoki czasu klatki: wczytania sektorów i stopnie automatu. */
@@ -138,6 +143,7 @@ export class Studio {
   }
 
   #log(text: string): void {
+    this.recorder.note(text);
     this.#events.push(`${(performance.now() / 1000).toFixed(1)} s ${text}`);
     if (this.#events.length > 4) {
       this.#events.shift();
@@ -149,11 +155,11 @@ export class Studio {
     const { running, governor, quality, game } = this.#source;
     const { engine } = running;
     const { scene, postProcessing, lod } = game.inspect();
-    this.#meter.watch(scene);
-    const { frame, gpu, drawCalls } = this.#meter.live();
+    this.meter.watch(scene);
+    const { frame, gpu, drawCalls } = this.meter.live();
     const { width, height, samples, hasFxaa, hasOcclusion, scale } = postProcessing.state;
     const canvas = engine.getRenderingCanvas();
-    const { textures, texturesMB, heapMB } = this.#meter.memory();
+    const { textures, texturesMB, heapMB } = this.meter.memory();
     const village = villageTools();
     const facts: Record<string, string | number | boolean> = {
       'klatki/s': Math.round(frame?.fps ?? 0),
@@ -220,8 +226,8 @@ export class Studio {
     this.hasMoved = true;
     const ui = document.querySelector<HTMLElement>('#ui');
     const { scene } = this.#source.game.inspect();
-    this.#meter.watch(scene);
-    this.#meter.isOn = true;
+    this.meter.watch(scene);
+    this.meter.isOn = true;
     this.#lowestStep = this.#source.governor.step;
     const wasOpen = !this.#root.hidden;
     this.#root.hidden = true;
@@ -235,7 +241,7 @@ export class Studio {
     try {
       const report = await runBenchmark({
         tools: village,
-        meter: this.#meter,
+        meter: this.meter,
         plan,
         describe: () => this.#describe(),
         lowestStep: () => this.#lowestStep,
@@ -279,7 +285,7 @@ export class Studio {
         touch: navigator.maxTouchPoints > 0,
         screen: `${String(window.innerWidth)}×${String(window.innerHeight)}`,
         pixelRatio: window.devicePixelRatio,
-        gpuTimer: this.#meter.hasGpuTimer,
+        gpuTimer: this.meter.hasGpuTimer,
       },
       image: {
         profile: quality.profile,
@@ -378,6 +384,17 @@ export class Studio {
         before === undefined || after === undefined
           ? 'Do porównania potrzeba dwóch wyników.'
           : compareReports(before, after);
+    });
+    this.#button(section, 'Historia jakości', () => {
+      this.#output.textContent = this.recorder.describe();
+    });
+    this.#button(section, 'Zapisz historię', () => {
+      const history = this.recorder.read();
+      const day = history.date.slice(0, 16).replaceAll(':', '-');
+      this.#save(
+        `kernel-historia-${history.profile}-${day}.json`,
+        new Blob([JSON.stringify(history)], { type: 'application/json' }),
+      );
     });
     this.#button(section, 'Zrzut ekranu', () => {
       this.#screenshot();

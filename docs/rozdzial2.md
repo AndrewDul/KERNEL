@@ -34,7 +34,7 @@ Wymiary i lista miejsc są w `MAP_SHEETS` (`src/ui/map/projection.ts`).
 ## Wygląd: wieś wewnątrz systemu
 
 Ściany są zbudowane z zer i jedynek albo z płyt drukowanych, dachówki to klawisze, układy, pamięci RAM
-i procesory, kominy to radiatory. Drzewa i płoty są ze splecionych kabli, ścieżki z układów scalonych,
+i procesory, kominy to radiatory. Drzewa i płoty są ze splecionych kabli, a ścieżki są z ubitej ziemi,
 a w rzece i studni płyną zera i jedynki. Kształty są w `digital.py` i `circuits.py`.
 
 ## Jakość obrazu
@@ -47,7 +47,7 @@ a w rzece i studni płyną zera i jedynki. Kształty są w `digital.py` i `circu
   4 GB pamięci RTX i prawie nic nie poprawia. TAA odpadło bez próby w grze: rośliny ciągle się
   ruszają, a silnik nie ma tu wektorów ruchu, więc zostawiałoby smugi.
 - `ResolutionGovernor` (`quality.ts`) najpierw wyłącza SSAO, a dopiero potem zmniejsza obraz. Gracz
-  może go wyłączyć w ustawieniach: „Dynamiczna rozdzielczość”.
+  może go wyłączyć w ustawieniach: „Adaptacyjna grafika”.
 - F8 w wersji deweloperskiej otwiera studio graficzne (`src/dev/studio`): pomiary, przełączniki efektów,
   benchmark i raport. Opis: [GRAPHICS_TESTING.md](engineering/GRAPHICS_TESTING.md), a budowa obrazu:
   [RENDERING_ARCHITECTURE.md](engineering/RENDERING_ARCHITECTURE.md).
@@ -189,9 +189,6 @@ Rozmiary to pliki `.glb.gz` w kB.
 | glaz_2 | 972 | 300 | 192 | Solid | 13 / 5 / 3 |
 | glaz_3 | 3120 | 1068 | 540 | Solid | 39 / 15 / 8 |
 | gniazdo | 2498 | 1146 | 681 | Solid | 37 / 18 / 11 |
-| godnik_0 | 34 | 14 | 2 | Solid | 1 / 0 / 0 |
-| godnik_1 | 42 | 26 | 2 | Solid | 1 / 1 / 0 |
-| godnik_2 | 38 | 14 | 2 | Solid | 1 / 0 / 0 |
 | grusza_0 | 13806 | 5664 | 1264 | Leaf, Solid | 169 / 76 / 20 |
 | grzyby_0 | 739 | 602 | 306 | Solid | 12 / 10 / 5 |
 | jablon_0 | 13898 | 5592 | 1136 | Leaf, Solid | 166 / 73 / 18 |

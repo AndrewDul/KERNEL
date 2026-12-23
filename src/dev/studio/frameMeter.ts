@@ -140,6 +140,11 @@ export class FrameMeter {
     };
   }
 
+  /** Shadery skompilowane od włączenia pomiaru. */
+  get shaderCount(): number {
+    return this.#tools.shaderCompilationTimeCounter.count;
+  }
+
   /** Ostatnie dwie sekundy, do podglądu na żywo. */
   live(): { frame: FrameStatistics | undefined; gpu: number | null; drawCalls: number } {
     return {

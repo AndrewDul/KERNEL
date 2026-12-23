@@ -15,6 +15,27 @@ Kod leży w `src/dev/studio`. Wersja dla graczy (`npm.cmd run build`) go nie zaw
 Gdy studio przestawi Pixa, gra przestaje zapisywać postęp do odświeżenia strony. Z konsoli:
 `kernelStudio.read()`, `kernelStudio.set({ … })`, `await kernelStudio.benchmark('szybki')`.
 
+## Historia jakości
+
+Studio (F8) zapisuje od początku gry jeden wpis na 5 s: płynność, medianę, P95 i P99 klatki, czas
+procesora i karty, stopień strażnika, rozmiary obrazu, efekty, cienie, siatki, tekstury, pamięć, sektory
+i rośliny. Osobno zapisuje każdą automatyczną zmianę jakości z powodem i płynnością przed i po, zmiany
+rozmiaru obrazu oraz ukrycie karty. Mieści dwie godziny.
+
+- „Historia jakości” pokazuje podsumowanie i ostatnie zmiany.
+- „Zapisz historię” zapisuje plik JSON. Gdy obraz się popsuje, wystarczy ten plik.
+
+W konsoli to samo daje `kernelStudio.recorder.read()`.
+
+Przeglądarka pozwala na jeden pomiar czasu karty naraz. Własny skrypt nie może więc zaczynać
+`TIME_ELAPSED_EXT`, tylko powinien czytać `kernelStudio.meter.live().gpu`.
+
+## Testy strażnika
+
+`tests/governor.test.ts` odtwarza bez przeglądarki równą grę, zacięcia, wolny procesor, wolną kartę,
+obniżkę bez zysku, powrót, wahania na granicy, ukrytą kartę, stałą rozdzielczość, wyłączony automat
+i ponowne uruchomienie. `tests/input.test.ts` pilnuje zasad telefonu.
+
 ## Pomiar na telefonie
 
 1. Komputer i telefon muszą być w tej samej sieci Wi-Fi.

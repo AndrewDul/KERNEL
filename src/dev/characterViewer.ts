@@ -190,6 +190,9 @@ export async function openCharacterViewer(canvas: HTMLCanvasElement): Promise<vo
   const aspect = (): number => engine.getRenderWidth() / engine.getRenderHeight();
   const rig = new CameraRig(scene, new Vector3(0, 1, 0), aspect());
   const look = lookOf(sky, { ...DAY_LOOK, bloom: { ...DAY_LOOK.bloom } });
+  if (search.get('barwy') === 'zatwierdzone') {
+    look.tones = APPROVED_TONES;
+  }
   const processing = createPostProcessing(scene, rig.camera, quality, rig.view, look);
 
   const counts = new SceneInstrumentation(scene);
@@ -495,6 +498,12 @@ function studio(sky: SkyState): void {
   sky.ambientColor = [0.9, 0.93, 1];
   sky.ambientIntensity = 0.55;
 }
+
+/**
+ * Mapowanie tonów, w którym zatwierdzono Echo, Szóstkę i Hosta. Wieś ma dziś neutralne, więc bez
+ * tego parametru barwy w podglądzie są takie jak w grze, a nie jak na zdjęciach wzorcowych.
+ */
+const APPROVED_TONES = 'aces';
 
 const STUDIO_LOOK = {
   clearColor: new Color4(0.16, 0.18, 0.22, 1),
