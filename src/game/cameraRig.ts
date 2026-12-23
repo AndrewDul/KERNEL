@@ -24,6 +24,8 @@ export interface WorldBounds {
 const BIN_BOUNDS: WorldBounds = { limit: 124.5 - 1, floor: -3 };
 
 const DISTANCE = 170;
+/** Głębokość widzenia kamery w metrach. */
+export const DEPTH_RANGE = DISTANCE * 2 - 1;
 const FOLLOW_RATE = 7;
 const ZOOM_RATE = 9;
 const FRAME_RATE = 3;

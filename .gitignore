@@ -1,6 +1,7 @@
 # Zależności i wyniki kompilacji
 node_modules/
 dist/
+dist-bench/
 coverage/
 *.tsbuildinfo
 

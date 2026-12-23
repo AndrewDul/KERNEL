@@ -4,79 +4,196 @@ import { ColorCurves } from '@babylonjs/core/Materials/colorCurves.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration.js';
 import { Color4 } from '@babylonjs/core/Maths/math.color.js';
+import { Vector2 } from '@babylonjs/core/Maths/math.vector.js';
+import { BlurPostProcess } from '@babylonjs/core/PostProcesses/blurPostProcess.js';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
-import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
-import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent.js';
+import '@babylonjs/core/PostProcesses/postProcessManager.js';
+import '@babylonjs/core/Shaders/ShadersInclude/helperFunctions.js';
+import '@babylonjs/core/Shaders/ShadersInclude/imageProcessingDeclaration.js';
+import '@babylonjs/core/Shaders/ShadersInclude/imageProcessingFunctions.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import type { Detail, Quality } from './quality.js';
 import type { ViewArea } from './view.js';
 
+/** Alfa liścia w obrazie sceny. Okluzja pomija takie piksele, także na wygładzonych brzegach. */
+export const NO_OCCLUSION = 4000;
+
 /**
  * Okluzja otoczenia dla kamery ortogonalnej. Głębię zapisują materiały w kanale alfa,
- * więc okluzja widzi dokładnie to samo co obraz, także dachy w trakcie znikania.
+ * więc okluzja widzi dokładnie to samo co obraz, także dachy w trakcie znikania. Liczy się w
+ * połowie rozdzielczości, a obok niej zostaje głębia, według której wygładza ją składanie.
  */
 Effect.ShadersStore['kernelOcclusionFragmentShader'] = `
 precision highp float;
 varying vec2 vUV;
+uniform sampler2D sceneSampler;
 uniform sampler2D textureSampler;
 uniform vec2 size;    // wymiary kadru w metrach
 uniform vec2 texel;
 const float RADIUS = 0.6;
 const int SAMPLES = 12;
 
-vec3 at(vec2 uv){ return vec3((uv - 0.5) * size, -texture2D(textureSampler, uv).a); }
+float deep(vec2 uv){ return texture2D(sceneSampler, uv).a; }
+vec3 at(vec2 uv){ return vec3((uv - 0.5) * size, -deep(uv)); }
 
 void main(){
-  vec4 color = texture2D(textureSampler, vUV);
-  vec3 p = at(vUV);
-  vec3 r = at(vUV + vec2(texel.x, 0.0)) - p;
-  vec3 l = p - at(vUV - vec2(texel.x, 0.0));
-  vec3 t = at(vUV + vec2(0.0, texel.y)) - p;
-  vec3 b = p - at(vUV - vec2(0.0, texel.y));
+  vec2 here = (floor(vUV / texel) + 0.5) * texel;
+  vec3 p = at(here);
+  if (-p.z > 90.0) { gl_FragColor = vec4(1.0, -p.z, 0.0, 1.0); return; }
+  vec3 r = at(here + vec2(texel.x, 0.0)) - p;
+  vec3 l = p - at(here - vec2(texel.x, 0.0));
+  vec3 t = at(here + vec2(0.0, texel.y)) - p;
+  vec3 b = p - at(here - vec2(0.0, texel.y));
   vec3 normal = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
   float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float occlusion = 0.0;
-  // Liście zapisują w alfa krycie zamiast głębi. Własną okluzję mają już w modelu.
-  if (color.a > 90.0) { gl_FragColor = vec4(color.rgb, 1.0); return; }
   for (int i = 0; i < SAMPLES; i++) {
     float angle = (float(i) + noise) * 2.39996;
     float reach = sqrt((float(i) + 0.5) / float(SAMPLES)) * RADIUS;
-    vec3 v = at(vUV + vec2(cos(angle), sin(angle)) * reach / size) - p;
+    vec3 v = at(here + vec2(cos(angle), sin(angle)) * reach / size) - p;
     float distance2 = dot(v, v);
     float falloff = max(0.0, 1.0 - distance2 / (RADIUS * RADIUS * 2.0));
     occlusion += max(0.0, dot(normal, v) / sqrt(distance2 + 0.0001) - 0.15) * falloff;
   }
-  gl_FragColor = vec4(color.rgb, clamp(1.0 - occlusion * 2.3 / float(SAMPLES), 0.0, 1.0));
+  gl_FragColor = vec4(clamp(1.0 - occlusion * 2.3 / float(SAMPLES), 0.0, 1.0), -p.z, 0.0, 1.0);
 }`;
 
-Effect.ShadersStore['kernelOcclusionBlurFragmentShader'] = `
+/** Jasne miejsca obrazu, z których powstaje poświata. */
+Effect.ShadersStore['kernelGlareFragmentShader'] = `
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D textureSampler;
+uniform sampler2D sceneSampler;
+uniform float threshold;
+uniform float exposure;
+void main(){
+  vec3 color = min(texture2D(sceneSampler, vUV).rgb, vec3(24.0));
+  float luma = dot(color, vec3(0.2126, 0.7152, 0.0722)) * exposure;
+  // Miękki próg: mały jasny punkt w ruchu nie zapala się i nie gaśnie skokiem.
+  gl_FragColor = vec4(color * smoothstep(threshold * 0.85, threshold * 1.15, luma), 1.0);
+}`;
+
+/** Składa obraz: scena, okluzja i poświata, a potem naświetlenie, mapowanie tonów i barwy. */
+Effect.ShadersStore['kernelComposeFragmentShader'] = `
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D textureSampler;   // poświata
+uniform sampler2D sceneSampler;
+uniform sampler2D occlusionSampler;
+uniform vec4 blend;                 // teksel okluzji, jej siła, siła poświaty
+#include<imageProcessingDeclaration>
+#include<helperFunctions>
+#include<imageProcessingFunctions>
+
+float shade(float depth){
+  float sum = 0.0;
+  float total = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 side = vec2(float(i & 1) * 2.0 - 1.0, float(i >> 1) * 2.0 - 1.0);
+    vec2 near = texture2D(occlusionSampler, vUV + side * blend.xy).rg;
+    // Cień z innej głębi nie przechodzi przez krawędź, więc wokół postaci nie ma poświaty.
+    float weight = 1.0 / (0.08 + abs(near.g - depth));
+    sum += near.r * weight;
+    total += weight;
+  }
+  return sum / total;
+}
+
+void main(){
+  vec4 result = texture2D(sceneSampler, vUV);
+  if (blend.z > 0.0 && result.a < 90.0) {
+    // Świecące powierzchnie nie ciemnieją w zakamarkach.
+    float light = max(result.r, max(result.g, result.b));
+    float open = mix(shade(result.a), 1.0, smoothstep(0.5, 1.6, light));
+    result.rgb *= mix(1.0, open, blend.z);
+  }
+  result.rgb = max(result.rgb + texture2D(textureSampler, vUV).rgb * blend.w, vec3(0.0));
+  gl_FragColor = vec4(applyImageProcessing(vec4(result.rgb, 1.0)).rgb, 1.0);
+}`;
+
+/**
+ * Ostatni krok, już w pełnej rozdzielczości płótna. Wygładza schodki, które zostały po
+ * próbkowaniu, powiększa obraz i wyostrza go zależnie od miejscowego kontrastu, więc krawędzie
+ * nie dostają obwódek. Ziarno mniejsze niż jeden odcień usuwa pasy na gładkich przejściach.
+ */
+Effect.ShadersStore['kernelFinishFragmentShader'] = `
 precision highp float;
 varying vec2 vUV;
 uniform sampler2D textureSampler;
 uniform vec2 texel;
+uniform vec2 strength;  // wygładzanie, wyostrzanie
+float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 at(vec2 shift){ return texture2D(textureSampler, vUV + shift * texel).rgb; }
 void main(){
-  vec3 color = texture2D(textureSampler, vUV).rgb;
-  float occlusion = 0.0;
-  for (int y = -1; y < 3; y++) {
-    for (int x = -1; x < 3; x++) {
-      occlusion += texture2D(textureSampler, vUV + (vec2(float(x), float(y)) - 0.5) * texel).a;
-    }
+  vec3 c = at(vec2(0.0));
+  vec3 n = at(vec2(0.0, 1.0)), s = at(vec2(0.0, -1.0));
+  vec3 e = at(vec2(1.0, 0.0)), w = at(vec2(-1.0, 0.0));
+  float m = luma(c), a = luma(n), b = luma(s), r = luma(e), l = luma(w);
+  float low = min(m, min(min(a, b), min(r, l)));
+  float high = max(m, max(max(a, b), max(r, l)));
+  float range = high - low;
+  vec3 color = c;
+  if (strength.x > 0.0 && range > max(0.055, high * 0.16)) {
+    // Kierunek krawędzi, jak w FXAA: uśrednia się wzdłuż niej, a nie w poprzek.
+    float nw = luma(at(vec2(-0.5, 0.5))), ne = luma(at(vec2(0.5, 0.5)));
+    float sw = luma(at(vec2(-0.5, -0.5))), se = luma(at(vec2(0.5, -0.5)));
+    vec2 way = vec2((nw + ne) - (sw + se), (sw + nw) - (se + ne));
+    way.x = -way.x;
+    float least = 1.0 / (min(abs(way.x), abs(way.y)) + max((nw + ne + sw + se) * 0.03125, 0.0078));
+    way = clamp(way * least, -6.0, 6.0);
+    vec3 near = 0.5 * (at(way * -0.16667) + at(way * 0.16667));
+    vec3 wide = near * 0.5 + 0.25 * (at(way * -0.5) + at(way * 0.5));
+    float far = luma(wide);
+    color = mix(c, far < low || far > high ? near : wide, strength.x);
   }
-  occlusion /= 16.0;
-  // Świecące powierzchnie nie ciemnieją w zakamarkach.
-  float light = max(color.r, max(color.g, color.b));
-  gl_FragColor = vec4(color * mix(occlusion, 1.0, smoothstep(0.5, 1.6, light)), 1.0);
+  vec3 least = min(c, min(min(n, s), min(e, w)));
+  vec3 most = max(c, max(max(n, s), max(e, w)));
+  vec3 room = sqrt(clamp(min(least, 1.0 - most) / max(most, vec3(0.004)), 0.0, 1.0));
+  float amount = -0.2 * strength.y * dot(room, vec3(0.3, 0.6, 0.1));
+  color = clamp((color + (n + s + e + w) * amount) / (1.0 + 4.0 * amount), 0.0, 1.0);
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  gl_FragColor = vec4(color + (grain - 0.5) / 255.0, 1.0);
 }`;
 
+/** Rzeczywisty stan obróbki obrazu, do narzędzi i pomiarów. */
+export interface ImageState {
+  samples: number;
+  hasFxaa: boolean;
+  hasOcclusion: boolean;
+  sharpness: number;
+  /** Wymiary, w których rysuje się świat, i ich stosunek do płótna. */
+  width: number;
+  height: number;
+  scale: number;
+}
+
+/** Ręczne poprawki z narzędzi deweloperskich, dodawane do nastroju pory dnia. */
+export interface Grade {
+  exposure: number;
+  contrast: number;
+  saturation: number;
+  bloom: number;
+}
+
 export interface PostProcessing {
-  /** Bez pełnego obrazu znika okluzja, a w `light` także wielokrotne próbkowanie. FXAA zostaje. */
-  setDetail: (detail: Detail) => void;
-  /** Rzeczywisty stan obróbki obrazu, do panelu diagnostycznego. */
-  readonly state: { samples: number; hasFxaa: boolean; hasOcclusion: boolean };
-  /** Porównanie metod wygładzania w panelu diagnostycznym. */
-  setAntialiasing: (samples: number, hasFxaa: boolean) => void;
-  /** Płynnie zmieniane naświetlenie i barwy. Drobne różnice są pomijane. */
+  /**
+   * `clean` wyłącza okluzję, a `light` zostawia dwie próbki na krawędziach. `scale` to ułamek
+   * rozdzielczości świata. Płótno i napisy zostają ostre.
+   */
+  setDetail: (detail: Detail, scale?: number) => void;
+  readonly state: ImageState;
+  /** Porównanie metod wygładzania w narzędziach deweloperskich. */
+  setAntialiasing: (samples: number, hasFxaa: boolean, sharpness?: number) => void;
+  /** Płynnie zmieniane naświetlenie i barwy. */
   setLook: (look: ImageLook) => void;
+  readonly grade: Grade;
+  /**
+   * Oddalenie kamery od 0 do 1. Z daleka szczegóły są mniejsze od piksela, więc wyostrzanie
+   * tylko wzmacniałoby ich migotanie w ruchu.
+   */
+  calm: number;
+  /** Udział rozdzielczości płótna wynikający z samego profilu, bez chwilowych ograniczeń. */
+  readonly baseScale: number;
 }
 
 /** Naświetlenie i barwy obrazu. Każdy rozdział ma własny nastrój. */
@@ -89,6 +206,8 @@ export interface ImageLook {
   saturation: number;
   shadows: { hue: number; density: number };
   highlights: { hue: number; density: number };
+  /** `neutral` zachowuje barwy słonecznego dnia, a filmowe `aces` pasuje do nocy w Koszu. */
+  tones?: 'aces' | 'neutral';
 }
 
 /** Deszczowa noc The Bin: chłodne cienie i lekko ciepłe światła, jak w kolorowaniu filmowym. */
@@ -103,7 +222,18 @@ export const NIGHT_LOOK: ImageLook = {
   highlights: { hue: 28, density: 12 },
 };
 
-/** Okluzja otoczenia, poświata, mapowanie tonów, filmowa korekcja barw i wygładzanie krawędzi. */
+const BLOOM_KERNEL = 56;
+const SHARPNESS = 0.45;
+
+/** Silnik czyta ten ułamek przy każdej klatce, ale nie daje do niego publicznego dostępu. */
+function setRatio(process: PostProcess, ratio: number): void {
+  (process as unknown as { _options: number })._options = ratio;
+}
+
+/**
+ * Okluzja otoczenia, poświata, mapowanie tonów, filmowa korekcja barw, wygładzanie krawędzi i
+ * wyostrzanie. Świat rysuje się w rozdzielczości profilu, a ostatni krok w pełnej.
+ */
 export function createPostProcessing(
   scene: Scene,
   camera: Camera,
@@ -114,137 +244,245 @@ export function createPostProcessing(
   const engine = scene.getEngine();
   scene.clearColor = look.clearColor;
   let samples = quality.msaa;
+  let hasFxaa = true;
+  let sharpness = SHARPNESS;
+  let calm = 0;
+  let detail: Detail = 'full';
+  let wantedScale = 1;
+  let hasOcclusion = quality.ambientOcclusion;
+  const grade: Grade = { exposure: 1, contrast: 0, saturation: 0, bloom: 1 };
 
-  const effects: PostProcess[] = [];
-  if (quality.ambientOcclusion) {
-    const create = (name: string, fragment: string, uniforms: string[]): PostProcess =>
-      new PostProcess(
-        name,
-        fragment,
-        uniforms,
-        null,
-        1,
-        camera,
-        Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
-        engine,
-        false,
-        null,
-        Constants.TEXTURETYPE_HALF_FLOAT,
-      );
-    const occlusion = create('occlusion', 'kernelOcclusion', ['size', 'texel']);
-    occlusion.samples = samples;
-    occlusion.onApply = (effect) => {
-      effect.setFloat2('size', view.halfWidth * 2, view.halfHeight * 2);
-      effect.setFloat2('texel', 1 / occlusion.width, 1 / occlusion.height);
-    };
-    const blur = create('occlusion blur', 'kernelOcclusionBlur', ['texel']);
-    blur.onApply = (effect) => {
-      effect.setFloat2('texel', 1 / blur.width, 1 / blur.height);
-    };
-    effects.push(occlusion, blur);
-  }
-
-  const pipeline = new DefaultRenderingPipeline('film', true, scene, [camera]);
-  if (!quality.ambientOcclusion) {
-    pipeline.samples = quality.msaa;
-  }
-  pipeline.fxaaEnabled = true;
-  pipeline.bloomEnabled = true;
-  pipeline.bloomThreshold = look.bloom.threshold;
-  pipeline.bloomWeight = look.bloom.weight;
-  pipeline.bloomKernel = 56;
-  pipeline.bloomScale = quality.bloomScale;
-
-  pipeline.imageProcessingEnabled = true;
-  const image = pipeline.imageProcessing;
+  const image = new ImageProcessingConfiguration();
   image.toneMappingEnabled = true;
-  image.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
   image.exposure = look.exposure;
   image.contrast = look.contrast;
   image.vignetteEnabled = true;
   image.vignetteWeight = look.vignette;
   image.vignetteStretch = 0.4;
   image.vignetteColor = new Color4(0.01, 0.015, 0.04, 0);
-  image.vignetteBlendMode = ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
   const curves = new ColorCurves();
-  curves.globalSaturation = look.saturation;
   curves.shadowsHue = look.shadows.hue;
-  curves.shadowsDensity = look.shadows.density;
   curves.highlightsHue = look.highlights.hue;
-  curves.highlightsDensity = look.highlights.density;
   image.colorCurvesEnabled = true;
   image.colorCurves = curves;
+  // Materiały oddają liniowe światło, bo obraz naświetla dopiero składanie.
+  scene.imageProcessingConfiguration.applyByPostProcess = true;
+  let glow = look.bloom;
 
-  /** Ustawienie wartości przelicza efekt, więc robią to tylko zauważalne zmiany. */
-  const isNew = (before: number, after: number): boolean =>
-    Math.abs(before - after) > 0.002 * Math.max(0.05, Math.abs(after));
+  const make = (
+    name: string,
+    fragment: string,
+    uniforms: string[],
+    samplers: string[],
+    type: number,
+    defines: string | null = null,
+  ): PostProcess =>
+    new PostProcess(name, fragment, {
+      uniforms,
+      samplers,
+      size: 1,
+      camera,
+      samplingMode: Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
+      engine,
+      textureType: type,
+      defines,
+    });
+  const half = Constants.TEXTURETYPE_HALF_FLOAT;
+  const occlusion = make(
+    'okluzja',
+    'kernelOcclusion',
+    ['size', 'texel'],
+    ['sceneSampler'],
+    half,
+  );
+  const glare = make(
+    'jasne miejsca',
+    'kernelGlare',
+    ['threshold', 'exposure'],
+    ['sceneSampler'],
+    half,
+  );
+  const kernel = BLOOM_KERNEL * quality.bloomScale;
+  const [blurX, blurY] = [new Vector2(1, 0), new Vector2(0, 1)].map(
+    (direction, index) =>
+      new BlurPostProcess(
+        `poświata ${String(index)}`,
+        direction,
+        kernel,
+        quality.bloomScale,
+        camera,
+        Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
+        engine,
+        false,
+        half,
+      ),
+  ) as [BlurPostProcess, BlurPostProcess];
+  const compose = make(
+    'składanie',
+    'kernelCompose',
+    [
+      'blend',
+      'exposureLinear',
+      'contrast',
+      'vInverseScreenSize',
+      'vignetteSettings1',
+      'vignetteSettings2',
+      'vCameraColorCurveNegative',
+      'vCameraColorCurveNeutral',
+      'vCameraColorCurvePositive',
+    ],
+    ['sceneSampler', 'occlusionSampler'],
+    half,
+    [
+      '#define IMAGEPROCESSING',
+      '#define EXPOSURE',
+      '#define CONTRAST',
+      '#define VIGNETTE',
+      '#define VIGNETTEBLENDMODEMULTIPLY',
+      '#define COLORCURVES',
+      `#define TONEMAPPING ${look.tones === 'neutral' ? '3' : '2'}`,
+    ].join('\n'),
+  );
+  const finish = make(
+    'wykończenie',
+    'kernelFinish',
+    ['texel', 'strength'],
+    [],
+    Constants.TEXTURETYPE_UNSIGNED_BYTE,
+  );
+
+  /** Efekt, do którego obrazu rysuje się scena. */
+  const first = (): PostProcess => (hasOcclusion ? occlusion : glare);
+  occlusion.onApply = (effect) => {
+    effect.setTextureFromPostProcess('sceneSampler', occlusion);
+    effect.setFloat2('size', view.halfWidth * 2, view.halfHeight * 2);
+    effect.setFloat2('texel', 1 / occlusion.width, 1 / occlusion.height);
+  };
+  glare.onApply = (effect) => {
+    effect.setTextureFromPostProcess('sceneSampler', first());
+    effect.setFloat('threshold', glow.threshold);
+    effect.setFloat('exposure', image.exposure);
+  };
+  compose.onApply = (effect) => {
+    effect.setTextureFromPostProcess('sceneSampler', first());
+    // Bez okluzji pod tą nazwą stoi poświata, bo próbnik nie może zostać pusty.
+    effect.setTextureFromPostProcess('occlusionSampler', hasOcclusion ? glare : compose);
+    effect.setFloat4(
+      'blend',
+      1 / glare.width,
+      1 / glare.height,
+      hasOcclusion ? 1 : 0,
+      glow.weight * grade.bloom,
+    );
+    image.outputTextureWidth = finish.width;
+    image.outputTextureHeight = finish.height;
+    image.bind(effect);
+  };
+  finish.onApply = (effect) => {
+    effect.setFloat2('texel', 1 / finish.width, 1 / finish.height);
+    // Powiększony obraz potrzebuje więcej ostrości.
+    const lost = 1 - finish.width / Math.max(1, engine.getRenderWidth(true));
+    effect.setFloat2(
+      'strength',
+      hasFxaa ? (samples > 1 ? 0.75 : 1) : 0,
+      sharpness * (1 + lost) * (1 - calm * 0.85),
+    );
+  };
+
+  /** Udział wynikający z budżetu pikseli profilu. */
+  const baseScale = (): number => {
+    const pixels = engine.getRenderWidth(true) * engine.getRenderHeight(true);
+    return Math.min(1, Math.sqrt(quality.pixelBudget / Math.max(1, pixels)));
+  };
+  let applied = 0;
+  const resize = (): void => {
+    const scale = baseScale() * wantedScale;
+    if (scale === applied) {
+      return;
+    }
+    applied = scale;
+    setRatio(occlusion, scale);
+    setRatio(glare, hasOcclusion ? scale * 0.5 : scale);
+    setRatio(blurX, scale * quality.bloomScale);
+    setRatio(blurY, scale * quality.bloomScale);
+    setRatio(compose, scale * quality.bloomScale);
+    setRatio(finish, scale);
+  };
+  const applySamples = (): void => {
+    const wanted = detail === 'light' ? Math.min(2, samples) : samples;
+    occlusion.samples = hasOcclusion ? wanted : 1;
+    glare.samples = hasOcclusion ? 1 : wanted;
+  };
+  if (!hasOcclusion) {
+    camera.detachPostProcess(occlusion);
+  }
+  const resized = engine.onResizeObservable.add(resize);
+  scene.onDisposeObservable.addOnce(() => {
+    engine.onResizeObservable.remove(resized);
+    if (!hasOcclusion) {
+      occlusion.dispose(camera);
+    }
+  });
+  resize();
+  applySamples();
+
   const applyLook = (next: ImageLook): void => {
     scene.clearColor = next.clearColor;
-    if (isNew(pipeline.bloomWeight, next.bloom.weight)) {
-      pipeline.bloomWeight = next.bloom.weight;
-    }
-    if (isNew(image.exposure, next.exposure)) {
-      image.exposure = next.exposure;
-    }
-    if (isNew(image.contrast, next.contrast)) {
-      image.contrast = next.contrast;
-    }
-    if (isNew(image.vignetteWeight, next.vignette)) {
-      image.vignetteWeight = next.vignette;
-    }
-    if (isNew(curves.globalSaturation, next.saturation)) {
-      curves.globalSaturation = next.saturation;
-    }
-    if (isNew(curves.shadowsDensity, next.shadows.density)) {
-      curves.shadowsDensity = next.shadows.density;
-    }
-    if (isNew(curves.highlightsDensity, next.highlights.density)) {
-      curves.highlightsDensity = next.highlights.density;
-    }
+    glow = next.bloom;
+    image.exposure = next.exposure * grade.exposure;
+    image.contrast = next.contrast + grade.contrast;
+    image.vignetteWeight = next.vignette;
+    curves.globalSaturation = next.saturation + grade.saturation;
+    curves.shadowsDensity = next.shadows.density;
+    curves.highlightsDensity = next.highlights.density;
   };
+  applyLook(look);
 
-  let detail: Detail = 'full';
-  const hasOcclusion = (): boolean => effects.length > 0 && detail === 'full';
-  /** Próbkowanie dotyczy obrazu, do którego rysuje się scena, czyli pierwszego efektu. */
-  const applySamples = (): void => {
-    const wanted = detail === 'light' ? 1 : samples;
-    const [first] = effects;
-    if (first !== undefined) {
-      first.samples = samples;
-    }
-    pipeline.samples = hasOcclusion() ? 1 : wanted;
-  };
   return {
+    grade,
+    get calm() {
+      return calm;
+    },
+    set calm(value) {
+      calm = value;
+    },
+    get baseScale() {
+      return baseScale();
+    },
     get state() {
-      const target = camera._postProcesses.find((item) => item !== null)?.inputTexture;
+      const target = first();
       return {
-        samples: target?.samples ?? 1,
-        hasFxaa: pipeline.fxaaEnabled,
-        hasOcclusion: hasOcclusion(),
+        samples: target.samples,
+        hasFxaa,
+        hasOcclusion,
+        sharpness,
+        width: target.width,
+        height: target.height,
+        scale: applied,
       };
     },
-    setAntialiasing: (wanted, hasFxaa) => {
+    setAntialiasing: (wanted, isOn, sharp = SHARPNESS) => {
       samples = wanted;
-      pipeline.fxaaEnabled = hasFxaa;
+      hasFxaa = isOn;
+      sharpness = sharp;
       applySamples();
     },
     setLook: applyLook,
-    setDetail: (wanted) => {
-      if (wanted === detail) {
-        return;
-      }
-      const had = hasOcclusion();
+    setDetail: (wanted, scale = 1) => {
       detail = wanted;
-      if (had !== hasOcclusion()) {
-        for (const [index, effect] of effects.entries()) {
-          if (had) {
-            camera.detachPostProcess(effect);
-          } else {
-            // Okluzja czyta głębię z obrazu sceny, więc musi być przed poświatą.
-            camera.attachPostProcess(effect, index);
-          }
+      wantedScale = scale;
+      const isOccluded = quality.ambientOcclusion && detail === 'full';
+      if (isOccluded !== hasOcclusion) {
+        hasOcclusion = isOccluded;
+        if (isOccluded) {
+          // Okluzja czyta głębię z obrazu sceny, więc musi być pierwsza.
+          camera.attachPostProcess(occlusion, 0);
+        } else {
+          camera.detachPostProcess(occlusion);
         }
+        applied = 0;
       }
+      resize();
       applySamples();
     },
   };

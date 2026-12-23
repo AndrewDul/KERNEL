@@ -1,8 +1,18 @@
+import '@babylonjs/core/Shaders/ShadersInclude/clipPlaneFragment.js';
+import '@babylonjs/core/Shaders/ShadersInclude/clipPlaneFragmentDeclaration.js';
+import '@babylonjs/core/Shaders/ShadersInclude/clipPlaneVertex.js';
+import '@babylonjs/core/Shaders/ShadersInclude/clipPlaneVertexDeclaration.js';
+import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration.js';
+import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex.js';
+import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { Material } from '@babylonjs/core/Materials/material.js';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import type { Climate } from './climate.js';
+import { bindClimate, CLIMATE_UNIFORMS } from './climateUniforms.js';
+import { LEAF_DEPTH_FRAGMENT, LEAF_DEPTH_VERTEX } from './villageShader.js';
 import { VILLAGE_ASSETS } from './worldFile.js';
 import type { LayerTextures } from './textures.js';
 import { createVillageMaterial } from './villageMaterial.js';
@@ -19,6 +29,8 @@ export interface VillageMaterials {
   /** Pnie i gałęzie, które kołysze wiatr. */
   tree: Material;
   leaf: Material;
+  /** Sama głębia liści, rysowana przed wszystkim innym. */
+  leafDepth: Material;
   /** Trawy, kwiaty i zboża. */
   flora: Material;
 }
@@ -31,17 +43,14 @@ export function createMaterials(
   ground: LayerTextures,
   leaves: LeafTextures,
 ): VillageMaterials {
+  // Nieprzezroczyste siatki idą w kolejności powstania materiałów. Głębia liści jest pierwsza,
+  // a ziemia ostatnia, bo prawie wszystko ją zasłania.
+  const leafDepth = createLeafDepth(scene, climate, leaves.colour);
   const samplers = { vSolidColour: solid.colour, vSolidRelief: solid.relief };
   const make = (name: string, kind: 'solid' | 'house', flags: string[] = []): Material =>
     plainMaterial(createVillageMaterial(name, scene, climate, { kind, samplers, flags }));
   return {
-    terrain: plainMaterial(
-      createVillageMaterial('ziemia', scene, climate, {
-        kind: 'terrain',
-        samplers: { vGroundColour: ground.colour, vGroundRelief: ground.relief },
-        flags: quality.detiling ? ['V_DETILING'] : [],
-      }),
-    ),
+    leafDepth,
     house: make('domy', 'house', ['V_HOUSE', 'V_WALLS']),
     roof: make('dachy', 'house', ['V_HOUSE', 'V_ROOF']),
     glass: make('szyby', 'house', ['V_GLASS', 'V_WALLS']),
@@ -50,6 +59,13 @@ export function createMaterials(
     leaf: plainMaterial(createLeafMaterial(scene, climate, leaves)),
     flora: plainMaterial(
       createVillageMaterial('rośliny', scene, climate, { kind: 'flora', samplers: {} }),
+    ),
+    terrain: plainMaterial(
+      createVillageMaterial('ziemia', scene, climate, {
+        kind: 'terrain',
+        samplers: { vGroundColour: ground.colour, vGroundRelief: ground.relief },
+        flags: quality.detiling ? ['V_DETILING'] : [],
+      }),
     ),
   };
 }
@@ -95,6 +111,30 @@ export async function loadLeaves(
   return { colour, relief };
 }
 
+function createLeafDepth(scene: Scene, climate: Climate, colour: Texture): Material {
+  const material = new ShaderMaterial(
+    'głębia liści',
+    scene,
+    { vertexSource: LEAF_DEPTH_VERTEX, fragmentSource: LEAF_DEPTH_FRAGMENT },
+    {
+      attributes: ['position', 'vUv', 'vSway', 'vRound', 'vCluster', 'vAxis'],
+      uniforms: ['world', 'viewProjection', 'vSamples', ...CLIMATE_UNIFORMS],
+      samplers: ['vLeafColour', 'vGroundMap'],
+      // Tylko wtedy, gdy scena jest przycięta, czyli przy zapisie mapy.
+      useClipPlane: null,
+    },
+  );
+  material.backFaceCulling = false;
+  material.disableColorWrite = true;
+  material.setTexture('vLeafColour', colour);
+  material.onBindObservable.add(() => {
+    const effect = material.getEffect();
+    bindClimate(effect, climate);
+    effect.setFloat('vSamples', climate.samples);
+  });
+  return material;
+}
+
 function createLeafMaterial(
   scene: Scene,
   climate: Climate,
@@ -104,6 +144,9 @@ function createLeafMaterial(
     kind: 'leaf',
     samplers: { vLeafColour: colour, vLeafRelief: relief },
   });
+  // Głębię zapisał już osobny przebieg, więc światło liczy się tylko dla widocznych liści.
+  material.depthFunction = Constants.LEQUAL;
+  material.disableDepthWrite = true;
   // Generator cieni pyta materiał, czy i według której tekstury wycinać kształt liści.
   colour.hasAlpha = true;
   material.alphaCutOff = 0.4;

@@ -13,11 +13,15 @@ import { BodyPoser, createBodyPose, isNeutral } from './animation/bodyPose.js';
 import { PixParts } from './animation/pixParts.js';
 import { canReach } from './animation/tail.js';
 import type { Atmosphere } from './atmosphere.js';
+import { DEPTH_RANGE } from './cameraRig.js';
 import { Legs, PIX_RUN_STEP, PIX_STEP, updateMatrices, type FloorHeight } from './legs.js';
 import { WALK_SPEED } from './movement.js';
 import { SurfacePlugin } from './surfaceMaterial.js';
 
 const BLEND_RATE = 11;
+const SILHOUETTE = [0.01, 0.16, 0.24] as const;
+/** Najmniejsze kroki 24-bitowej głębi na metr przy zakresie kamery z cameraRig.ts. */
+const DEPTH_UNITS = 2 ** 24 / DEPTH_RANGE;
 /** Postacie rysują się po mapie, dzięki czemu widać ich zarys za zwałami. */
 export const CHARACTER_GROUP = 1;
 
@@ -47,6 +51,7 @@ export class Character {
   readonly parts: PixParts | undefined;
   readonly #arms: ArmSwing | undefined;
   readonly #silhouette: readonly Mesh[];
+  readonly #silhouettePaint: PBRMaterial;
   readonly #size: number;
   /** Ułożenie nakładane na klipy podczas interakcji, na przykład przy biurku. */
   readonly pose = createBodyPose();
@@ -83,7 +88,9 @@ export class Character {
       // Zakres siatki ze szkieletem nie uwzględnia ruchu, a postaci na scenie jest mało.
       mesh.alwaysSelectAsActiveMesh = true;
     }
-    this.#silhouette = addSilhouette(this.meshes, scene);
+    const { copies, material } = addSilhouette(this.meshes, scene);
+    this.#silhouette = copies;
+    this.#silhouettePaint = material;
     for (const group of container.animationGroups) {
       group.stop();
     }
@@ -124,6 +131,17 @@ export class Character {
     for (const mesh of this.#silhouette) {
       mesh.isVisible = isShown;
     }
+  }
+
+  /**
+   * Jasność zarysu względem kosza. W letnim słońcu ciemnoniebieski zarys ginie na dachu, więc
+   * wieś go wzmacnia. `clearance` to metry, o które zasłona musi być bliżej kamery: źdźbła
+   * i pobliskie gałązki nie rysują wtedy zarysu na nogach.
+   */
+  setSilhouette(glow: number, clearance = 0): void {
+    const [r, g, b] = SILHOUETTE;
+    this.#silhouettePaint.albedoColor.set(r * glow, g * glow, b * glow);
+    this.#silhouettePaint.zOffsetUnits = -clearance * DEPTH_UNITS;
   }
 
   /** Węzeł szkieletu, na przykład wtyczka na końcu przewodu. */
@@ -209,11 +227,14 @@ export class Character {
  * Pokazuje zarys postaci schowanej za nasypem. Kopia siatek rysuje się tylko tam, gdzie coś ją
  * zasłania (odwrócony test głębi), a szablon pomija piksele widocznej postaci.
  */
-function addSilhouette(meshes: readonly AbstractMesh[], scene: Scene): Mesh[] {
+function addSilhouette(
+  meshes: readonly AbstractMesh[],
+  scene: Scene,
+): { copies: Mesh[]; material: PBRMaterial } {
   const copies: Mesh[] = [];
   const material = new PBRMaterial('silhouette', scene);
   material.unlit = true;
-  material.albedoColor = new Color3(0.01, 0.16, 0.24);
+  material.albedoColor = new Color3(...SILHOUETTE);
   material.alpha = 0.6;
   // Dodawanie zostawia w kanale alfa głębię mapy potrzebną do okluzji otoczenia.
   material.alphaMode = Constants.ALPHA_ADD;
@@ -246,5 +267,5 @@ function addSilhouette(meshes: readonly AbstractMesh[], scene: Scene): Mesh[] {
       copies.push(copy);
     }
   }
-  return copies;
+  return { copies, material };
 }

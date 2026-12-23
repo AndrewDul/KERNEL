@@ -22,6 +22,8 @@ export interface CastMember {
   mood: number;
   /** Warianty spoczynku i przerwa między nimi w sekundach. */
   idles: readonly string[];
+  /** Dodatkowe przerywniki, gdy Pix stoi blisko. */
+  near: readonly string[];
   pause: readonly [number, number];
   /** Przejście między ruchami w sekundach. */
   fade: number;
@@ -38,6 +40,7 @@ export const CAST: Readonly<Record<CharacterId, CastMember>> = {
     blink: 5.2,
     mood: 2.6,
     idles: ['Echo_Idle_LookAround', 'Echo_Idle_AdjustLantern', 'Echo_Idle_LookAtSky'],
+    near: ['Echo_InspectObject', 'Echo_RaiseLantern'],
     pause: [7, 16],
     fade: 0.55,
   },
@@ -51,6 +54,7 @@ export const CAST: Readonly<Record<CharacterId, CastMember>> = {
     blink: 3.4,
     mood: 7,
     idles: ['Merchant_Idle_TailSwing', 'Merchant_Idle_EarTwitch', 'Merchant_Idle_LookAround'],
+    near: ['Merchant_ShowItem', 'Merchant_Wink', 'Merchant_Smile', 'Merchant_InspectItem'],
     pause: [4, 10],
     fade: 0.28,
   },
@@ -64,6 +68,7 @@ export const CAST: Readonly<Record<CharacterId, CastMember>> = {
     blink: 4.4,
     mood: 4,
     idles: ['Innkeeper_Idle_LookAround', 'Innkeeper_CheckTap'],
+    near: ['Innkeeper_Laugh', 'Innkeeper_FixLeakingTap'],
     pause: [6, 14],
     fade: 0.4,
   },

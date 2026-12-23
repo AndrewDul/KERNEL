@@ -187,7 +187,7 @@ class Model:
             np.broadcast_to(0 if over is None else over, count).astype(int), np.broadcast_to(np.asarray(amount, float), count), c,
             np.broadcast_to(np.asarray(ao, float), count), idx, np.broadcast_to(np.asarray(layer), count).astype(int)))
 
-    def cards(self, origin, up, out, size, cell, tint, ao, phase, sway, crown, bend=.16, aspect=1., rows=2):
+    def cards(self, origin, up, out, size, cell, tint, ao, phase, sway, crown, bend=.16, aspect=1., rows=2, rank=0.):
         """Karty z gałązkami z atlasu liści. Wszystkie argumenty to tablice (N, …).
 
         `up` prowadzi od nasady do czubka gałązki, `out` to kierunek, w który patrzy karta."""
@@ -218,9 +218,41 @@ class Model:
         idx = (np.array(f)[None] + np.arange(k)[:, None, None] * m).reshape(-1, 3)
         rep = lambda a: np.repeat(np.broadcast_to(a, k), m)
         sway = np.broadcast_to(sway, k)[:, None] * (.35 + .65 * T)[None]
+        # Ujemny rozmiar oznacza kartę, która zachowuje swoje ułożenie, a nie obraca się do kamery.
         self.leaves.append((self.part, dict(p=p.reshape(-1, 3) @ self.a.T + self.o, n=n.reshape(-1, 3) @ self.a.T, uv=np.stack([u, v], -1).reshape(-1, 2),
                                             tint=np.repeat(tint, m, 0), ao=rep(ao), phase=rep(phase), sway=sway.ravel(),
-                                            round=np.repeat(np.broadcast_to(crown, (k, 3)), m, 0) @ self.a.T, idx=idx)))
+                                            round=np.repeat(np.broadcast_to(crown, (k, 3)), m, 0) @ self.a.T,
+                                            root=np.repeat(o, m, 0) @ self.a.T + self.o, size=-rep(size), axis=np.repeat(up, m, 0) @ self.a.T,
+                                            rank=rep(rank), aspect=np.ones(k * m), idx=idx)))
+
+    def clusters(self, centre, axis, size, cell, tint, ao, phase, sway, crown, rank, aspect=1., grow=1.):
+        """Kępy liści, które shader ustawia przodem do kamery. Wszystkie argumenty to tablice (N, …).
+
+        `axis` prowadzi od nasady do czubka gałązki, `crown` to kierunek na zewnątrz korony, a `rank`
+        (0–1) kolejność znikania z daleka. Zapisane tu ułożenie widzi tylko mapa cieni, dlatego
+        w uproszczonych wariantach `grow` od razu powiększa pozostałe kępy."""
+        o, axis, crown = (np.asarray(v, float).reshape(-1, 3) for v in (centre, axis, crown))
+        k = len(o)
+        if k == 0:
+            return
+        axis, crown = unit(axis), unit(crown)
+        side = np.cross(axis, crown + 1e-3)
+        side = unit(np.where(np.linalg.norm(side, axis=1, keepdims=True) < .1, np.cross(axis, [.31, .2, .93]), side))
+        front = np.cross(side, axis)
+        size, tint = np.broadcast_to(size, k).astype(float), np.broadcast_to(tint, (k, 3))
+        S, T = np.array([-.5, .5, .5, -.5, 0]), np.array([0, 0, 1, 1, .5])
+        lift = np.array([-.1, -.1, -.1, -.1, .1])
+        flat = o[:, None] + (size * grow)[:, None, None] * (side[:, None] * (S * aspect)[None, :, None] + axis[:, None] * (T - .5)[None, :, None] + front[:, None] * lift[None, :, None])
+        cu, cv = np.broadcast_to(cell, k) % 4, np.broadcast_to(cell, k) // 4
+        pad = .004
+        u = (cu[:, None] + pad + (S + .5) * (1 - 2 * pad)) / 4
+        v = (cv[:, None] + pad + (1 - T) * (1 - 2 * pad)) / 4
+        idx = (np.array([(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)])[None] + np.arange(k)[:, None, None] * 5).reshape(-1, 3)
+        rep = lambda a: np.repeat(np.broadcast_to(a, k), 5)
+        turn = lambda a: np.repeat(a, 5, 0) @ self.a.T
+        self.leaves.append((self.part, dict(p=flat.reshape(-1, 3) @ self.a.T + self.o, n=turn(crown), uv=np.stack([u, v], -1).reshape(-1, 2),
+                                            tint=np.repeat(tint, 5, 0), ao=rep(ao), phase=rep(phase), sway=(np.broadcast_to(sway, k)[:, None] * (.4 + .6 * T)[None]).ravel(),
+                                            round=turn(crown), root=turn(o) + self.o, size=rep(size), axis=turn(axis), rank=rep(rank), aspect=rep(aspect), idx=idx)))
 
     def boxes(self, centers, sizes, layer, bevel=.012, rots=None, tint=1., vary=.12, over=None, amount=0., shift=True, grain=None, wobble=0.):
         """Wiele pudełek z zaokrąglonymi krawędziami naraz. Słoje biegną wzdłuż najdłuższego boku."""
@@ -469,6 +501,8 @@ def hash_name(name):
 
 #: Zakres współrzędnych tekstury zapisanych w 16 bitach. Shader mnoży je z powrotem.
 UV_SPAN = 32
+#: Największy rozmiar kępy liści w metrach, zapisany w 16 bitach.
+LEAF_SPAN = 8
 
 
 def write_glb(file, meshes, extras=None):
@@ -523,9 +557,16 @@ def write_glb(file, meshes, extras=None):
             del att['TEXCOORD_1']
             w = np.zeros((len(p), 4), 'u1')
             w[:, 0], w[:, 1] = np.round(d['phase'] * 255), np.round(np.clip(d['sway'], 0, 1) * 255)
+            w[:, 2], w[:, 3] = np.round(np.clip(d['rank'], 0, 1) * 255), np.round(np.clip(d['aspect'], 0, 1) * 255)
+            root = np.zeros((len(p), 4), '<i2')
+            root[:, :3] = np.round(np.clip((d['root'] - pivot - mid) / half, -1, 1) * 32767)
+            root[:, 3] = np.round(np.clip(d['size'] / LEAF_SPAN, -1, 1) * 32767)
+            axis = np.zeros((len(p), 4), 'i1')
+            axis[:, :3] = np.round(unit(d['axis']) * 127)
             rn = np.zeros((len(p), 4), 'i1')
             rn[:, :3] = np.round(unit(d['round']) * 127)
-            att.update(_SWAY=push(w, 5121, 'VEC4', True), _ROUND=push(rn, 5120, 'VEC4', True))
+            att.update(_SWAY=push(w, 5121, 'VEC4', True), _ROUND=push(rn, 5120, 'VEC4', True),
+                       _ROOT=push(root, 5122, 'VEC4', True), _AXIS=push(axis, 5120, 'VEC4', True))
         small = len(p) < 65536
         ix = push(d['idx'].astype('<u2' if small else '<u4').ravel(), 5123 if small else 5125, 'SCALAR', target=34963)
         if mat not in names:

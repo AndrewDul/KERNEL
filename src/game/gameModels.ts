@@ -47,8 +47,8 @@ export function loadGameModels(
     [
       'The_Bin_Collision.glb',
       quality.map,
-      'Pix.glb',
-      'Mol.glb',
+      quality.pix,
+      quality.mol,
       ...cats.shapes.flat(),
       ...colourFiles.map(([, file]) => file),
       guardian,
@@ -93,8 +93,8 @@ export function loadGameModels(
     const [map, pix, mol, guardianModel, container, restoreModule, medusas, catModels] =
       await Promise.all([
         parseMap(),
-        bytesOf('Pix.glb').then((bytes) => parsePix(bytes, scene)),
-        parse('Mol.glb'),
+        bytesOf(quality.pix).then((bytes) => parsePix(bytes, scene)),
+        parse(quality.mol),
         parse(guardian),
         parse('Restore_Container.glb'),
         parse('Restore_Module.glb'),

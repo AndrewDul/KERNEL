@@ -114,8 +114,8 @@ export interface Game {
   update: (elapsed: number) => void;
   /** Wstrzymuje świat pod pełnoekranowym interfejsem. Wznawia go następne `update`. */
   pause: () => void;
-  /** Wyłącza najdroższe efekty, gdy karta graficzna nie nadąża. */
-  setDetail: (detail: Detail) => void;
+  /** Ogranicza efekty i rozdzielczość świata, gdy karta graficzna nie nadąża. */
+  setDetail: (detail: Detail, scale?: number) => void;
   toggleRun: () => void;
   dash: () => void;
   /** Leczy Pixa baterią z ekwipunku. */
@@ -497,7 +497,7 @@ export async function createGame(
       onPrint: (print) => printerQuest.receive(print),
       talkToPrinter: () => printerQuest.talk(),
     });
-    if (import.meta.env.DEV) {
+    if (import.meta.env.DEV || import.meta.env.MODE === 'bench') {
       // Narzędzia z konsoli przeglądarki: podgląd urządzeń, zanim wydawanie podłączy misja,
       // i zapis obrazów mapy z bieżących modeli.
       Object.assign(window, {
@@ -530,6 +530,7 @@ export async function createGame(
             population,
             lighting,
             reflections,
+            postProcessing,
           });
           download(files);
           return files;
@@ -966,8 +967,8 @@ export async function createGame(
         }
       },
       inspect: () => ({ scene, postProcessing, lod: () => 'sterty wg odległości' }),
-      setDetail: (detail) => {
-        postProcessing.setDetail(detail);
+      setDetail: (detail, scale) => {
+        postProcessing.setDetail(detail, scale);
         reflections.isLight = detail === 'light';
       },
       resetCamera,

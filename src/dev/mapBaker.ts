@@ -7,13 +7,13 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
-import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import type { Atmosphere } from '../game/atmosphere.js';
 import type { CameraRig } from '../game/cameraRig.js';
 import type { Devices } from '../game/devices/devices.js';
 import type { Lighting } from '../game/lighting.js';
 import type { Population } from '../game/population.js';
+import { NIGHT_LOOK, type PostProcessing } from '../game/postprocess.js';
 import type { RestoreContainer } from '../game/props/restoreContainer.js';
 import type { Reflections } from '../game/reflections.js';
 import type { ScrapField } from '../game/scrap/scrapField.js';
@@ -38,6 +38,7 @@ export interface BakeWorld {
   population: Population;
   lighting: Lighting;
   reflections: Reflections;
+  postProcessing: PostProcessing;
 }
 
 const SHEET = MAP_SHEETS['the-bin'];
@@ -58,13 +59,8 @@ export async function bakeMap(parts: BakeWorld): Promise<Record<string, Blob>> {
     throw new Error('Silnik nie ma płótna.');
   }
   clipScene(scene, SHEET);
-  scene.clearColor = new Color4(0, 0, 0, 1);
-  for (const pipeline of scene.postProcessRenderPipelineManager.supportedPipelines) {
-    if (pipeline instanceof DefaultRenderingPipeline) {
-      pipeline.imageProcessing.vignetteEnabled = false;
-      pipeline.imageProcessing.exposure = 2;
-    }
-  }
+  const clearColor = new Color4(0, 0, 0, 1);
+  parts.postProcessing.setLook({ ...NIGHT_LOOK, clearColor, vignette: 0, exposure: 2 });
   const sides = createSides(scene, SHEET, atmosphere, (x, z) =>
     parts.world.surface.height(x, z),
   );

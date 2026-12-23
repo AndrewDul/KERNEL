@@ -32,6 +32,8 @@ export interface Lamp {
   glow: (sky: SkyState) => number;
   /** Dzienne światło z okien, które odbija się od ścian pokoju. */
   day?: Rgb;
+  /** Oświetla tylko otoczenie. Postacie dostają to światło inną drogą. */
+  isGroundOnly?: boolean;
 }
 
 const AMBER: Rgb = [1, 0.47, 0.15];
@@ -224,8 +226,8 @@ export class Lamps {
   /** Jasność dnia w pokojach, barwa po barwie. */
   readonly #day: Rgb = [-1, -1, -1];
 
-  constructor(scene: Scene, world: VillageWorld) {
-    this.lamps = collectLamps(world);
+  constructor(scene: Scene, world: VillageWorld, extra: readonly Lamp[] = []) {
+    this.lamps = [...extra, ...collectLamps(world)].slice(0, MOST_LAMPS);
     this.#glows = new Float32Array(this.lamps.length).fill(-1);
     const width = MOST_LAMPS + 1;
     this.#values = new Float32Array(width * ROWS * 4);
@@ -308,6 +310,7 @@ export class Lamps {
       const glow = this.#glows[index] ?? 0;
       const { at, range, colour, shape, side, day } = lamp;
       if (
+        lamp.isGroundOnly === true ||
         (glow <= 0.01 && day === undefined) ||
         Math.abs(at[0] - x) > range ||
         Math.abs(at[2] - z) > range

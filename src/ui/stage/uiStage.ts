@@ -39,6 +39,7 @@ const SPOTS: Readonly<Record<'menu' | 'inventory', Record<'wide' | 'tall', PixSp
  * otwarte jest menu albo panel, więc nigdy nie działają dwie sceny naraz.
  */
 export class UiStage {
+  readonly #pixFile: Quality['pix'];
   readonly #scene: Scene;
   readonly #canvas: HTMLCanvasElement;
   readonly #camera: FreeCamera;
@@ -57,6 +58,7 @@ export class UiStage {
     this.#canvas = canvas;
     const scene = new Scene(engine);
     this.#scene = scene;
+    this.#pixFile = quality.pix;
     scene.useRightHandedSystem = true;
     scene.skipPointerMovePicking = true;
     scene.clearColor = new Color4(0, 0, 0, 1);
@@ -109,7 +111,7 @@ export class UiStage {
 
   async #load(): Promise<void> {
     const scene = this.#scene;
-    const files = [downloadEarly('ui/HoloEmitter.glb'), downloadEarly('Pix.glb')] as const;
+    const files = [downloadEarly('ui/HoloEmitter.glb'), downloadEarly(this.#pixFile)] as const;
     const [emitter] = await Promise.all([
       files[0].then((bytes) => parseModel(new Uint8Array(bytes), scene)),
       createEnvironment(scene, studioColor).then((texture) => {

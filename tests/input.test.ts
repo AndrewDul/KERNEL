@@ -179,10 +179,20 @@ describe('mysz i dotyk', () => {
 });
 
 it('komputer dostaje pełną mapę, telefon lekką, a wybór gracza ma pierwszeństwo', () => {
-  expect(chooseQuality(null, false).map).toBe('The_Bin.glb');
-  expect(chooseQuality(null, true).map).toBe('The_Bin_Lite.glb');
-  expect(chooseQuality('high', true).name).toBe('high');
-  expect(chooseQuality('zła wartość', false).name).toBe('high');
+  const computer = { isTouch: false, renderer: 'NVIDIA GeForce RTX 3050 Ti' };
+  const phone = { isTouch: true, renderer: 'Mali-G57' };
+  expect(chooseQuality(null, computer).map).toBe('The_Bin.glb');
+  expect(chooseQuality(null, phone).map).toBe('The_Bin_Lite.glb');
+  expect(chooseQuality(null, phone).profile).toBe('balanced');
+  expect(chooseQuality(null, { ...phone, renderer: 'Apple GPU' }).profile).toBe('mobile');
+  // Zintegrowana karta rysuje mniej pikseli, ale dostaje pełne pliki.
+  const laptop = chooseQuality(null, { ...computer, renderer: 'Intel(R) Iris(R) Xe' });
+  expect(laptop.profile).toBe('mobile');
+  expect(laptop.map).toBe('The_Bin.glb');
+  expect(chooseQuality('ultra', phone).profile).toBe('ultra');
+  // Wybór zapisany przed wprowadzeniem profili nadal działa.
+  expect(chooseQuality('high', phone).profile).toBe('desktop');
+  expect(chooseQuality('zła wartość', computer).profile).toBe('desktop');
 });
 
 it('rozdzielczość spada przy niskiej płynności i wraca, gdy jest zapas', () => {
@@ -201,9 +211,12 @@ it('rozdzielczość spada przy niskiej płynności i wraca, gdy jest zapas', () 
 it('najdroższe efekty wyłączają się dopiero, gdy brakuje płynności', () => {
   const governor = new ResolutionGovernor(60);
   expect(governor.detail).toBe('full');
+  // Karta, której każdy stopień trochę pomaga, ale nigdy nie wystarcza.
   const slow = (seconds: number): void => {
-    for (let i = 0; i < 45 * seconds; i++) {
-      governor.update(1 / 45);
+    for (let time = 0; time < seconds; ) {
+      const frame = 1 / (42 + governor.step);
+      governor.update(frame);
+      time += frame;
     }
   };
   // Wczytywanie okolicy po starcie się nie liczy.
@@ -216,6 +229,18 @@ it('najdroższe efekty wyłączają się dopiero, gdy brakuje płynności', () =
   slow(20);
   expect(governor.detail).toBe('light');
   expect(new ResolutionGovernor(60, governor.step).detail).toBe('light');
+});
+
+it('gdy mniejszy obraz niczego nie przyspiesza, wraca pełny', () => {
+  const governor = new ResolutionGovernor(60);
+  const steps: number[] = [];
+  for (let i = 0; i < 30 * 40; i++) {
+    if (governor.update(1 / 30)) {
+      steps.push(governor.step);
+    }
+  }
+  expect(Math.max(...steps)).toBeGreaterThan(2);
+  expect(governor.step).toBe(0);
 });
 
 it('wyłączona dynamiczna rozdzielczość zostawia pełny obraz', () => {

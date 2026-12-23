@@ -1,3 +1,4 @@
+import { frameQueue } from './villageLoader.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
@@ -57,6 +58,7 @@ export class Building {
   readonly #wheels: { mesh: Mesh; spin: number }[] = [];
   readonly #casters: AbstractMesh[] = [];
   readonly #fade = new LodFade();
+  readonly #loading: (Promise<void> | undefined)[] = [];
   #shown = -1;
   #wanted = -1;
   #door = 0;
@@ -77,19 +79,27 @@ export class Building {
     return this.#levels[level] !== undefined;
   }
 
-  async load(level: number): Promise<void> {
+  /** Trwające wczytywanie jest jedno. `update` pyta co klatkę i bez tego powstawały kopie domu. */
+  load(level: number): Promise<void> {
     if (this.#has(level)) {
       this.#show(level);
-      return;
+      return Promise.resolve();
     }
+    const loading = (this.#loading[level] ??= this.#build(level).finally(() => {
+      this.#loading[level] = undefined;
+    }));
+    return loading;
+  }
+
+  async #build(level: number): Promise<void> {
     const name = `${this.plan.model}_LOD${String(level)}`;
     const model = await loadModel(name);
-    if (this.#isDisposed || this.#has(level)) {
+    if (this.#isDisposed) {
       return;
     }
     // Każdy dom jest jeden, więc po zbudowaniu siatek dane z pliku są zbędne.
     forgetModel(name);
-    this.#levels[level] = model.parts.map((part) => {
+    this.#levels[level] = await frameQueue.run(() => (this.#isDisposed ? [] : model.parts).map((part) => {
       const mesh = buildPart(
         `${this.plan.id}/${part.name}`,
         part,
@@ -115,7 +125,7 @@ export class Building {
       }
       mesh.setEnabled(false);
       return mesh;
-    });
+    }));
     this.#show(level);
   }
 
@@ -144,6 +154,10 @@ export class Building {
         this.#casters.push(mesh);
       }
     }
+  }
+
+  isMissing(level: number): boolean {
+    return this.#levels[level] === undefined;
   }
 
   get casters(): readonly AbstractMesh[] {
@@ -264,6 +278,20 @@ export class Buildings {
       },
     };
   };
+
+  /** Wczytuje zawczasu drugi wariant domu. */
+  prefetch(): Promise<void> | undefined {
+    for (const building of this.#loaded) {
+      for (let level = this.#firstLod; level <= Math.max(1, this.#firstLod); level++) {
+        if (building.isMissing(level)) {
+          return building.load(level).catch((error: unknown) => {
+            console.error(`Nie udało się wczytać budynku ${building.plan.id}.`, error);
+          });
+        }
+      }
+    }
+    return undefined;
+  }
 
   readonly casters = (): AbstractMesh[] =>
     [...this.#loaded].flatMap((building) => [...building.casters]);

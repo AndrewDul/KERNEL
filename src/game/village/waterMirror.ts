@@ -11,6 +11,10 @@ import { WATER_LEVEL } from './climate.js';
 
 /** Alfa pustego miejsca w odbiciu. Materiały zapisują w alfie głębię, zawsze dużo większą. */
 export const MIRROR_EMPTY = -1000;
+/** Najwyższe odbijane rzeczy w metrach nad wodą. Drzewa mają do 16 m. */
+const MIRROR_HEIGHT = 30;
+/** Odbicie rysuje się odwrócone w poziomie, więc woda czyta je tak samo. */
+const FLIP = Matrix.Scaling(-1, 1, 1);
 /** Co tyle klatek sprawdza się, czy w kadrze jest woda. */
 const LOOK_EVERY = 12;
 /** Gęstość punktów kadru, w których szuka się wody. */
@@ -31,6 +35,8 @@ export class WaterMirror {
   readonly #list: AbstractMesh[] = [];
   #frame = 0;
   #isSeen = false;
+  /** Studio graficzne wyłącza odbicia, żeby zmierzyć ich koszt. */
+  isOn = true;
 
   constructor(scene: Scene, grid: WalkGrid, ratio: number, every: number) {
     this.#scene = scene;
@@ -48,16 +54,43 @@ export class WaterMirror {
     this.texture.clearColor = new Color4(0, 0, 0, MIRROR_EMPTY);
     this.texture.wrapU = Constants.TEXTURE_CLAMP_ADDRESSMODE;
     this.texture.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE;
+    this.#cutAtWater();
     this.texture.renderList = [];
     this.texture.getCustomRenderList = () => {
       this.#list.length = 0;
-      for (const read of this.sources) {
+      for (const read of this.isOn ? this.sources : []) {
         for (const mesh of read()) {
           this.#list.push(mesh);
         }
       }
       return this.#list;
     };
+  }
+
+  /**
+   * Ucina to, co leży pod wodą, samą bliską płaszczyzną rzutu. Silnik zrobiłby to płaszczyzną
+   * tnącą, która zmienia shadery wszystkich materiałów, więc pierwszy widok wody zatrzymywał grę.
+   * Kamera odbicia patrzy w górę, dlatego wysokość nad wodą rośnie razem z głębią. Obraz jest
+   * też odwrócony w poziomie: trójkąty zachowują wtedy kierunek i wystarczają zwykłe shadery.
+   */
+  #cutAtWater(): void {
+    const scene = this.#scene;
+    const inverse = new Matrix();
+    const cut = new Matrix();
+    this.texture.onBeforeRenderObservable.add(() => {
+      scene.clipPlane = null;
+      scene._mirroredCameraPosition = null;
+      const view = scene.getViewMatrix();
+      view.multiplyToRef(scene.getProjectionMatrix(), cut);
+      cut.setRowFromFloats(0, -(cut.m[0] ?? 0), cut.m[1] ?? 0, 0, 0);
+      cut.setRowFromFloats(1, -(cut.m[4] ?? 0), cut.m[5] ?? 0, 2 / MIRROR_HEIGHT, 0);
+      cut.setRowFromFloats(2, -(cut.m[8] ?? 0), cut.m[9] ?? 0, 0, 0);
+      const lowest = (-2 * WATER_LEVEL) / MIRROR_HEIGHT - 1;
+      cut.setRowFromFloats(3, -(cut.m[12] ?? 0), cut.m[13] ?? 0, lowest, 1);
+      view.invertToRef(inverse);
+      inverse.multiplyToRef(cut, cut);
+      scene.setTransformMatrix(view, cut);
+    });
   }
 
   /** Czy w tej chwili odbicie jest potrzebne. */
@@ -82,7 +115,7 @@ export class WaterMirror {
       return;
     }
     this.#scene.updateTransformMatrix(true);
-    this.matrix.copyFrom(this.#scene.getTransformMatrix());
+    this.#scene.getTransformMatrix().multiplyToRef(FLIP, this.matrix);
     targets.push(this.texture);
   }
 

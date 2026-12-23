@@ -1,4 +1,4 @@
-import { loadDynamic, type QualityName } from '../game/quality.js';
+import { loadDynamic, PROFILE_NAMES, type ProfileName } from '../game/quality.js';
 import { language, onLanguageChange, setLanguage, t, type TextKey } from '../i18n/index.js';
 import { button, create, moveFocus, setText } from './dom.js';
 import { addArrowKeys, holoButton, INK, setHoloText } from './holo.js';
@@ -9,7 +9,7 @@ export interface MenuActions {
   /** Wczytuje zapis albo wraca do wstrzymanej gry. */
   play: () => void;
   newGame: () => void;
-  setQuality: (name: QualityName) => void;
+  setQuality: (name: ProfileName) => void;
   setDynamic: (isOn: boolean) => void;
   setArrow: (isOn: boolean) => void;
   /** Widok albo zestaw napisów się zmienił. */
@@ -17,7 +17,7 @@ export interface MenuActions {
 }
 
 export interface MenuState {
-  quality: QualityName;
+  quality: ProfileName;
   motion: MotionSetting;
   isArrowOn: () => boolean;
   /** Pod menu czeka wstrzymana gra. */
@@ -27,7 +27,6 @@ export interface MenuState {
 }
 
 type Page = 'main' | 'settings' | 'credits' | 'exit' | 'confirm';
-const QUALITIES: readonly QualityName[] = ['high', 'medium', 'low'];
 
 const AUTHOR = 'Andrzej Dul';
 const ROLES = [
@@ -217,7 +216,7 @@ export class Menu {
       ]),
       setting(
         'settings.quality',
-        QUALITIES.map((name) =>
+        PROFILE_NAMES.map((name) =>
           option(t(`quality.${name}`), name === quality, () => {
             if (name !== quality) {
               this.#actions.setQuality(name);

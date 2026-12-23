@@ -123,6 +123,11 @@ class VillagePlugin extends MaterialPluginBase {
         CUSTOM_VERTEX_DEFINITIONS: COMMON + definitions,
         CUSTOM_VERTEX_UPDATE_POSITION: position,
         CUSTOM_VERTEX_UPDATE_WORLDPOS: world,
+        // Cała kępa liści bierze cień z jednego miejsca tuż przed koroną, więc nie jest pocięta.
+        ...(kind === 'leaf' && {
+          '!(vPositionFromLight\\d)=(lightMatrix\\d)\\*worldPos;':
+            '$1=$2*vec4(vLightAt,1.0);',
+        }),
       };
     }
     const { definitions, begin, surface, light } = FRAGMENTS[kind];

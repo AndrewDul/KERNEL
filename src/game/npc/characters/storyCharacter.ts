@@ -55,6 +55,8 @@ export interface ClipInfo {
   shows?: string[];
   /** Dłoń, w której klip trzyma towar. */
   hand?: 'L' | 'R';
+  /** Towar jest między kciukiem a palcem wskazującym, a nie na dłoni. */
+  pinch?: boolean;
   /** Klip wymaga lady przed postacią. */
   counter?: boolean;
   /** Stan ścierki na początku i na końcu. */
@@ -132,8 +134,8 @@ export class StoryCharacter {
   emotion: Emotion | undefined;
   /** Wywoływane, gdy klip mija znacznik, na przykład `tap_open` albo `serve`. */
   onMarker: ((marker: string, clip: string) => void) | undefined;
-  #time = 0;
   #marked = -1;
+  #item: TransformNode | undefined;
   #forced: number | undefined;
   #glow = 1;
   #age = 0;
@@ -224,8 +226,7 @@ export class StoryCharacter {
     const isSame = this.#mixer.current === name && info.loop;
     this.#mixer.play(name, { loop: info.loop, fade: this.member.fade, ...options });
     if (!isSame) {
-      this.#time = this.#mixer.time;
-      this.#marked = this.#time - 1e-6;
+      this.#marked = this.#mixer.time - 1e-6;
       this.#showProps(info.shows ?? []);
     }
   }
@@ -233,6 +234,53 @@ export class StoryCharacter {
   /** Gniazdo do przyczepienia przedmiotu: dłoń, latarnia, wylewka albo ucho kufla. */
   socket(name: string): TransformNode {
     return requireNode(this.nodes, `Socket_${name}`);
+  }
+
+  /** Przyczepia przedmiot do dłoni w klipach, które coś w niej trzymają. */
+  carry(item: TransformNode): void {
+    this.#item = item;
+    this.#showItem();
+  }
+
+  /** Przedmiot widać od znacznika `…_show` albo `…_take` do `…_hide` albo `…_give`. */
+  #showItem(): void {
+    const item = this.#item;
+    if (item === undefined) {
+      return;
+    }
+    const info = this.#info[this.current];
+    const hand = info?.hand;
+    const last = info?.markers?.findIndex(([at]) => at > this.#mixer.time) ?? -1;
+    const passed = last < 0 ? info?.markers : info?.markers?.slice(0, last);
+    const isHeld = holds(passed?.map(([, marker]) => marker) ?? []);
+    item.setEnabled(hand !== undefined && isHeld);
+    if (hand === undefined) {
+      return;
+    }
+    const socket = this.socket(`Hand_${hand}`);
+    item.parent = socket;
+    // Wierzch przedmiotu patrzy w tę samą stronę co wnętrze dłoni.
+    item.rotation.set(0, 0, hand === 'L' ? Math.PI / 2 : -Math.PI / 2);
+    if (info?.pinch !== true) {
+      item.position.setAll(0);
+      return;
+    }
+    // Środek chipa jest tuż nad miejscem, w którym schodzą się palce.
+    const thumb = this.#inside(socket, `Thumb_2_${hand}`, PINCH_FROM);
+    const index = this.#inside(socket, `Index_3_${hand}`, PINCH_TO);
+    Vector3.LerpToRef(thumb, index, 0.5, item.position);
+    item.position.y -= PINCH_REACH;
+  }
+
+  /** Położenie kości w układzie dłoni. */
+  #inside(socket: TransformNode, name: string, out: Vector3): Vector3 {
+    this.positionOf(name, out);
+    socket.computeWorldMatrix(true);
+    return Vector3.TransformCoordinatesToRef(
+      out,
+      socket.getWorldMatrix().clone().invert(),
+      out,
+    );
   }
 
   /** Położenie środka latarni, kranu i innych punktów w świecie. */
@@ -248,7 +296,9 @@ export class StoryCharacter {
    */
   update(dt: number, pixels: number | undefined, target?: Vector3): void {
     this.#age += dt;
+    const from = this.#turned;
     this.#mixer.advance(dt);
+    this.node.rotation.y += this.#turned - from;
     this.#runMarkers();
     this.gaze.update(dt, target === undefined ? undefined : this.#directionTo(target));
     const open = this.blinking.update(dt);
@@ -260,6 +310,7 @@ export class StoryCharacter {
     this.casters.length = 0;
     this.#moveFace(dt, open);
     if (pixels === undefined) {
+      this.#item?.setEnabled(false);
       return;
     }
     for (const mesh of this.#levels[this.#lod.level] ?? []) {
@@ -268,8 +319,23 @@ export class StoryCharacter {
       }
     }
     this.#mixer.apply();
+    this.#showItem();
     this.#turnHead();
     this.#moveLenses(open);
+  }
+
+  /**
+   * Obrót wykonany do tej chwili przez klip obrotu, w radianach. Ma ten sam przebieg co stopy
+   * w tools/characters/motion.py (turn_feet), dzięki czemu nie ślizgają się po ziemi.
+   */
+  get #turned(): number {
+    const info = this.#info[this.current];
+    if (info?.turn === undefined) {
+      return 0;
+    }
+    const t = (this.#mixer.time / info.duration - 0.08) / 0.8;
+    const share = Math.max(0, Math.min(1, t));
+    return info.turn * DEGREES * share * share * (3 - 2 * share);
   }
 
   #runMarkers(): void {
@@ -310,7 +376,11 @@ export class StoryCharacter {
     const { look } = this;
     const { mood } = this.member;
     if (this.#lens !== undefined) {
-      approach(this.#lens.shape, lensOf(look), LENS_KEYS, mood, dt);
+      // Klip z własną emocją ma już ustawione powieki, więc drugi raz się ich nie domyka.
+      const isInClip = this.#info[this.current]?.emotion === look;
+      const goal = lensOf(isInClip ? 'Neutral' : look);
+      goal.glow = lensOf(look).glow;
+      approach(this.#lens.shape, goal, LENS_KEYS, mood, dt);
       this.#lens.iris.emissiveIntensity = this.#lens.power * this.#lens.shape.glow;
       this.#glow = this.#lens.shape.glow;
     }
@@ -448,12 +518,30 @@ export class StoryCharacter {
 /** Kąt pełnego domknięcia powieki. */
 const LID_SHUT = 93 * DEGREES;
 
+const PINCH_FROM = new Vector3();
+const PINCH_TO = new Vector3();
+/** Odległość od stawów palców do środka trzymanego chipa, w jednostkach pliku. */
+const PINCH_REACH = 0.045;
+
+/** Czy po minięciu znaczników przedmiot jest w dłoni. */
+export function holds(markers: readonly string[]): boolean {
+  let isHeld = false;
+  for (const marker of markers) {
+    if (/_(show|take)$/.test(marker)) {
+      isHeld = true;
+    } else if (/_(hide|give)$/.test(marker)) {
+      isHeld = false;
+    }
+  }
+  return isHeld;
+}
+
 function isGlass({ material }: AbstractMesh): boolean {
   return material?.name.endsWith('_Glass') === true;
 }
 
 function angleX({ rotationQuaternion }: TransformNode): number {
-  return rotationQuaternion === null || rotationQuaternion === undefined
+  return rotationQuaternion === null
     ? 0
     : 2 * Math.atan2(rotationQuaternion.x, rotationQuaternion.w);
 }

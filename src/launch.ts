@@ -23,3 +23,18 @@ export function takeLaunch(): Launch {
     return 'menu';
   }
 }
+
+const LOST_KEY = 'kernel-3d-lost';
+/** Druga utrata karty w tym czasie oznacza, że ponowne wczytanie nie pomaga. */
+const LOST_PAUSE = 60_000;
+
+/** Czy po utracie karty graficznej gra może sama wczytać się od nowa. Chroni przed pętlą. */
+export function mayReload(now = Date.now()): boolean {
+  try {
+    const last = Number(window.sessionStorage.getItem(LOST_KEY));
+    window.sessionStorage.setItem(LOST_KEY, String(now));
+    return now - last > LOST_PAUSE;
+  } catch {
+    return false;
+  }
+}

@@ -187,6 +187,7 @@
    "duration": 3.4,
    "emotion": "Happy",
    "hand": "R",
+   "pinch": true,
    "markers": [
     [
      0.55,
@@ -257,6 +258,7 @@
    "duration": 4.0,
    "emotion": "Thinking",
    "hand": "R",
+   "pinch": true,
    "markers": [
     [
      0.05,

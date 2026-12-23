@@ -1,0 +1,84 @@
+.studio {
+  position: fixed;
+  inset: 8px 8px auto auto;
+  z-index: 99;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid #2b6f85;
+  border-radius: 8px;
+  background: #07131cf2;
+  color: #d9f7ff;
+  font: 12px/1.45 Consolas, ui-monospace, monospace;
+  touch-action: pan-y;
+}
+
+.studio[hidden] {
+  display: none;
+}
+
+.studio pre {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.studio summary {
+  padding: 6px 0;
+  color: #7fe3ff;
+  cursor: pointer;
+}
+
+.studio label {
+  display: grid;
+  grid-template-columns: 112px 1fr 44px;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.studio input[type='range'] {
+  width: 100%;
+}
+
+.studio select,
+.studio button {
+  margin: 0 4px 4px 0;
+  padding: 5px 8px;
+  border: 1px solid #2b6f85;
+  border-radius: 5px;
+  background: #0d2632;
+  color: inherit;
+  font: inherit;
+}
+
+.studio button:active {
+  background: #17485c;
+}
+
+.studio-open {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  z-index: 98;
+  padding: 10px 8px;
+  border: 1px solid #2b6f85;
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  background: #07131cd0;
+  color: #7fe3ff;
+  font: 12px/1 Consolas, ui-monospace, monospace;
+}
+
+@media (pointer: coarse) {
+  .studio button,
+  .studio select {
+    min-height: 40px;
+  }
+
+  .studio label {
+    min-height: 38px;
+  }
+}

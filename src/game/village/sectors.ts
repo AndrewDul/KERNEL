@@ -2,8 +2,8 @@ import type { Material } from '@babylonjs/core/Materials/material.js';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { floorHalfDepth, type ViewArea } from '../view.js';
-import { buildGround, SECTOR, type GroundMeta } from './terrain.js';
-import { loadWorldFile } from './worldFile.js';
+import { buildGround, SECTOR } from './terrain.js';
+import { frameQueue, jobs } from './villageLoader.js';
 
 /** Sektory grywalne mają numery 0–2. Pierścień −1 i 3 to krajobraz za granicą wsi. */
 const FIRST = -1;
@@ -100,7 +100,7 @@ export class SectorManager {
     const attempt = ++sector.attempt;
     try {
       const [file, ...contents] = await Promise.all([
-        loadWorldFile<GroundMeta>(`sektory/teren_${sector.id}.dat`),
+        jobs.run({ kind: 'ground', sector: sector.id }),
         ...this.#layers.map((layer) => layer(sector.id)),
       ]);
       if (attempt !== sector.attempt || this.#scene.isDisposed) {
@@ -109,11 +109,8 @@ export class SectorManager {
         }
         return;
       }
-      const { terrain, water } = buildGround(
-        this.#scene,
-        file,
-        this.#terrainMaterial,
-        this.#waterMaterial,
+      const { terrain, water } = await frameQueue.run(() =>
+        buildGround(this.#scene, file, this.#terrainMaterial, this.#waterMaterial),
       );
       sector.terrain = terrain;
       this.terrains.push(terrain);

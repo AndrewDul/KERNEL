@@ -17,6 +17,8 @@ import type { VillageQuality } from './villageQuality.js';
 
 /** Obróbka obrazu na początek. Potem co chwilę ustawia ją `lookOf` według pory dnia. */
 export const DAY_LOOK: ImageLook = {
+  // Łagodne mapowanie zachowuje odcień i nasycenie zieleni. Filmowe z rozdziału 1 je wypłukuje.
+  tones: 'neutral',
   clearColor: new Color4(0.36, 0.52, 0.62, 1),
   exposure: 1.2,
   contrast: 1.07,
@@ -62,7 +64,9 @@ export class DayLight {
   readonly #right = new Vector3();
   readonly #up = new Vector3();
   readonly #center = new Vector3();
-  readonly #size: number;
+  #size: number;
+  /** Mnożnik zasięgu cieni względem kadru. */
+  shadowReach = 1;
   readonly #every: number;
   #environment: SkyEnvironment | undefined;
   #frame = 0;
@@ -123,6 +127,22 @@ export class DayLight {
     return light;
   }
 
+  /** Studio graficzne wyłącza nimi cienie i zmienia ich mapę. */
+  set hasShadows(isOn: boolean) {
+    this.#sun.shadowEnabled = isOn;
+  }
+
+  set shadowSize(size: number) {
+    if (size !== this.#size) {
+      this.#size = size;
+      this.#shadows.getShadowMap()?.resize(size);
+    }
+  }
+
+  get shadowSize(): number {
+    return this.#size;
+  }
+
   /** Ile siatek było ostatnio w mapie cieni. */
   get casterCount(): number {
     return this.#list.length;
@@ -163,7 +183,7 @@ export class DayLight {
   }
 
   #follow(view: ViewArea): void {
-    const needed = Math.hypot(view.halfWidth, floorHalfDepth(view)) * 0.8 + SHADOW_MARGIN;
+    const needed = Math.hypot(view.halfWidth, floorHalfDepth(view)) * 0.8 * this.shadowReach + SHADOW_MARGIN;
     const half = SHADOW_AREAS.find((area) => area >= needed) ?? SHADOW_AREAS[5];
     this.#sun.orthoLeft = -half;
     this.#sun.orthoRight = half;

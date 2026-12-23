@@ -4,153 +4,12 @@ import type { Material } from '@babylonjs/core/Materials/material.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { setBounds } from './terrain.js';
-import { fetchVillage, unpack } from './worldFile.js';
+import type { ModelPart, Triple, VillageModel } from './modelFile.js';
+import { jobs } from './villageLoader.js';
 
-/**
- * Czyta modele z tools/village/mesh.py: zwykłe GLB z danymi w małych typach. Zwykły loader
- * zostawiłby przesunięcie i skalę w węźle, a kopie drzew i płotów potrzebują gotowych pozycji.
- */
+export { parseModel, type ModelPart, type PartMaterial, type VillageModel } from './modelFile.js';
 
-const JSON_CHUNK = 0x4e4f534a;
-const MAGIC = 0x46546c67;
-const SHORT = 5123;
-
-type Triple = [number, number, number];
-
-interface Accessor {
-  bufferView: number;
-  componentType: number;
-  count: number;
-  type: string;
-  min?: Triple;
-  max?: Triple;
-}
-
-interface GltfDocument {
-  scenes: { extras?: Record<string, unknown> }[];
-  nodes: {
-    name: string;
-    mesh: number;
-    translation: Triple;
-    scale: Triple;
-    extras: { pivot: Triple; hinge?: number; spin?: number };
-  }[];
-  meshes: { primitives: { attributes: Record<string, number>; indices: number }[] }[];
-  accessors: Accessor[];
-  bufferViews: { byteOffset: number; byteLength: number; byteStride?: number }[];
-}
-
-export type PartMaterial = 'Solid' | 'Glass' | 'Leaf';
-
-/** Część modelu, na przykład dach albo skrzydło drzwi. Pozycje liczą się od osi obrotu. */
-export interface ModelPart {
-  name: string;
-  material: PartMaterial;
-  pivot: Triple;
-  /** Strona zawiasów skrzydła: −1 lewa, 1 prawa. */
-  hinge: number;
-  /** Stały obrót wokół osi Z w radianach na sekundę. */
-  spin: number;
-  low: Triple;
-  high: Triple;
-  positions: Float32Array;
-  normals: Int8Array;
-  uvs: Uint16Array;
-  codes: Uint16Array | undefined;
-  tints: Uint8Array;
-  /** Tylko liście: faza i ruchliwość oraz normalna korony. */
-  sways: Uint8Array | undefined;
-  rounds: Int8Array | undefined;
-  indices: Uint16Array | Uint32Array;
-}
-
-export interface VillageModel {
-  parts: ModelPart[];
-  extras: Record<string, unknown>;
-}
-
-export function parseModel(bytes: ArrayBuffer): VillageModel {
-  const view = new DataView(bytes);
-  if (view.getUint32(0, true) !== MAGIC || view.getUint32(16, true) !== JSON_CHUNK) {
-    throw new Error('To nie jest plik GLB.');
-  }
-  const jsonLength = view.getUint32(12, true);
-  const document = JSON.parse(
-    new TextDecoder().decode(new Uint8Array(bytes, 20, jsonLength)),
-  ) as GltfDocument;
-  const start = 28 + jsonLength;
-  const place = (index: number): { offset: number; count: number; accessor: Accessor } => {
-    const accessor = document.accessors[index];
-    const buffer = accessor && document.bufferViews[accessor.bufferView];
-    if (accessor === undefined || buffer === undefined) {
-      throw new Error('Uszkodzony plik GLB.');
-    }
-    return { offset: start + buffer.byteOffset, count: accessor.count, accessor };
-  };
-  const parts = document.nodes.map((node): ModelPart => {
-    const primitive = document.meshes[node.mesh]?.primitives[0];
-    if (primitive === undefined) {
-      throw new Error(`Węzeł ${node.name} nie ma siatki.`);
-    }
-    const { attributes } = primitive;
-    const attribute = (name: string): ReturnType<typeof place> => {
-      const index = attributes[name];
-      if (index === undefined) {
-        throw new Error(`Węzeł ${node.name} nie ma atrybutu ${name}.`);
-      }
-      return place(index);
-    };
-    const { offset, count } = attribute('POSITION');
-    const packed = new Int16Array(bytes, offset, count * 4);
-    const positions = new Float32Array(count * 3);
-    const low: Triple = [Infinity, Infinity, Infinity];
-    const high: Triple = [-Infinity, -Infinity, -Infinity];
-    const { pivot, hinge = 0, spin = 0 } = node.extras;
-    for (const axis of [0, 1, 2] as const) {
-      const scale = node.scale[axis] / 32767;
-      const shift = node.translation[axis] - pivot[axis];
-      for (let i = 0; i < count; i++) {
-        const value = (packed[i * 4 + axis] ?? 0) * scale + shift;
-        positions[i * 3 + axis] = value;
-        low[axis] = Math.min(low[axis], value);
-        high[axis] = Math.max(high[axis], value);
-      }
-    }
-    const uv = attribute('TEXCOORD_0');
-    const indices = place(primitive.indices);
-    const [, name = '', material = 'Solid'] = node.name.split('/');
-    return {
-      name,
-      material: material as PartMaterial,
-      pivot,
-      hinge,
-      spin,
-      low,
-      high,
-      positions,
-      normals: new Int8Array(bytes, attribute('NORMAL').offset, count * 4),
-      uvs: new Uint16Array(bytes, uv.offset, count * 2),
-      codes:
-        'TEXCOORD_1' in attributes
-          ? new Uint16Array(bytes, attribute('TEXCOORD_1').offset, count * 2)
-          : undefined,
-      tints: new Uint8Array(bytes, attribute('COLOR_0').offset, count * 4),
-      sways:
-        '_SWAY' in attributes
-          ? new Uint8Array(bytes, attribute('_SWAY').offset, count * 4)
-          : undefined,
-      rounds:
-        '_ROUND' in attributes
-          ? new Int8Array(bytes, attribute('_ROUND').offset, count * 4)
-          : undefined,
-      indices:
-        indices.accessor.componentType === SHORT
-          ? new Uint16Array(bytes, indices.offset, indices.count)
-          : new Uint32Array(bytes, indices.offset, indices.count),
-    };
-  });
-  return { parts, extras: document.scenes[0]?.extras ?? {} };
-}
+/** Buduje siatki modeli odczytanych przez modelFile.ts. */
 
 const models = new Map<string, Promise<VillageModel>>();
 
@@ -158,7 +17,7 @@ const models = new Map<string, Promise<VillageModel>>();
 export function loadModel(name: string): Promise<VillageModel> {
   let model = models.get(name);
   if (model === undefined) {
-    model = fetchVillage(`modele/${name}.glb.gz`).then(unpack).then(parseModel);
+    model = jobs.run({ kind: 'model', name });
     model.catch(() => models.delete(name));
     models.set(name, model);
   }
@@ -180,7 +39,6 @@ function moved(positions: Float32Array, [x, y, z]: Triple): Float32Array {
   return positions.map((value, index) => value + (index % 3 === 0 ? x : index % 3 === 1 ? y : z));
 }
 
-/** `isBaked` dolicza oś obrotu do pozycji. Tak rysują się modele w wielu kopiach. */
 /** Alfa liścia decyduje, ile próbek piksela zakrywa. Inne materiały mają w alfa głębię. */
 function coverSamples(mesh: Mesh): void {
   const engine = mesh.getEngine();
@@ -204,6 +62,7 @@ function coverSamples(mesh: Mesh): void {
   });
 }
 
+/** `isBaked` dolicza oś obrotu do pozycji. Tak rysują się modele w wielu kopiach. */
 export function buildPart(
   name: string,
   part: ModelPart,
@@ -252,10 +111,14 @@ export function buildPart(
     add(part.codes, 'vCode', 2, VertexBuffer.UNSIGNED_SHORT, 4);
   }
   if (part.sways !== undefined) {
-    add(part.sways, 'vSway', 2, VertexBuffer.UNSIGNED_BYTE, 4);
+    add(part.sways, 'vSway', 4, VertexBuffer.UNSIGNED_BYTE, 4);
   }
   if (part.rounds !== undefined) {
     add(part.rounds, 'vRound', 3, VertexBuffer.BYTE, 4);
+  }
+  if (part.roots !== undefined && part.axes !== undefined) {
+    add(part.roots, 'vCluster', 4, VertexBuffer.FLOAT, 16);
+    add(part.axes, 'vAxis', 3, VertexBuffer.BYTE, 4);
   }
   if (part.material === 'Leaf') {
     // Przebieg cieni wycina kształt liści zwykłym testem alfa, więc czyta standardowe UV.
@@ -271,4 +134,26 @@ export function buildPart(
     coverSamples(mesh);
   }
   return mesh;
+}
+
+/**
+ * Bliźniak siatki liści, który zapisuje samą głębię. Właściwe liście liczą potem światło tylko
+ * tam, gdzie je widać, a nie w każdej z kilkunastu warstw korony.
+ */
+export function buildLeafDepth(leaves: Mesh, material: Material): Mesh {
+  const twin = new Mesh(`${leaves.name} (głębia)`, leaves.getScene());
+  leaves.geometry?.applyToMesh(twin);
+  // Kopie są wspólne: bufory macierzy leżą w geometrii, a ich liczba w tym obiekcie.
+  Reflect.set(
+    twin,
+    '_thinInstanceDataStorage',
+    Reflect.get(leaves, '_thinInstanceDataStorage'),
+  );
+  twin.material = material;
+  twin.isPickable = false;
+  twin.alwaysSelectAsActiveMesh = true;
+  twin.doNotSyncBoundingInfo = true;
+  twin.freezeWorldMatrix();
+  coverSamples(twin);
+  return twin;
 }

@@ -4,8 +4,10 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import type { ViewArea } from '../view.js';
 import type { Climate } from './climate.js';
+import type { PlantBed } from './plantBeds.js';
 import { distanceToView, type SectorContent } from './sectors.js';
 import { addColours, SECTOR } from './terrain.js';
+import { loadObjects } from './villageObjects.js';
 import { loadWorldFile, type WorldFile } from './worldFile.js';
 
 /** Bok kwadratu, który pokazuje się albo znika w całości. */
@@ -16,45 +18,14 @@ const MARGIN = 2;
 /** Jaka część kęp zostaje przy największym oddaleniu i o ile te pozostałe rosną. */
 const FAR_SHARE = 0.55;
 const FAR_GROW = 0.32;
-/** Kwiaty z rozrzutu rzedną razem z trawą. Ogrody, zboże i trzciny zostają w całości. */
-const LOOSE = ['stokrotka', 'jaskier', 'mak', 'chaber', 'dzwonek', 'koniczyna', 'swiatlowod'];
-
-/** Kolejność kęp w kwadracie od 0 do 1, wpisana w wygląd zamiast losowej fazy wiatru. */
-function rank(look: Uint8Array, starts: Uint32Array, scale: number, isFixed: boolean): void {
-  for (let patch = 0; patch + 1 < starts.length; patch++) {
-    const from = starts[patch] ?? 0;
-    const size = (starts[patch + 1] ?? 0) - from;
-    for (let i = 0; i < size; i++) {
-      const at = (from + i) * 4 + 3;
-      // Stałe kępy zachowują małą losową fazę, żeby nie kołysały się równo.
-      const value = isFixed ? 0 : 2 + (253 * scale * i) / size;
-      look[at] = Math.round(value);
-    }
-  }
-}
-
 interface PlantsMeta {
   plants: { name: string; height: number }[];
-}
-
-interface ObjectsMeta {
-  id: string;
-  x: number;
-  z: number;
-  plants: string[];
-}
-
-/** Kępy jednego gatunku w jednym sektorze, pogrupowane w kwadraty. */
-interface Bed {
-  place: Float32Array;
-  look: Uint8Array;
-  starts: Uint32Array;
 }
 
 interface Field {
   minX: number;
   minZ: number;
-  beds: Map<string, Bed>;
+  beds: Map<string, PlantBed>;
 }
 
 /** Jeden gatunek: siatka kępy i bufory widocznych egzemplarzy. */
@@ -111,7 +82,7 @@ class Species {
   }
 
   /** Składa widoczne kwadraty w jeden ciągły bufor. */
-  show(parts: readonly { bed: Bed; patch: number }[], share: number): void {
+  show(parts: readonly { bed: PlantBed; patch: number }[], share: number): void {
     let count = 0;
     const lengths = parts.map(({ bed, patch }) => {
       const size = (bed.starts[patch + 1] ?? 0) - (bed.starts[patch] ?? 0);
@@ -179,7 +150,11 @@ export class Flora {
   readonly #species = new Map<string, Species>();
   readonly #fields = new Set<Field>();
   readonly #density: number;
-  #key = '';
+  /** Studio graficzne zmniejsza nimi gęstość trawy i kwiatów. */
+  grass = 1;
+  flowers = 1;
+  /** Suma kontrolna widocznych kwadratów. Napisy tworzyłyby śmieci w każdej klatce. */
+  #key = NaN;
   #isDirty = false;
 
   constructor(
@@ -195,24 +170,8 @@ export class Flora {
   }
 
   readonly load = async (sector: string): Promise<SectorContent> => {
-    const file = await loadWorldFile<ObjectsMeta>(`sektory/obiekty_${sector}.dat`);
-    const { x, z, plants } = file.meta;
-    const field: Field = { minX: x, minZ: z, beds: new Map() };
-    for (const name of plants) {
-      const packed = file.get(`${name}.miejsca`, 'Uint16');
-      const place = new Float32Array(packed.length);
-      for (let i = 0; i < packed.length; i += 4) {
-        place[i] = x + ((packed[i] ?? 0) / 65535) * SECTOR;
-        place[i + 1] = (packed[i + 1] ?? 0) / 1000 - 10;
-        place[i + 2] = z + ((packed[i + 2] ?? 0) / 65535) * SECTOR;
-        place[i + 3] = (packed[i + 3] ?? 0) / 1000;
-      }
-      const look = file.get(`${name}.wyglad`, 'Uint8').slice();
-      const starts = file.get(`${name}.pola`, 'Uint32');
-      const isGrass = name.startsWith('trawa');
-      rank(look, starts, isGrass ? 1 : 0.85 * this.#density, !isGrass && !LOOSE.includes(name));
-      field.beds.set(name, { place, look, starts });
-    }
+    const { minX, minZ, plants } = await loadObjects(sector, this.#density);
+    const field: Field = { minX, minZ, beds: plants };
     this.#fields.add(field);
     this.#isDirty = true;
     return {
@@ -233,12 +192,12 @@ export class Flora {
 
   update(view: ViewArea, climate: Climate): void {
     const { calm, plants } = climate;
-    plants.share = this.#density * (1 - calm * (1 - FAR_SHARE));
+    plants.share = this.#density * this.grass * (1 - calm * (1 - FAR_SHARE));
     plants.grow = 1 + calm * FAR_GROW + (1 - this.#density) * 0.3;
     // Shader zmniejsza kępy płynnie. Bufor tylko pomija te, które i tak już zniknęły.
     const step = Math.ceil(plants.share * 8) / 8;
     const visible: { field: Field; patch: number }[] = [];
-    let key = String(step);
+    let key = step * 8 + 1 + this.flowers * 0.137;
     for (const field of this.#fields) {
       if (distanceToView(view, field) > MARGIN) {
         continue;
@@ -250,7 +209,7 @@ export class Flora {
         };
         if (distanceToView(view, corner, PATCH) < MARGIN) {
           visible.push({ field, patch });
-          key += `,${String(corner.minX)}:${String(corner.minZ)}`;
+          key = (key * 31 + (corner.minX + 512) * 1024 + corner.minZ + 512) % 9007199254;
         }
       }
     }
@@ -264,7 +223,7 @@ export class Flora {
         const bed = field.beds.get(name);
         return bed === undefined ? [] : [{ bed, patch }];
       });
-      species.show(parts, name.startsWith('trawa') ? step : 1);
+      species.show(parts, name.startsWith('trawa') ? step : this.flowers);
     }
   }
 }

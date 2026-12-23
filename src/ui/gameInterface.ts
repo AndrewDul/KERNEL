@@ -1,6 +1,6 @@
 import type { WorldId } from '../game/chapter.js';
 import type { AfterDeath } from '../game/health.js';
-import type { QualityName } from '../game/quality.js';
+import type { ProfileName } from '../game/quality.js';
 import { quests, type QuestId } from '../game/story/quests.js';
 import type { StoryState } from '../game/story/state.js';
 import type { Choice, Line, StoryUi, ToastTone } from '../game/story/storyUi.js';
@@ -31,7 +31,7 @@ export interface InterfaceActions {
   newGame: () => void;
   /** Uruchamia grę z zapisu. */
   continueGame: () => void;
-  setQuality: (name: QualityName) => void;
+  setQuality: (name: ProfileName) => void;
   setDynamic: (isOn: boolean) => void;
 }
 
@@ -44,7 +44,7 @@ export interface Screen {
 export interface InterfaceOptions {
   /** Rozdział, z którego pochodzi mapa. */
   world: WorldId;
-  quality: QualityName;
+  quality: ProfileName;
   hasProgress: boolean;
   motion: MotionSetting;
   /** Otwarto, zmieniono albo zamknięto (undefined) pełnoekranowy widok. */
@@ -137,7 +137,7 @@ export class GameInterface implements StoryUi {
         canContinue: () => this.#hasStarted || options.hasProgress,
       },
     );
-    this.#minimap = new Minimap(sheet, options.quality === 'low', () => {
+    this.#minimap = new Minimap(sheet, options.quality === 'eco' || options.quality === 'balanced', () => {
       this.#panels.open('map');
     });
     this.#hud.element.append(this.#minimap.element);

@@ -6,9 +6,10 @@ import type { Scene } from '@babylonjs/core/scene.js';
 import { floorHalfDepth, planeOffset, type ViewArea } from '../view.js';
 import type { VillageMaterials } from './materials.js';
 import type { SectorContent } from './sectors.js';
-import { buildPart, loadModel, type ModelPart } from './villageGlb.js';
+import { buildLeafDepth, buildPart, loadModel, type ModelPart } from './villageGlb.js';
 import { LodFade } from './lodFade.js';
-import { loadWorldFile } from './worldFile.js';
+import { frameQueue } from './villageLoader.js';
+import { loadObjects } from './villageObjects.js';
 
 /** Model powielany w wielu miejscach. Opisy zapisuje world.py. */
 export interface ModelPlan {
@@ -18,10 +19,6 @@ export interface ModelPlan {
   tree?: boolean;
   /** Drobiazg, który nie rzuca cienia na niższych ustawieniach. */
   small?: boolean;
-}
-
-interface ObjectsMeta {
-  models: string[];
 }
 
 /** Liczby na jeden egzemplarz w pliku sektora: x, y, z, obrót w radianach i skala. */
@@ -60,6 +57,11 @@ class Kind {
   readonly #scene: Scene;
   readonly #materialFor: (part: ModelPart) => Material;
   readonly #levels: (Mesh[] | 'loading' | undefined)[] = [];
+  readonly #leafDepth: Material;
+  /** Bliźniaki siatek liści, które zapisują głębię. */
+  readonly #twins = new Map<Mesh, Mesh>();
+  /** Ile egzemplarzy mieści bufor każdej siatki. */
+  readonly #room = new Map<Mesh, number>();
   #buffer = new Float32Array(0);
   #shown: Mesh[] = [];
   #proxies: Mesh[] = [];
@@ -71,7 +73,9 @@ class Kind {
     plan: ModelPlan,
     scene: Scene,
     materialFor: (part: ModelPart) => Material,
+    leafDepth: Material,
   ) {
+    this.#leafDepth = leafDepth;
     this.name = name;
     this.plan = plan;
     this.#scene = scene;
@@ -101,6 +105,10 @@ class Kind {
     return Array.isArray(this.#levels[level]);
   }
 
+  isMissing(level: number): boolean {
+    return this.#levels[level] === undefined;
+  }
+
   async load(level: number): Promise<void> {
     if (this.#levels[level] !== undefined) {
       return;
@@ -111,7 +119,7 @@ class Kind {
       if (this.#scene.isDisposed) {
         return;
       }
-      this.#levels[level] = model.parts.map((part) => {
+      this.#levels[level] = await frameQueue.run(() => model.parts.map((part) => {
         const mesh = buildPart(
           `${this.name}/${part.name}`,
           part,
@@ -123,8 +131,13 @@ class Kind {
         mesh.doNotSyncBoundingInfo = true;
         mesh.freezeWorldMatrix();
         mesh.setEnabled(false);
+        if (part.material === 'Leaf') {
+          const twin = buildLeafDepth(mesh, this.#leafDepth);
+          twin.setEnabled(false);
+          this.#twins.set(mesh, twin);
+        }
         return mesh;
-      });
+      }));
     } catch (error) {
       this.#levels[level] = undefined;
       throw error;
@@ -141,18 +154,41 @@ class Kind {
       : undefined;
   }
 
+  #hide(meshes: readonly Mesh[]): void {
+    for (const mesh of meshes) {
+      mesh.setEnabled(false);
+      this.#twins.get(mesh)?.setEnabled(false);
+    }
+  }
+
+  /** Głębia liści do odbicia w wodzie. Mapa cieni jej nie potrzebuje. */
+  get depths(): readonly Mesh[] {
+    return this.casters.flatMap((mesh) => this.#twins.get(mesh) ?? []);
+  }
+
   #place(meshes: readonly Mesh[], count: number, layerMask: number): void {
     for (const mesh of meshes) {
-      if (count > 0) {
-        mesh.thinInstanceSetBuffer(
+      if (count > (this.#room.get(mesh) ?? 0)) {
+        // Zapas miejsca, żeby bufor nie powstawał od nowa przy każdym kroku kamery.
+        const room = this.#buffer.length / MATRIX;
+        mesh.thinInstanceSetBuffer('matrix', this.#buffer.slice(), MATRIX, false);
+        this.#room.set(mesh, room);
+        mesh.thinInstanceCount = count;
+      } else if (count > 0) {
+        mesh.thinInstancePartialBufferUpdate(
           'matrix',
           this.#buffer.subarray(0, count * MATRIX),
-          MATRIX,
-          false,
+          0,
         );
+        mesh.thinInstanceCount = count;
       }
       mesh.layerMask = layerMask;
       mesh.setEnabled(count > 0);
+      const twin = this.#twins.get(mesh);
+      if (twin !== undefined) {
+        twin.layerMask = layerMask;
+        twin.setEnabled(count > 0);
+      }
     }
   }
 
@@ -187,12 +223,16 @@ class Kind {
     }
     if (this.#shown !== meshes) {
       if (count > 0 && this.visible > 0) {
-        this.#fade.start(this.#shown, meshes);
+        // Liście mają w każdym wariancie te same kępy, więc zamieniają się bez przejścia.
+        const isLeaf = (mesh: Mesh): boolean => this.#twins.has(mesh);
+        this.#hide(this.#shown.filter(isLeaf));
+        this.#fade.start(
+          this.#shown.filter((mesh) => !isLeaf(mesh)),
+          meshes.filter((mesh) => !isLeaf(mesh)),
+        );
       } else {
         this.#fade.finish();
-        for (const mesh of this.#shown) {
-          mesh.setEnabled(false);
-        }
+        this.#hide(this.#shown);
       }
     }
     this.#place(meshes, count, IN_IMAGE);
@@ -202,11 +242,7 @@ class Kind {
         ? simpler
         : [];
     if (this.#proxies !== proxies) {
-      for (const mesh of this.#proxies) {
-        if (!meshes.includes(mesh)) {
-          mesh.setEnabled(false);
-        }
-      }
+      this.#hide(this.#proxies.filter((mesh) => !meshes.includes(mesh)));
     }
     this.#place(proxies, count, 0);
     this.#proxies = proxies;
@@ -252,12 +288,17 @@ export class Instances {
   readonly #scene: Scene;
   readonly #firstLod: number;
   readonly #castsSmall: boolean;
+  /** Gęstość łąki. Rośliny leżą w tym samym pliku co przedmioty. */
+  readonly #density: number;
   readonly #casters: AbstractMesh[] = [];
+  readonly #depths: AbstractMesh[] = [];
   readonly #plans: Readonly<Record<string, ModelPlan>>;
   readonly #materials: VillageMaterials;
   #last = { x: Infinity, z: 0, height: 0, level: -1, shade: { x: 0, z: 0 } };
   #isDirty = true;
   #level = 0;
+  /** Wariant narzucony w studiu graficznym. */
+  forcedLod: number | undefined;
 
   get level(): number {
     return this.#level;
@@ -267,25 +308,32 @@ export class Instances {
     scene: Scene,
     plans: Readonly<Record<string, ModelPlan>>,
     materials: VillageMaterials,
-    options: { firstLod: number; castsSmall: boolean },
+    options: { firstLod: number; castsSmall: boolean; density: number },
   ) {
     this.#scene = scene;
     this.#plans = plans;
     this.#materials = materials;
     this.#firstLod = options.firstLod;
     this.#castsSmall = options.castsSmall;
+    this.#density = options.density;
   }
 
   #kind(name: string): Kind {
     let kind = this.#kinds.get(name);
     if (kind === undefined) {
-      const plan = this.#plans[name];
+      // Dodatkowe odmiany krzewów nie mają własnego opisu, bo różnią się tylko układem gałęzi.
+      const plan = this.#plans[name] ?? this.#plans[name.replace(/_\d$/, '_0')];
       if (plan === undefined) {
         throw new Error(`Spis świata nie opisuje modelu ${name}.`);
       }
-      const { leaf, tree, solid } = this.#materials;
-      kind = new Kind(name, plan, this.#scene, (part) =>
-        part.material === 'Leaf' ? leaf : plan.tree === true ? tree : solid,
+      const { leaf, leafDepth, tree, solid } = this.#materials;
+      kind = new Kind(
+        name,
+        plan,
+        this.#scene,
+        (part) =>
+          part.material === 'Leaf' ? leaf : plan.tree === true ? tree : solid,
+        leafDepth,
       );
       this.#kinds.set(name, kind);
     }
@@ -293,11 +341,11 @@ export class Instances {
   }
 
   readonly load = async (sector: string): Promise<SectorContent | undefined> => {
-    const file = await loadWorldFile<ObjectsMeta>(`sektory/obiekty_${sector}.dat`);
+    const { models } = await loadObjects(sector, this.#density);
     const added: [Kind, Chunk][] = [];
-    for (const name of file.meta.models) {
+    for (const [name, places] of models) {
       const kind = this.#kind(name);
-      added.push([kind, createChunk(file.get(name, 'Float32'), kind.plan)]);
+      added.push([kind, createChunk(places, kind.plan)]);
     }
     await Promise.all(added.map(([kind]) => kind.load(this.#level)));
     for (const [kind, chunk] of added) {
@@ -315,6 +363,8 @@ export class Instances {
   };
 
   readonly casters = (): readonly AbstractMesh[] => this.#casters;
+
+  readonly leafDepths = (): readonly AbstractMesh[] => this.#depths;
 
   /** Liczba rysowanych egzemplarzy według modelu, do testów i narzędzi. */
   get counts(): Record<string, number> {
@@ -334,11 +384,25 @@ export class Instances {
       });
   }
 
+  /** Wczytuje zawczasu brakujący wariant, żeby zoom nie czekał na plik. */
+  prefetch(): Promise<void> | undefined {
+    for (const kind of this.#kinds.values()) {
+      for (let level = this.#firstLod; kind.chunks.size > 0 && level < LEVELS; level++) {
+        if (kind.isMissing(level)) {
+          return kind.load(level).catch((error: unknown) => {
+            console.error(`Nie udało się wczytać modelu ${kind.name}.`, error);
+          });
+        }
+      }
+    }
+    return undefined;
+  }
+
   update(elapsed: number, view: ViewArea, pixelSize: number, shade: Shade): void {
     for (const kind of this.#kinds.values()) {
       kind.update(elapsed);
     }
-    const level = lodFor(pixelSize, this.#firstLod, this.#level);
+    const level = this.forcedLod ?? lodFor(pixelSize, this.#firstLod, this.#level);
     const height = view.halfHeight * 2;
     const { x, z } = this.#last;
     const isMoved =
@@ -352,6 +416,7 @@ export class Instances {
     }
     let isComplete = true;
     this.#casters.length = 0;
+    this.#depths.length = 0;
     for (const kind of this.#kinds.values()) {
       if (kind.chunks.size === 0 && kind.visible === 0) {
         continue;
@@ -372,6 +437,7 @@ export class Instances {
       }
       if (this.#castsSmall || kind.plan.small !== true) {
         this.#casters.push(...kind.casters);
+        this.#depths.push(...kind.depths);
       }
     }
     this.#isDirty = !isComplete;

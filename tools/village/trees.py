@@ -18,25 +18,26 @@ from mesh import build_ambient
 CELL = {n: i for i, n in enumerate(CELLS)}
 
 #: Wysokość, promień korony, promień pnia, kora i sposób wzrostu każdego gatunku.
+#: `lobes` to liczba kłębów korony, a `puff` ich wielkość względem całości.
 SPECIES = dict(
-    lipa_wielka=dict(h=12.5, crown=(6.4, 4.3), base=3.1, trunk=.86, bark=OAK, cell=['blossom', 'linden', 'linden'], card=1.5, cards=1500, limbs=11, roots=9, flare=2.1),
-    lipa=dict(h=10, crown=(3.6, 3.7), base=2.5, trunk=.36, bark=OAK, cell=['linden', 'linden', 'blossom'], card=1.25, cards=620, limbs=9, variants=2),
-    dab=dict(h=11, crown=(4.4, 3.4), base=2.9, trunk=.5, bark=OAK, cell=['oak'], card=1.35, cards=720, limbs=10, crook=.32, roots=6, variants=3),
-    brzoza=dict(h=11.5, crown=(2.35, 4.3), base=3.2, trunk=.2, bark=BIRCH, cell=['birch'], card=1.05, cards=400, limbs=16, droop=.85, up=.75, variants=4),
-    olcha=dict(h=9, crown=(2.4, 3.3), base=2.0, trunk=.22, bark=OAK, cell=['alder'], card=1.1, cards=460, limbs=12, up=.4, variants=2),
-    wierzba=dict(h=8.6, crown=(4.0, 2.6), base=2.6, trunk=.52, bark=OAK, cell=['willow'], card=2.1, cards=440, limbs=12, weep=True, roots=6, variants=2),
-    jablon=dict(h=4.6, crown=(2.3, 1.55), base=1.35, trunk=.19, bark=OAK, cell=['apple'], card=.82, cards=430, limbs=8, crook=.4, fruit=((.82, .12, .08), 62, .062), variants=3),
-    grusza=dict(h=6.6, crown=(2.2, 2.4), base=1.7, trunk=.22, bark=OAK, cell=['pear'], card=.9, cards=480, limbs=9, up=.5, fruit=((.8, .72, .24), 46, .06)),
-    sosna=dict(h=14, crown=(2.7, 2.7), base=7.6, trunk=.27, bark=PINE, cell=['pine'], card=1.35, cards=420, limbs=12, whorl=True, variants=3),
+    lipa_wielka=dict(h=12.5, crown=(6.4, 4.3), base=3.1, trunk=.86, bark=OAK, cell=['blossom', 'linden', 'linden'], card=1.75, cards=980, lobes=17, puff=.36, limbs=13, roots=9, flare=2.1),
+    lipa=dict(h=10, crown=(3.6, 3.7), base=2.5, trunk=.36, bark=OAK, cell=['linden', 'linden', 'blossom'], card=1.4, cards=430, lobes=11, puff=.42, limbs=9, variants=2),
+    dab=dict(h=11, crown=(4.4, 3.4), base=2.9, trunk=.5, bark=OAK, cell=['oak'], card=1.5, cards=480, lobes=11, puff=.4, limbs=10, crook=.32, roots=6, variants=3),
+    brzoza=dict(h=11.5, crown=(2.35, 4.3), base=3.2, trunk=.2, bark=BIRCH, cell=['birch'], card=1.15, cards=330, lobes=15, puff=.4, tall=.72, limbs=15, droop=.85, up=.75, variants=4),
+    olcha=dict(h=9, crown=(2.4, 3.3), base=2.0, trunk=.22, bark=OAK, cell=['alder'], card=1.2, cards=330, lobes=12, puff=.42, limbs=12, up=.4, variants=2),
+    wierzba=dict(h=8.6, crown=(4.0, 2.6), base=2.6, trunk=.52, bark=OAK, cell=['willow'], card=2.3, cards=330, lobes=11, puff=.42, limbs=12, weep=True, roots=6, variants=2),
+    jablon=dict(h=4.6, crown=(2.3, 1.55), base=1.35, trunk=.19, bark=OAK, cell=['apple'], card=.92, cards=300, lobes=9, puff=.42, limbs=8, crook=.4, fruit=((.82, .12, .08), 46, .075), variants=3),
+    grusza=dict(h=6.6, crown=(2.2, 2.4), base=1.7, trunk=.22, bark=OAK, cell=['pear'], card=1.0, cards=330, lobes=10, puff=.42, limbs=9, up=.5, fruit=((.8, .72, .24), 36, .07)),
+    sosna=dict(h=14, crown=(2.7, 2.7), base=7.6, trunk=.27, bark=PINE, cell=['pine'], card=1.35, cards=330, lobes=11, puff=.42, flat=.62, limbs=11, whorl=True, variants=3),
     swierk=dict(h=13, crown=(2.7, 6), base=1.0, trunk=.23, bark=PINE, cell=['spruce'], card=1.5, cards=520, cone=True, variants=3),
-    leszczyna=dict(h=2.5, crown=(1.35, 1.05), base=.2, trunk=.045, bark=OAK, cell=['hazel'], card=.85, cards=190, bush=7, variants=2),
-    bez=dict(h=2.6, crown=(1.35, 1.1), base=.25, trunk=.05, bark=OAK, cell=['elder'], card=.85, cards=180, bush=6, variants=2),
-    malina=dict(h=1.25, crown=(.85, .5), base=.1, trunk=.018, bark=OAK, cell=['raspberry'], card=.6, cards=95, bush=8),
+    leszczyna=dict(h=2.5, crown=(1.35, 1.05), base=.2, trunk=.045, bark=OAK, cell=['hazel'], card=.8, cards=150, lobes=8, puff=.46, bush=7, variants=4),
+    bez=dict(h=2.6, crown=(1.35, 1.1), base=.25, trunk=.05, bark=OAK, cell=['elder'], card=.8, cards=145, lobes=7, puff=.48, bush=6, variants=4),
+    malina=dict(h=1.25, crown=(.85, .5), base=.1, trunk=.018, bark=OAK, cell=['raspberry'], card=.55, cards=85, lobes=6, puff=.5, bush=8, variants=3),
 )
 #: Żyły pnia według dawnej kory: dąb i lipa są brązowe, brzoza biała, a sosna miedziana.
 STRANDS = {OAK: ['brown', 'black', 'brown', 'copper', 'brown', 'grey', 'brown', 'teal'], BIRCH: ['white', 'white', 'black', 'white', 'white', 'grey', 'white', 'teal'],
            PINE: ['copper', 'brown', 'amber', 'brown', 'copper', 'black', 'brown', 'red']}
-TINTS = dict(olcha=(.95, 1.02, .9), brzoza=(1.02, 1.0, .9), sosna=(1.05, 1.02, .9), swierk=(1.0, 1.02, .95), wierzba=(1.02, 1.03, .92))
+TINTS = dict(olcha=(.95, 1.02, .9), brzoza=(.86, .95, .9), sosna=(1.05, 1.02, .9), swierk=(1.0, 1.02, .95), wierzba=(1.02, 1.03, .92))
 
 
 def limb(m, a, d, length, r0, r1, bark, r, up=.0, crook=.18, n=7, segs=9):
@@ -91,147 +92,200 @@ def trunk(m, s, r, top, lean):
     return p, rad
 
 
-def clumps(points, centre, radii, seed, count):
-    """Dzieli koronę na kłęby liści. Każdy ma własną bryłę, a między nimi zostają cieniste szczeliny."""
-    c = np.random.default_rng(seed)
-    i = np.arange(count) + .5
-    y = 1 - 1.72 * i / count
-    a = i * 2.39996 + c.uniform(0, 6.28)
-    flat = np.sqrt(np.maximum(0, 1 - y * y))
-    mid = np.stack([flat * np.cos(a), y, flat * np.sin(a)], 1) * c.uniform(.5, .74, (count, 1))
-    rel = (points - centre) / radii
-    d = np.linalg.norm(rel[:, None] - mid[None], axis=2)
-    order = np.argsort(d, axis=1)
-    own, near = order[:, 0], np.take_along_axis(d, order[:, :2], 1)
-    gap = np.clip((near[:, 1] - near[:, 0]) / .24, 0, 1)
-    return rel, rel - mid[own], gap, c.uniform(.86, 1.12, count)[own]
+#: Jaka część kęp zostaje w kolejnych wariantach. Te same progi ma leafShare w climate.ts.
+SHARE = (1, .66, .4)
 
 
-def crown_cards(m, s, r, points, dirs, centre, radii, name):
-    """Gałązki atlasu wokół końców konarów. Światło daje normalna od środka kłębu i całej korony."""
-    rel, local, gap, shade = clumps(points, centre, radii, hash_name(m.name) % 9999, s.get('clumps', 7 if 'bush' in s else 15 if s['crown'][0] > 5 else 11))
-    # Szczeliny między kłębami są głębsze, więc korona ma nieregularną sylwetkę i prześwity.
-    points = centre + rel * radii * (.84 + .19 * gap[:, None])
-    k = len(points)
-    cells = np.array([CELL[c] for c in s['cell']])[r.integers(0, len(s['cell']), k)]
-    rel = (points - centre) / radii
-    depth = np.linalg.norm(rel, axis=1)
-    outward = unit(unit(rel / radii + np.array([0, .12, 0])) * .7 + unit(local / radii) * .85)
-    size = s['card'] * r.uniform(.72, 1.14, k) * (1, 1.14, 1.42)[m.level]
-    # Wnętrze i spód korony są ciemniejsze.
-    ao = np.clip((.26 + .62 * depth ** 1.6 + .2 * rel[:, 1]) * (.5 + .5 * gap), .16, 1)
+def grown(share):
+    """O ile rosną pozostałe kępy, żeby korona zachowała krycie. Ten sam wzór ma shader."""
+    return share ** -.42
+
+
+def lobes_of(s, r, centre, radii):
+    """Nieregularna korona z kłębów: każdy ma inną wielkość, a między nimi widać niebo i gałęzie."""
+    n = s['lobes']
+    bush = 'bush' in s
+    # Korona jest niesymetryczna: jedna strona sięga dalej, druga jest niższa.
+    heavy = r.uniform(0, 2 * np.pi)
+    c, q = [centre + radii * [0, .1, 0]], [radii * [.5, .62, .5]]
+    for k in range(n):
+        t = (k + .5) / n
+        y = (-.62 + 1.42 * t if not bush else -.8 + 1.45 * t) + r.normal(0, .07)
+        a = k * 2.39996 + r.normal(0, .35)
+        size = s['puff'] * r.uniform(.72, 1.22) * (1.1 - .3 * t)
+        reach = (1 + .17 * np.cos(a - heavy) + r.normal(0, .07)) - size * .75
+        flat = np.sqrt(max(.06, 1 - min(.97, abs(y)) ** 2.3))
+        c.append(centre + radii * np.array([np.cos(a) * flat * reach, y * .8, np.sin(a) * flat * reach]))
+        w = radii[0] * size
+        q.append(np.array([w * r.uniform(.9, 1.15), w * s.get('flat', r.uniform(.78, .98)), w * r.uniform(.9, 1.15)]) * [1, s.get('tall', 1) ** -1, 1])
+    c, q = np.array(c), np.array(q)
+    if bush:
+        # Dolne kłęby opierają się o ziemię, więc krzew wyrasta z trawy, a nie stoi na nóżce.
+        c[1:3, 1] = q[1:3, 1] * .55
+    return c, q
+
+
+def crown_cards(m, s, r, blobs, centre, radii, name):
+    """Kępy liści na powierzchni kłębów. Światło daje normalna kłębu i całej korony."""
+    c, q = blobs
+    n = s['cards']
+    area = (q[:, 0] * q[:, 1]) ** .9
+    area[0] *= .5
+    many = int(n * 4)
+    own = r.choice(len(c), many, p=area / area.sum())
+    u = r.normal(size=(many, 3)) + [0, .22, 0]
+    u = unit(u)
+    skin = r.uniform(.72, 1.02, (many, 1))
+    # Pojedyncze pędy wystają poza kłąb i łamią jego obrys.
+    shoot = r.random(many) < .09
+    skin[shoot] = r.uniform(1.06, 1.24, (int(shoot.sum()), 1))
+    p = c[own] + u * q[own] * skin
+    d = np.linalg.norm((p[:, None] - c[None]) / q[None], axis=2)
+    d[np.arange(many), own] = 9
+    near = d.min(1)
+    # Wnętrze sąsiednich kłębów jest puste, bo nikt go nie zobaczy.
+    keep = np.flatnonzero((near > .74) & (p[:, 1] > (.12 if 'bush' in s else s['base'] * .7)))[:n]
+    p, u, own, near, shoot = p[keep], u[keep], own[keep], near[keep], shoot[keep]
+    k = len(p)
+    rel = (p - centre) / radii
+    whole = unit(rel / radii + 1e-6)
+    local = unit(u / q[own])
+    crown = unit(local * .8 + whole * .5 + [0, .16, 0])
+    # Szczeliny między kłębami, ich spód i wnętrze korony są w cieniu.
+    gap = np.clip((near - .74) / .5, 0, 1)
+    ao = np.clip((.42 + .58 * gap) * (.66 + .34 * np.clip(u[:, 1] + .55, 0, 1)) * (.7 + .3 * np.clip(np.linalg.norm(rel, axis=1), 0, 1)) + .1 * shoot, .2, 1)
+    shade = r.uniform(.88, 1.12, len(c))[own]
+    warm = r.uniform(-1, 1, len(c))[own]
     tone = np.array(TINTS.get(name, (1, 1, 1.)))
-    # Kłęby różnią się jasnością, a wierzch korony jest jaśniejszy od spodu.
-    tint = tone * (shade * (.8 + .2 * gap) * (.97 + .1 * rel[:, 1]))[:, None] * r.uniform(.94, 1.06, (k, 1)) * (1 + (depth - .8)[:, None] * np.array([.16, .1, .0]))
+    tint = tone * (shade * (.93 + .1 * u[:, 1]) * r.uniform(.94, 1.06, k))[:, None] * (1 + warm[:, None] * np.array([.05, .012, -.03])) * (1 + shoot[:, None] * np.array([.09, .07, 0]))
+    size = s['card'] * r.uniform(.78, 1.18, k) * np.where(shoot, .74, 1)
+    cells = np.array([CELL[v] for v in s['cell']])[r.integers(0, len(s['cell']), k)]
+    phase, rank = r.random(k), (r.permutation(k) + .5) / k
     if s.get('weep'):
-        up = unit(np.c_[outward[:, 0] * .16, np.full(k, -1.), outward[:, 2] * .16])
-        # Pole atlasu ma wierzchołki pędów na dole, więc karta zwisa od góry.
-        out = unit(np.c_[outward[:, 0], np.full(k, .25), outward[:, 2]] + r.normal(0, .25, (k, 3)))
-        m.cards(points + up * size[:, None], -up, out, size, cells, tint, ao, r.random(k), .95, outward, .02, .85)
-        return
-    up = unit(dirs * .5 + outward * .6 + r.normal(0, .38, (k, 3)) + np.array([0, -s.get('droop', 0) + .1, 0]))
-    out = unit(outward * .75 + np.array([0, .55, 0]) + r.normal(0, .42, (k, 3)))
-    m.cards(points - up * size[:, None] * .42, up, out, size, cells, tint, ao, r.random(k), .55, outward, .16)
+        # Pole atlasu ma wierzchołki pędów na dole, więc kępa zwisa od góry.
+        axis = unit(np.c_[-crown[:, 0] * .22, np.ones(k), -crown[:, 2] * .22] + r.normal(0, .07, (k, 3)))
+        p = p - axis * size[:, None] * .3
+        p[:, 1] = np.maximum(p[:, 1], size * .5 + .1)
+        size = size * r.uniform(.85, 1.25, k)
+        sway, aspect = .95, .8
+    else:
+        axis = unit(local * .85 + whole * .3 + r.normal(0, .34, (k, 3)) + [0, .28 - s.get('droop', 0) * 1.25, 0])
+        sway, aspect = .5, 1.
+    use = rank < SHARE[m.level]
+    m.clusters(p[use], axis[use], size[use], cells[use], tint[use], ao[use], phase[use], sway, crown[use], rank[use], aspect, grown(SHARE[m.level]))
+
+
+def surface(r, blobs, count, up=.1):
+    """Losowe punkty na wierzchu kłębów, na owoce i diody."""
+    c, q = blobs
+    own = r.integers(1, len(c), count * 5)
+    u = unit(r.normal(size=(count * 5, 3)) + [0, up, 0])
+    p = c[own] + u * q[own] * 1.04
+    d = np.linalg.norm((p[:, None] - c[None]) / q[None], axis=2)
+    return p[d.min(1) > .99][:count]
+
+
+def spruce(m, s, rl, rc, p, h, base, cw, grow):
+    """Piętra gałęzi z płaskich kart. Świerk ma gałęzie jak talerze, więc karty leżą tak, jak rosną,
+    a nie obracają się do kamery. Z góry widać kolejne spódnice i ostry stożek."""
+    rows = int(26 * grow)
+    parts = [[], []]
+    for k in range(rows):
+        t = (k + .5) / rows
+        y = base + (h * .97 - base) * t
+        # Co drugie piętro jest krótsze i ciemniejsze, więc spódnice odcinają się od siebie.
+        long = k % 2 == 0
+        reach = (cw * (1 - t) ** .84 + .12) * (1.06 if long else .86)
+        n = max(4, round(14 - 8 * t))
+        a = (np.arange(n) + rc.random()) / n * 2 * np.pi + rc.normal(0, .12, n)
+        c = np.stack([np.cos(a), np.zeros(n), np.sin(a)], 1)
+        L = reach * rc.uniform(.85, 1.12, n)
+        # Gałęzie opadają łukiem, a końce unoszą się ku górze.
+        up = unit(c + np.array([0, -.34 + .42 * t, 0]))
+        size = np.maximum(.5, L * 1.02)
+        crown = unit(c + np.array([0, .55, 0]))
+        ax = np.c_[np.interp(np.full(n, y), p[:, 1], p[:, 0]), np.full(n, y), np.interp(np.full(n, y), p[:, 1], p[:, 2])]
+        tone = np.array(TINTS['swierk']) * rc.uniform(.88, 1.12, (n, 1)) * (1.16 if long else .92)
+        light = (.68 + .32 * t) * (1 if long else .82)
+        flat = unit(np.array([0, 1, 0]) + rc.normal(0, .16, (n, 3)))
+        hang = unit(np.cross(c, [0, 1, 0]) + np.array([0, .3, 0]) + rc.normal(0, .2, (n, 3)))
+        parts[0].append((ax + c * .05, up, flat, size, tone, np.full(n, light), crown))
+        # Druga warstwa zwisa pionowo i wypełnia gałąź od spodu.
+        parts[1].append((ax + c * .1, up, hang, size * .9, tone * .86, np.full(n, light * .74), crown))
+    for part, rows2, bend, aspect in ((parts[0], (2, 1, 1)[m.level], -.1, .72), (parts[1], 1, .05, .5)):
+        o, up, out, size, tint, ao, crown = (np.concatenate([v[i] for v in part]) for i in range(7))
+        k = len(o)
+        # Karty na obrysie są widoczne pojedynczo, więc z daleka znika ich mniej niż liści.
+        phase, rank = rc.random(k), ((rc.permutation(k) + .5) / k) ** 2.4
+        use = rank < SHARE[m.level]
+        m.cards(o[use], up[use], out[use], size[use], CELL['spruce'], tint[use], ao[use], phase[use], .4, crown[use], bend, aspect, rows2, rank[use])
+    top = p[-1]
+    m.cards(np.array([[top[0], h * .88, top[2]]] * 3), np.array([[0, 1, 0]] * 3), np.array([[1, 0, 0], [0, 0, 1], [.7, 0, .7]]), h * .13, CELL['spruce'], (1.05, 1.08, .95), 1., .5, .3, np.array([0, 1., 0]), 0, .6)
 
 
 def tree(name, variant, level):
     s = dict(SPECIES[name])
     m = Model(f'{name}_{variant}', level, seed=hash_name(name) % 9999 + variant * 77)
-    r = np.random.default_rng(hash_name(name) % 99999 + variant * 131)
+    # Osobne ciągi losowe pnia, konarów i korony. Dzięki nim każdy wariant ma tę samą budowę.
+    seed = hash_name(name) % 99999 + variant * 131
+    r, rt, rc = (np.random.default_rng([seed, k]) for k in range(3))
     grow = 1 if 'variants' not in s else [1., .86, 1.1, .94][variant]
     h, base = s['h'] * grow, s['base'] * grow
     cw, ch = s['crown'][0] * grow * r.uniform(.94, 1.06), s['crown'][1] * grow
     centre = np.array([r.normal(0, .08) * cw, h - ch, r.normal(0, .08) * cw])
     radii = np.array([cw, ch, cw])
-    count = int(s['cards'] * (1, .72, .42)[level])
-    P, D = [], []
     if 'bush' in s:
+        # Krzewy są szersze niż wyższe i wydłużone w jedną stronę.
+        radii = radii * [r.uniform(.95, 1.25), 1, r.uniform(.78, 1.02)]
+        blobs = lobes_of(s, rc, centre, radii)
         for k in range(s['bush']):
             a = k / s['bush'] * 2 * np.pi + r.normal(0, .3)
-            d = np.array([np.cos(a) * .5, 1, np.sin(a) * .5])
-            p, _ = limb(m, (np.cos(a) * .1, -.05, np.sin(a) * .1), d, h * .85, s['trunk'], s['trunk'] * .35, s['bark'], r, .2, .16, 5, 6)
-        u = unit(r.normal(size=(count, 3)))
-        u[:, 1] = np.where(u[:, 1] < -.5, -u[:, 1], u[:, 1])
-        P = centre + u * radii * (r.random((count, 1)) ** .33) * .86
-        P[:, 1] = np.maximum(P[:, 1], .22)
-        crown_cards(m, s, r, P, u, centre, radii, name)
+            foot = np.array([np.cos(a) * .1, -.05, np.sin(a) * .1])
+            to = blobs[0][1 + k % s['lobes']] - foot
+            limb(m, foot, to + [0, .3 * h, 0], np.linalg.norm(to) * 1.25, s['trunk'], s['trunk'] * .35, s['bark'], np.random.default_rng([seed, 9, k]), .1, .16, 5, 6)
+        crown_cards(m, s, rc, blobs, centre, radii, name)
         if level < 2:
-            dew(m, r, centre, radii * .92, 9 if name != 'malina' else 5, .035, AMBER)
+            m.boxes(surface(np.random.default_rng([seed, 5]), blobs, 8 if name != 'malina' else 5, .5), .035, GLOW, 0, tint=np.array(AMBER) * .72 + .1, vary=.15)
         return finish(m, s, name, h, max(cw, .4), solid=False)
     if s.get('cone'):
-        p, rad = trunk(m, s, r, h * .98, r.normal(0, .15, 2))
-        rows = int(26 * grow) if level < 2 else 13
-        for k in range(rows):
-            t = (k + .5) / rows
-            y = base + (h * .97 - base) * t
-            reach = cw * (1 - t) ** .82 + .12
-            n = max(4, round((15 - 9 * t) * (1, .75, .8)[level]))
-            a = (np.arange(n) + r.random()) / n * 2 * np.pi + r.normal(0, .12, n)
-            c = np.stack([np.cos(a), np.zeros(n), np.sin(a)], 1)
-            L = reach * r.uniform(.85, 1.12, n)
-            # Gałęzie opadają łukiem, a końce unoszą się ku górze.
-            up = unit(c + np.array([0, -.34 + .42 * t, 0]))
-            size = np.maximum(.5, L * 1.02)
-            crown = unit(c + np.array([0, .55, 0]))
-            ax = np.c_[np.interp(np.full(n, y), p[:, 1], p[:, 0]), np.full(n, y), np.interp(np.full(n, y), p[:, 1], p[:, 2])]
-            ton = np.array(TINTS['swierk']) * r.uniform(.86, 1.1, (n, 1))
-            m.cards(ax + c * .05, up, unit(np.array([0, 1, 0]) + r.normal(0, .16, (n, 3))), size, CELL['spruce'], ton, .62 + .38 * t, r.random(n), .4, crown, -.1, .72, 3 if level == 0 else 2)
-            if level < 2:
-                # Druga warstwa zwisa pionowo i wypełnia gałąź od spodu.
-                m.cards(ax + c * .1, up, unit(np.cross(c, [0, 1, 0]) + np.array([0, .3, 0]) + r.normal(0, .2, (n, 3))), size * .9, CELL['spruce'], ton * .86, .5 + .3 * t, r.random(n), .4, crown, .05, .5)
-        m.cards(np.array([[p[-1][0], h * .88, p[-1][2]]] * 3), np.array([[0, 1, 0]] * 3), np.array([[1, 0, 0], [0, 0, 1], [.7, 0, .7]]), h * .13, CELL['spruce'], (1.05, 1.08, .95), 1., .5, .3, np.array([0, 1., 0]), 0, .6)
+        p, rad = trunk(m, s, rt, h * .96, r.normal(0, .15, 2))
+        spruce(m, s, r, rc, p, h, base, cw, grow)
         return finish(m, s, name, h, cw)
+    blobs = lobes_of(s, rc, centre, radii)
     top = h - ch * (.55 if not s.get('whorl') else .3)
-    p, rad = trunk(m, s, r, top, r.normal(0, .035 * h * (1 + s.get('crook', 0)), 2))
+    p, rad = trunk(m, s, rt, top, r.normal(0, .035 * h * (1 + s.get('crook', 0)), 2))
     limbs = s['limbs']
-    ends = []
+    order = np.argsort(blobs[0][1:, 1]) + 1
     for k in range(limbs):
+        own = np.random.default_rng([seed, 7, k])
         t = (k + .5) / limbs
         y = base + (top - base) * t ** .9
         i = np.clip(np.searchsorted(p[:, 1], y), 1, len(p) - 1)
         f = (y - p[i - 1, 1]) / max(1e-6, p[i, 1] - p[i - 1, 1])
         o = p[i - 1] + (p[i] - p[i - 1]) * f
         R = rad[i] * .62
-        a = k * 2.399 + r.normal(0, .3)
-        target = centre + radii * np.array([np.cos(a) * .82, -.55 + 1.25 * t + r.normal(0, .1), np.sin(a) * .82])
-        d = target - o
+        # Każdy konar prowadzi do swojego kłębu, więc gałęzie widać tam, gdzie korona ma prześwit.
+        j = order[int(k * len(order) / limbs)]
+        d = blobs[0][j] - o
         L = np.linalg.norm(d)
-        q, dd = limb(m, o, d + np.array([0, L * s.get('up', .12), 0]), L * 1.02, max(.025, R), max(.012, R * .28), s['bark'], r, s.get('up', .2) if not s.get('weep') else .1, s.get('crook', .16) * .8, 7, 10)
-        ends.append((q, max(.03, R)))
+        up = s.get('up', .12) * .5
+        q, _ = limb(m, o, d + np.array([0, L * up, 0]), L * 1.08, max(.025, R), max(.012, R * .28), s['bark'], own, up * .5, s.get('crook', .16) * .6, 7, 10)
         if level < 2 or R > .16:
-            for j in range(4 if level == 0 else 2):
-                w = r.integers(2, 6)
-                dv = unit(unit(q[w] - q[w - 1]) + unit(r.normal(size=3)) * .9 + np.array([0, .25, 0]))
-                e, _ = limb(m, q[w], dv, L * r.uniform(.3, .5), max(.016, R * .4), .008, s['bark'], r, .15, .2, 5, 6)
-                ends.append((e, .02))
-    # Karty: część przy gałęziach, reszta równo na powłoce korony, żeby nie było dziur.
-    near = int(count * (.8 if s.get('whorl') else .72 if s['bark'] == BIRCH else .42))
-    pick = r.integers(0, len(ends), near)
-    pts = np.array([ends[i][0][r.integers(len(ends[i][0]) // 2, len(ends[i][0]))] for i in pick]) + r.normal(0, s['card'] * .3, (near, 3))
-    u = unit(r.normal(size=(count - near, 3)) + np.array([0, .25, 0]))
-    lumps = value_noise(u * 2.3 + variant * 5 + 20, 9)[:, None]
-    shell = centre + u * radii * (.72 + .36 * lumps - .1 * r.random((count - near, 1)))
-    P = np.vstack([pts, shell])
-    D = np.vstack([unit(pts - centre), u])
-    P[:, 1] = np.maximum(P[:, 1], base * .72)
-    crown_cards(m, s, r, P, D, centre, radii * 1.02, name)
+            for w in range(4 if level == 0 else 2):
+                e = np.random.default_rng([seed, 8, k, w])
+                at = int(e.integers(2, 6))
+                dv = unit(unit(q[at] - q[at - 1]) + unit(e.normal(size=3)) * .9 + np.array([0, .25, 0]))
+                limb(m, q[at], dv, L * e.uniform(.3, .5), max(.016, R * .4), .008, s['bark'], e, .15, .2, 5, 6)
+    crown_cards(m, s, rc, blobs, centre, radii, name)
+    extra = np.random.default_rng([seed, 5])
     if level < 2:
-        dew(m, r, centre, radii, 10 if level == 0 else 6, .05 if level == 0 else .07)
+        m.boxes(surface(extra, blobs, 9 if level == 0 else 6), .05 if level == 0 else .07, GLOW, 0, tint=np.array(TEAL) * .72 + .1, vary=.15)
     if 'fruit' in s and level < 2:
         colour, n, size = s['fruit']
-        n = n if level == 0 else n // 2
-        u = unit(r.normal(size=(n, 3)) + np.array([.35, -.05, .35]))
-        for q in centre + u * radii * r.uniform(.78, .95, (n, 1)):
+        for q in surface(extra, blobs, n if level == 0 else n // 2, .0):
             if q[1] > .8:
-                fruit_ball(m, q, size * (1 if level == 0 else 1.25), np.array(colour) * r.uniform(.85, 1.15), name == 'grusza')
+                fruit_ball(m, q, size * (1 if level == 0 else 1.25), np.array(colour) * extra.uniform(.85, 1.15), name == 'grusza')
     return finish(m, s, name, h, cw)
-
-
-def dew(m, r, centre, radii, count, size, colour=TEAL):
-    """Diody jak krople rosy na końcach gałązek, od strony kamery i słońca."""
-    u = unit(r.normal(size=(count, 3)) + np.array([.3, .3, .3]))
-    p = centre + u * radii * r.uniform(.9, 1.02, (count, 1))
-    m.boxes(p, size, GLOW, 0, tint=np.array(colour) * .72 + .1, vary=.15)
 
 
 def fruit_ball(m, o, size, colour, pear):

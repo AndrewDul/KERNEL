@@ -29,9 +29,12 @@ const WORLDS: Readonly<Record<WorldId, World>> = {
   },
 };
 
-/** Komputer dewelopera: serwer `npm run dev` albo podgląd wersji produkcyjnej. */
+/**
+ * Komputer dewelopera: serwer `npm run dev` albo podgląd wersji produkcyjnej. Wersja pomiarowa
+ * otwiera się też na telefonie, spod adresu komputera w sieci domowej.
+ */
 function isLocal(host: string): boolean {
-  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  return import.meta.env.MODE === 'bench' || host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 }
 
 /** Adres dewelopera otwiera wieś wprost, z pominięciem menu i bez zmiany zapisanego rozdziału. */

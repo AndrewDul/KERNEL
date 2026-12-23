@@ -16,6 +16,9 @@ interface Table {
   arrays: Record<string, { type: TypeName; offset: number; length: number }>;
 }
 
+/** Bok sektora w metrach. */
+export const SECTOR = 64;
+
 export class WorldFile<Meta = unknown> {
   readonly meta: Meta;
   readonly #table: Table['arrays'];

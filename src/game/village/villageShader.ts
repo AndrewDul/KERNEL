@@ -1,4 +1,5 @@
 import { SKY } from '../daytime/skyShader.js';
+import { NO_OCCLUSION } from '../postprocess.js';
 import { OPEN_HOUSES, WATER_LEVEL } from './climate.js';
 import { LAMP_CELL, LAMPS_PER_CELL } from './lamps.js';
 
@@ -14,7 +15,9 @@ uniform vec3 vFocus;
 uniform vec4 vHero;       // tułów Pixa i promień odsłonięcia
 uniform vec4 vDetail;     // spokój szczegółów, udział i powiększenie kęp, próbki na piksel
 uniform vec3 vFriend;     // stopy Móla
+uniform vec3 vGuest;      // stopy najbliższego mieszkańca
 uniform float vSwap;      // przejście między wariantami modelu
+uniform vec3 vLeaves;     // udział kęp liści, ich powiększenie i siła prześwitywania
 uniform vec4 vHouseArea[V_HOUSES];
 uniform vec4 vHouseLevel[V_HOUSES];
 uniform highp sampler2D vGroundMap; // wysokość ziemi, wilgotność i otwarte niebo
@@ -37,15 +40,19 @@ float vNoise(vec2 p){
 vec3 vNatural(vec3 c, float amount){
   return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, amount);
 }
-/** Odcień łąki: szałwiowy, oliwkowy albo złoty od słońca. Wspólny dla ziemi i źdźbeł. */
+/**
+ * Odcień łąki: chłodna świeża zieleń w zagłębieniach, soczysta w słońcu i miejscami spłowiała
+ * na wzniesieniach. Szerokie plamy zamiast drobnego szumu. Wspólny dla ziemi i źdźbeł.
+ */
 vec3 vMeadow(vec2 xz){
   float wide = vNoise(xz * 0.045 + 11.0);
   float broad = vNoise(xz * 0.11 + 3.0);
   float patch2 = vNoise(xz * 0.31);
-  vec3 tone = mix(vec3(0.94, 0.97, 0.74), vec3(1.46, 1.13, 0.74), smoothstep(0.2, 0.85, wide));
-  return tone * (0.84 + 0.2 * broad + 0.12 * patch2);
+  vec3 tone = mix(vec3(0.63, 0.87, 0.53), vec3(0.95, 1.05, 0.52), smoothstep(0.18, 0.7, wide));
+  tone = mix(tone, vec3(1.24, 1.04, 0.66), smoothstep(0.62, 0.92, wide * 0.7 + broad * 0.38) * 0.7);
+  return tone * (0.84 + 0.22 * broad + 0.08 * patch2);
 }
-#define V_GROUND vec3(0.118, 0.142, 0.05)
+#define V_GROUND vec3(0.108, 0.142, 0.05)
 
 /** Zero albo jedynka w polu 1 × 1, z miękkim brzegiem. */
 float vDigit(vec2 p, float isOne, float soft){
@@ -189,23 +196,21 @@ float vHouseVisible(vec3 p){
   return visible;
 }
 
-/** Korony drzew przed Pixem robią się przejrzyste. */
-float vHeroVisible(vec3 p, float least){
-  vec3 d = p - vHero.xyz;
-  float front = dot(d, vec3(0.57735));
-  vec2 side = vec2((d.x - d.z) * 0.70711, d.y * 0.8165 - (d.x + d.z) * 0.40825);
-  float r = length(side) / vHero.w;
-  // Listowie tuż przy Pixie też znika, a przejście w głąb jest płynne.
-  return mix(1.0, mix(least, 1.0, smoothstep(0.55, 1.15, r)), smoothstep(-0.15, 0.35, front));
+/**
+ * Próg znikania. Świat jest wnętrzem systemu, więc rzeczy rozpadają się na sześciany o boku
+ * ćwierci metra, od góry w dół. Kropki rozsiane po pikselach wyglądały jak usterka obrazu.
+ */
+float vBlock(vec3 p){
+  vec3 cell = floor(p * 4.0 + 0.013);
+  float own = vHash(cell.xz + cell.y * 17.3);
+  // Dom rozbiera się od kalenicy, a poszarpany brzeg ma tylko metr czy dwa.
+  float rise = clamp((cell.y * 0.25 - vHero.y + 0.8) / 8.0, 0.0, 1.0);
+  return clamp(own * 0.24 + 0.76 * rise, 0.002, 0.998);
 }
 
-float vDither(){
-  return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-}
-
-/** Przejście wariantów: nowy zajmuje coraz więcej pikseli, a stary dokładnie te pozostałe. */
-bool vIsFaded(){
-  return vSwap > 0.0 ? vDither() >= vSwap : vSwap < 0.0 && vDither() < -vSwap;
+/** Przejście wariantów: nowy zajmuje coraz więcej sześcianów, a stary dokładnie te pozostałe. */
+bool vIsFaded(vec3 p){
+  return vSwap > 0.0 ? vBlock(p) >= vSwap : vSwap < 0.0 && vBlock(p) < -vSwap;
 }
 
 /** Miękki cień pod stopami. Z daleka jest szerszy, więc postać odcina się od łąki. */
@@ -279,8 +284,9 @@ finalColor.rgb *= vContact(vPositionW);
 finalColor.rgb = mix(finalColor.rgb, vMist.rgb, vHaze * vSide.a);
 finalColor.rgb = mix(finalColor.rgb, vMist.rgb, vMistAt(vPositionW));
 #if defined(V_KIND_LEAF)
-// Krycie próbek czyta alfę, więc pełny liść ma tu wartość, którą okluzja pomija.
-finalColor.a = vCover > 0.99 ? 200.0 : vCover;
+// Liście mają własne cienie w koronie, więc okluzja je pomija.
+// Alfa w brzegach decyduje jeszcze o kryciu próbek, tak samo jak w przebiegu głębi.
+finalColor.a = vCover > 0.99 ? ${NO_OCCLUSION.toFixed(1)} : vCover;
 #elif defined(V_KIND_FLORA)
 // Źdźbła podają głębię ziemi pod sobą, więc okluzja nie ziarni łąki.
 finalColor.a = vDepth + (vPositionW.y - vBlade.z) * 1.73205;
@@ -352,7 +358,7 @@ float vAo = 1.0;
   relief /= total;
   float green = clamp(vSplatA.x + vSplatA.y, 0.0, 1.0);
   // Trawa ma odcienie od soczystej do spłowiałej od słońca. Te same liczy shader źdźbeł.
-  colour = mix(colour, vNatural(colour, 0.8) * vMeadow(vPositionW.xz), green);
+  colour = mix(colour, vNatural(colour, 0.86) * vMeadow(vPositionW.xz), green);
   colour *= 0.9 + 0.2 * mix(0.5, vPatch, 1.0 - green);
   // Przy wodzie ziemia jest mokra: ciemniejsza i gładsza.
   float wet = 1.0 - smoothstep(0.03, 0.34, vPositionW.y - V_WATER + (vPatch - 0.5) * 0.12);
@@ -498,39 +504,36 @@ vec3 vGlow = vec3(0.0);
 }
 `;
 
+/** Krycie próbek: brzeg liścia jest miękki, bez ziarna, a z daleka korony nie rzedną. */
+const LEAF_COVER = `
+float vCoverOf(sampler2D map, vec2 uv, float a){
+  // Na małych mipmapach krycie zanika, więc z daleka próg łagodnieje.
+  vec2 texel = max(abs(dFdx(uv)), abs(dFdy(uv))) * vec2(textureSize(map, 0));
+  a *= 1.0 + 0.28 * clamp(log2(max(texel.x, texel.y) + 0.001), 0.0, 5.0);
+  return clamp((a - 0.42) / max(fwidth(a), 0.08) + 0.5, 0.0, 1.0);
+}
+`;
+
 const LEAF_FRAGMENT = `
 varying vec2 vUvs;
 varying vec4 vTints;
 varying vec3 vCrown;
 uniform sampler2D vLeafColour;
 uniform sampler2D vLeafRelief;
+${LEAF_COVER}
 `;
 
 const LEAF_DISCARD = `
 vec4 vLeaf = texture2D(vLeafColour, vUvs);
-float vCover = 1.0;
-{
-  // Na małych mipmapach krycie zanika, więc z daleka próg łagodnieje i korony nie rzedną.
-  vec2 texel = max(abs(dFdx(vUvs)), abs(dFdy(vUvs))) * vec2(textureSize(vLeafColour, 0));
-  vLeaf.a *= 1.0 + 0.28 * clamp(log2(max(texel.x, texel.y) + 0.001), 0.0, 5.0);
-  float shown = min(vHeroVisible(vPositionW, 0.12), vHouseVisible(vPositionW));
-  float dither = vDither();
-  if (vDetail.w > 1.5) {
-    // Krycie próbek: brzeg liścia i prześwit korony są miękkie, bez ziarna.
-    vCover = clamp((vLeaf.a - 0.42) / max(fwidth(vLeaf.a), 0.08) + 0.5, 0.0, 1.0);
-    if (shown < 0.999) { vCover *= clamp(shown + (dither - 0.5) * 0.25, 0.0, 1.0); }
-    if (vCover < 0.02) { discard; }
-  } else if (vLeaf.a < 0.42 || (shown < 0.999 && shown <= dither)) {
-    discard;
-  }
-  if (vIsFaded()) { discard; }
-}
+float vCover = vCoverOf(vLeafColour, vUvs, vLeaf.a);
+if (vCover < (vDetail.w > 1.5 ? 0.04 : 0.5)) { discard; }
 `;
 
 const LEAF_SURFACE = `
 float vMetal = 0.0;
 float vRough = 0.62;
-float vAo = vTints.a;
+// Wnętrze korony i spody kłębów są wyraźnie ciemniejsze, więc drzewo ma bryłę.
+float vAo = pow(vTints.a, 1.4);
 {
   vec4 relief = texture2D(vLeafRelief, vUvs);
   vec3 side = gl_FrontFacing ? normalW : -normalW;
@@ -547,7 +550,7 @@ float vAo = vTints.a;
 /** Słońce albo księżyc prześwieca przez liście od tyłu. */
 const LEAF_LIGHT = `
 float vThrough = max(0.0, dot(vCrown, vSun.xyz) * 0.6 + 0.4);
-finalDiffuse += surfaceAlbedo * vec3(1.1, 1.12, 0.6) * min(vSunshine.rgb, vec3(1.15)) * vThrough * 0.55 * vAo * clamp(aggShadow * 1.4 - 0.25, 0.0, 1.0);
+finalDiffuse += surfaceAlbedo * vec3(0.96, 1.1, 0.62) * min(vSunshine.rgb, vec3(1.15)) * vThrough * vLeaves.z * vAo * clamp(aggShadow * 1.4 - 0.25, 0.0, 1.0);
 `;
 
 const FLORA_FRAGMENT = `
@@ -583,8 +586,8 @@ finalDiffuse += surfaceAlbedo * vec3(0.95, 0.98, 0.6) * vSunshine.rgb * mix(vBla
 const HOUSE_DISCARD = `
 {
   float shown = vHouseVisible(vPositionW);
-  if (shown < 0.999 && shown <= vDither()) { discard; }
-  if (vIsFaded()) { discard; }
+  if (shown < 0.999 && shown <= vBlock(vPositionW)) { discard; }
+  if (vIsFaded(vPositionW)) { discard; }
 }
 `;
 
@@ -631,7 +634,7 @@ export interface VertexParts {
   world: string;
 }
 
-/** Gnie całe drzewo i drży gałązkami. `vTint.a` to okluzja, `vSway` ruchliwość wierzchołka. */
+/** Gnie całe drzewo. Liście liczą to samo w `vPlaceLeaf`. */
 const TREE_WORLD = `
 {
   vec3 root = vec3(finalWorld[3]);
@@ -639,15 +642,122 @@ const TREE_WORLD = `
   float phase = fract(root.x * 0.37 + root.z * 0.71);
   vec2 push = vWind(root.xz, phase);
   worldPos.xz += push * tall * tall * 0.0028;
-  V_SWAY
   vPositionW = worldPos.xyz;
 }
 `;
 
-const LEAF_SWAY = `
-  vec2 small = vWind(worldPos.xz * 1.7 + worldPos.y, fract(vSway.x * 7.3));
-  float beat = sin(vScene.x * (3.1 + vSway.x * 2.3) + vSway.x * 60.0 + worldPos.y * 1.3);
-  worldPos.xyz += vec3(small.x, beat * 0.35 * vScene.y, small.y) * vSway.y * 0.16;
+/** Atrybuty i funkcje wierzchołków liści, wspólne dla barwy i samej głębi. */
+export const LEAF_VERTEX = `
+attribute vec2 vUv;
+attribute vec4 vSway;     // faza, ruchliwość, kolejność znikania i proporcje kępy
+attribute vec3 vRound;
+attribute vec4 vCluster;  // środek kępy i jej rozmiar, ujemny dla karty o stałym ułożeniu
+attribute vec3 vAxis;     // od nasady do czubka gałązki
+
+/** Miejsce kępy względem kogoś, kogo nie wolno zasłonić: 1 zostaje, 0 znika. */
+float vClearView(vec3 at, vec3 who, float reach, float size, float own){
+  vec3 d = at - who;
+  float front = dot(d, vec3(0.57735));
+  vec2 side = vec2((d.x - d.z) * 0.70711, d.y * 0.8165 - (d.x + d.z) * 0.40825);
+  float r = (length(side) - size * 0.36) / reach;
+  return max(smoothstep(0.36 + 0.3 * own, 0.6 + 0.4 * own, r), 1.0 - smoothstep(-0.2, 0.3, front));
+}
+
+/** Kępy znikają też znad podłogi odsłoniętego domu. */
+float vOffFloor(vec3 at, float size){
+  float shown = 1.0;
+  for (int i = 0; i < V_HOUSES; i++) {
+    float height = at.y - vHouseLevel[i].x;
+    vec2 behind = at.xz - height;
+    vec4 area = vHouseArea[i];
+    vec2 inside = min(behind - area.xy, area.zw - behind) + size * 0.5 + 0.2;
+    if (height > 0.9 - size * 0.5 && min(inside.x, inside.y) > 0.0) { shown = min(shown, 1.0 - vHouseLevel[i].y); }
+  }
+  return shown;
+}
+
+/** Wielkość kępy: znika przed bohaterami, z daleka i po niewidocznej stronie korony. */
+float vLeafShown(vec3 at, vec3 crown, float size){
+  float own = fract(vSway.x * 7.13 + vSway.z * 3.7);
+  float shown = min(vClearView(at, vHero.xyz, vHero.w, size, own), vClearView(at, vFriend + vec3(0.0, 0.45, 0.0), vHero.w * 0.62, size, own));
+  shown = min(shown, vClearView(at, vGuest + vec3(0.0, 0.75, 0.0), vHero.w * 0.85, size, own));
+  shown = min(shown, vOffFloor(at, size));
+  shown *= 1.0 - smoothstep(vLeaves.x - 0.09, vLeaves.x + 0.002, vSway.z);
+  return shown * (vCluster.w > 0.0 ? smoothstep(-0.62, -0.34, dot(crown, vec3(0.57735))) : 1.0);
+}
+
+/**
+ * Ustawia kępę przodem do nieruchomej kamery. Nie widać więc kart z boku ani ich przecięć,
+ * a korona wygląda jak gałązki z liśćmi. W \`light\` jest miejsce, w którym kępa bierze cień.
+ */
+vec3 vPlaceLeaf(vec3 baked, mat4 world, out vec3 crown, out vec3 light){
+  mat3 turn = mat3(world);
+  float big = length(turn[0]);
+  crown = normalize(turn * vRound);
+  vec3 at = (world * vec4(vCluster.xyz, 1.0)).xyz;
+  float size = abs(vCluster.w) * big;
+  float shown = vLeafShown(at, crown, size);
+  vec3 p;
+  if (vCluster.w > 0.0) {
+    vec3 axis = turn * vAxis;
+    vec2 lean = vec2((axis.x - axis.z) * 0.70711, axis.y * 0.8165 - (axis.x + axis.z) * 0.40825) / big;
+    float along = length(lean);
+    lean /= max(along, 0.001);
+    vec2 q = fract(vUv * 4.0) - 0.5;
+    // Gałązka zwrócona ku kamerze jest krótsza, ale nigdy nie robi się kreską.
+    vec2 across = vec2(q.x * vSway.w, -q.y * mix(0.72, 1.0, along)) * size * vLeaves.y * shown;
+    vec2 on = vec2(lean.y, -lean.x) * across.x + lean * across.y;
+    float dome = 0.12 - 0.44 * dot(q, q);
+    p = at + vec3(0.70711, 0.0, -0.70711) * on.x + vec3(-0.40825, 0.8165, -0.40825) * on.y + vec3(0.57735) * dome * size * shown;
+  } else {
+    p = mix(at, (world * vec4(baked, 1.0)).xyz, shown);
+  }
+  light = at + crown * size * 0.55;
+  // Wiatr gnie całe drzewo i osobno porusza gałązkami.
+  vec3 root = vec3(world[3]);
+  float tall = max(0.0, p.y - root.y);
+  p.xz += vWind(root.xz, fract(root.x * 0.37 + root.z * 0.71)) * tall * tall * 0.0028;
+  vec2 small = vWind(at.xz * 1.7 + at.y, fract(vSway.x * 7.3));
+  float beat = sin(vScene.x * (3.1 + vSway.x * 2.3) + vSway.x * 60.0 + at.y * 1.3);
+  return p + vec3(small.x, beat * 0.35 * vScene.y, small.y) * vSway.y * 0.16;
+}
+`;
+
+export const LEAF_DEPTH_FRAGMENT = `
+precision highp float;
+varying vec2 vUvs;
+uniform sampler2D vLeafColour;
+uniform float vSamples;
+${LEAF_COVER}
+#include<clipPlaneFragmentDeclaration>
+void main(void){
+  // Płaszczyzny cięcia włącza tylko zapis mapy.
+  #include<clipPlaneFragment>
+  float cover = vCoverOf(vLeafColour, vUvs, texture2D(vLeafColour, vUvs).a);
+  if (cover < (vSamples > 1.5 ? 0.04 : 0.5)) { discard; }
+  gl_FragColor = vec4(0.0, 0.0, 0.0, cover);
+}
+`;
+
+export const LEAF_DEPTH_VERTEX = `
+precision highp float;
+attribute vec3 position;
+#include<instancesDeclaration>
+#include<clipPlaneVertexDeclaration>
+uniform mat4 viewProjection;
+varying vec2 vUvs;
+${COMMON}
+${LEAF_VERTEX}
+void main(void){
+  vec3 positionUpdated = position;
+  #include<instancesVertex>
+  vUvs = vUv;
+  vec3 crown;
+  vec3 light;
+  vec4 worldPos = vec4(vPlaceLeaf(positionUpdated, finalWorld, crown, light), 1.0);
+  gl_Position = viewProjection * worldPos;
+  #include<clipPlaneVertex>
+}
 `;
 
 export const VERTICES: Readonly<Record<VillageKind, VertexParts>> = {
@@ -668,7 +778,7 @@ varying vec4 vSplatB;
     position: SOLID_POSITION,
     world: `
 #ifdef V_TREE
-${TREE_WORLD.replace('V_SWAY', '')}
+${TREE_WORLD}
 #endif
 `,
   },
@@ -679,25 +789,27 @@ ${TREE_WORLD.replace('V_SWAY', '')}
     world: '',
   },
   leaf: {
-    attributes: ['vUv', 'vTint', 'vSway', 'vRound'],
+    attributes: ['vUv', 'vTint', 'vSway', 'vRound', 'vCluster', 'vAxis'],
     definitions: `
-attribute vec2 vUv;
+${LEAF_VERTEX}
 attribute vec4 vTint;
-attribute vec2 vSway;
-attribute vec3 vRound;
 varying vec2 vUvs;
 varying vec4 vTints;
 varying vec3 vCrown;
+vec3 vLightAt;
 `,
     position: 'vUvs = vUv; vTints = vTint;',
     world: `
-vCrown = normalize(mat3(finalWorld) * vRound);
+worldPos = vec4(vPlaceLeaf(positionUpdated, finalWorld, vCrown, vLightAt), 1.0);
+vPositionW = worldPos.xyz;
+// Milimetry bliżej niż w przebiegu głębi, bo oba shadery różnie zaokrąglają. Kierunek jest
+// kierunkiem patrzenia, więc obraz się nie przesuwa.
+worldPos.xyz += 0.008;
 {
   // Odcień każdego drzewa trochę się różni.
   float own = vHash(floor(finalWorld[3].xz * 3.0));
   vTints.rgb *= mix(vec3(0.93, 0.97, 0.9), vec3(1.06, 1.02, 0.98), own);
 }
-${TREE_WORLD.replace('V_SWAY', LEAF_SWAY)}
 `,
   },
   flora: {
@@ -719,6 +831,11 @@ varying vec3 vBlade;
   float kept = 1.0 - smoothstep(vDetail.y - 0.12, vDetail.y, vLook.w);
   vec3 grown = positionUpdated * vPlace.w * mix(1.0, vDetail.z, step(0.005, vLook.w)) * (vDetail.y > 0.999 ? 1.0 : kept);
   grown.y *= 0.72 + 0.56 * vLook.z;
+  // Łan zboża ma z bliska jasne kłosy na ciemnej ziemi. Z daleka źdźbło węższe od piksela
+  // migotałoby w ruchu, więc tam się rozszerza, a jego barwa się uspokaja.
+  float isStraw = step(vTint.g, vTint.r) * step(vTint.r, vTint.g * 1.45) * step(vTint.b, vTint.g * 0.8) * step(0.3, vSway.x);
+  vec2 across = normalize(normalUpdated.xz + 0.0001);
+  grown.xz += vec2(across.y, -across.x) * (vSway.y * 2.0 - 1.0) * 0.011 * vDetail.x * isStraw;
   positionUpdated = turn * grown;
   normalUpdated = turn * normalUpdated;
   vec2 push = vWind(vPlace.xz, vLook.w) * 0.9;
@@ -736,9 +853,10 @@ varying vec3 vBlade;
   vec3 meadow = vMeadow(vPlace.xz);
   float isGreen = step(vTint.r, vTint.g * 1.02) * step(vTint.b, vTint.g * 0.9);
   vec3 own = vTint.rgb * vTint.rgb;
-  own = mix(vNatural(own, 0.9), vNatural(own, 0.74) * meadow, isGreen) * (0.84 + 0.32 * vLook.y);
+  own = mix(vNatural(own, 0.9), vNatural(own, 0.82) * meadow, isGreen) * (0.84 + 0.32 * vLook.y);
   // Z daleka źdźbło przejmuje barwę łąki, a kwiaty tylko trochę łagodnieją.
-  own = mix(own, V_GROUND * meadow, vDetail.x * mix(0.22, 0.72, isGreen) * step(0.02, vTint.a));
+  own = mix(own, V_GROUND * meadow, vDetail.x * mix(0.34, 0.8, isGreen) * step(0.02, vTint.a));
+  own = mix(own, vec3(0.225, 0.155, 0.072), vDetail.x * 0.7 * isStraw);
   vTints = vec4(sqrt(own), vTint.a);
   vBlade = vec3(vSway.y, clamp(vSway.x * 1.4, 0.0, 1.0), vPlace.y);
 }

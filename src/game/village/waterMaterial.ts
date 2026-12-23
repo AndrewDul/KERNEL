@@ -84,7 +84,8 @@ void main(){
   vec3 eye = vec3(0.57735);
   float facing = max(0.0, dot(n, eye));
   float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
-  fresnel = clamp(fresnel * 2.6 + 0.03, 0.0, 1.0);
+  // W dzień niebo tylko muska falę, żeby zostało widać barwę wody. Nocą odbija się mocniej.
+  fresnel = clamp(fresnel * mix(1.5, 2.6, vSun.a) + 0.02, 0.0, 1.0);
   vec3 r = reflect(-eye, n);
   vec3 sky = vSkyAt(r, 0.12);
   float night = vSun.a;
@@ -107,8 +108,8 @@ void main(){
   float cloud = vCloud(vPositionW);
   // Pod lustrem widać dno: im głębiej, tym mniej czerwieni, a na końcu sam błękit.
   float path = max(0.0, depth) * 1.7;
-  vec3 deep = mix(vec3(0.006, 0.075, 0.185), vec3(0.008, 0.095, 0.17), clamp(speed * 1.5, 0.0, 1.0));
-  vec3 shallow = vec3(0.05, 0.21, 0.2);
+  vec3 deep = mix(vec3(0.004, 0.105, 0.19), vec3(0.008, 0.135, 0.165), clamp(speed * 1.5, 0.0, 1.0));
+  vec3 shallow = vec3(0.05, 0.27, 0.22);
   float cover = 1.0 - exp(-path * 0.62);
   vec3 body = mix(shallow, deep, smoothstep(0.1, 2.4, depth)) * (0.55 + 0.6 * cloud) * vLevel.rgb;
   // Załamane światło na płytkim dnie.

@@ -4,8 +4,6 @@ export interface RunningEngine {
   engine: Engine;
   /** Uruchamia pętlę. `frame` dostaje czas od poprzedniej klatki w sekundach. */
   run: (frame: (elapsed: number) => void) => void;
-  /** Ułamek pełnej rozdzielczości obrazu. */
-  setResolution: (scale: number) => void;
   dispose: () => void;
 }
 
@@ -14,12 +12,16 @@ export function startEngine(
   canvas: HTMLCanvasElement,
   maxPixelRatio: number,
   onError: (error: unknown) => void,
+  onLost?: () => void,
 ): RunningEngine {
   // Wygładzaniem krawędzi zajmuje się obróbka obrazu, więc płótno go nie potrzebuje.
   const engine = new Engine(canvas, false, {
     alpha: false,
     powerPreference: 'high-performance',
     stencil: true,
+    // Wieś wysyła tekstury prosto na kartę, więc silnik i tak nie umie ich odtworzyć. Bez kopii na
+    // zapas gra zajmuje mniej pamięci, a po utracie karty wczytuje się od zapisu.
+    doNotHandleContextLost: true,
   });
 
   if (engine.webGLVersion < 2) {
@@ -31,13 +33,22 @@ export function startEngine(
   // wysyłaniu na kartę graficzną i zatrzymuje stronę na kilka sekund.
   engine._features.forceBitmapOverHTMLImageElement = true;
 
-  let resolution = 1;
+  // Płótno ma stałą gęstość. Rozdzielczość samego świata zmienia obróbka obrazu, więc napisy
+  // i interfejs zostają ostre, a przeglądarka niczego nie rozciąga.
   const resize = (): void => {
-    const ratio = Math.min(maxPixelRatio, window.devicePixelRatio) * resolution;
+    const ratio = Math.min(maxPixelRatio, window.devicePixelRatio);
     engine.setHardwareScalingLevel(1 / ratio);
     engine.resize();
   };
   resize();
+
+  // Telefon odbiera kartę graficzną, gdy brakuje pamięci albo gra długo leży w tle.
+  const lost = (event: Event): void => {
+    event.preventDefault();
+    engine.stopRenderLoop();
+    onLost?.();
+  };
+  canvas.addEventListener('webglcontextlost', lost);
 
   let resizeNeeded = false;
   const observer = new ResizeObserver(() => {
@@ -47,16 +58,13 @@ export function startEngine(
 
   const dispose = (): void => {
     observer.disconnect();
+    canvas.removeEventListener('webglcontextlost', lost);
     engine.dispose();
   };
 
   return {
     engine,
     dispose,
-    setResolution: (scale) => {
-      resolution = scale;
-      resizeNeeded = true;
-    },
     run: (frame) => {
       engine.runRenderLoop(() => {
         try {

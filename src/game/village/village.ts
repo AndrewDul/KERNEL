@@ -44,6 +44,7 @@ import { Effects } from './effects.js';
 import { Gates } from './gates.js';
 import { createGroundMap } from './groundMap.js';
 import { Lamps } from './lamps.js';
+import { lanternLamps, Villagers } from './villagers.js';
 import { loadDawn, loadGates, saveVillage, START } from './save.js';
 import { sagging, Strand } from './strand.js';
 import { Flora, loadPlants } from './flora.js';
@@ -52,8 +53,9 @@ import { createMaterials, loadLeaves } from './materials.js';
 import { SectorManager } from './sectors.js';
 import { GROUND_LAYERS, loadLayers, SOLID_LAYERS } from './textures.js';
 import { forgetModels } from './villageGlb.js';
+import { frameQueue, jobs } from './villageLoader.js';
 import { VillageGrid, VILLAGE_SIZE } from './villageGrid.js';
-import { VILLAGE_QUALITY } from './villageQuality.js';
+import { VILLAGE_PROFILES } from './villageQuality.js';
 import { createWaterMaterial } from './waterMaterial.js';
 import { WaterMirror } from './waterMirror.js';
 import { loadWorld, type VillageWorld } from './world.js';
@@ -73,6 +75,8 @@ const PICK_RANGE: PickRange = { highest: 9, lowest: -4 };
 const AFTERSHOCK = 2.2;
 /** Promień w metrach, w którym furtka zmienia przejścia. */
 const GATE_REFRESH = 4;
+/** Metry od Pixa, w których korony odsłaniają mieszkańca wsi. */
+const GUEST_REACH = 14;
 /** Miedziany przewód między słupami. */
 const WIRE = { layer: 'metal', tint: [0.95, 0.5, 0.3], radius: 0.016 } as const;
 
@@ -88,7 +92,7 @@ export async function createVillage(
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   scene.skipPointerMovePicking = true;
-  const settings = VILLAGE_QUALITY[quality.name];
+  const settings = VILLAGE_PROFILES[quality.profile];
 
   try {
     let done = 0;
@@ -97,14 +101,14 @@ export async function createVillage(
       done += count;
       onProgress(Math.min(1, done / steps));
     };
-    const bytesOf = downloadModels(['Pix.glb', 'Mol.glb'], () => undefined);
+    const bytesOf = downloadModels([quality.pix, quality.mol], () => undefined);
     const [solid, ground, grid, pixModel, molModel, world, leaves, plants] =
       await Promise.all([
         loadLayers(scene, 'bryly', SOLID_LAYERS, settings.textures, advance),
         loadLayers(scene, 'teren', GROUND_LAYERS, settings.textures, advance),
         VillageGrid.load(advance),
-        bytesOf('Pix.glb').then((bytes) => parsePix(bytes, scene)),
-        bytesOf('Mol.glb').then((bytes) => parseModel(new Uint8Array(bytes), scene)),
+        bytesOf(quality.pix).then((bytes) => parsePix(bytes, scene)),
+        bytesOf(quality.mol).then((bytes) => parseModel(new Uint8Array(bytes), scene)),
         loadWorld(),
         loadLeaves(scene, settings.textures === 512 ? 2048 : 4096, advance),
         loadPlants(),
@@ -114,7 +118,7 @@ export async function createVillage(
     const clock = new WorldClock(loadDawn());
     const climate = new Climate();
     climate.setHour(clock.hour);
-    const lamps = new Lamps(scene, world);
+    const lamps = new Lamps(scene, world, lanternLamps(world, grid));
     lamps.update(climate.sky);
     climate.maps = {
       cells: lamps.cells,
@@ -154,6 +158,7 @@ export async function createVillage(
     const instances = new Instances(scene, world.modele, materials, {
       firstLod: settings.firstLod,
       castsSmall: settings.fullShadows,
+      density: settings.flora,
     });
     const flora = new Flora(scene, plants, materials.flora, settings.flora);
     const saved = loadGates();
@@ -186,6 +191,7 @@ export async function createVillage(
       mesh.receiveShadows = true;
     }
     light.casters.push(() => pix.meshes);
+    let silhouetteNight = -1;
 
     const pathfinder = new Pathfinder(grid, VILLAGE_SIZE);
     const navigator = new Navigator(pathfinder);
@@ -200,7 +206,14 @@ export async function createVillage(
       walker,
     );
     light.casters.push(() => mol.casters);
+    // Echo, handlarka i karczmarz. Pobierają się dopiero, gdy Pix jest w pobliżu.
+    const villagers = new Villagers(scene, quality.name, grid, world, atmosphere);
+    const cast = villagers.preload();
+    light.casters.push(() => villagers.casters);
+    mirror?.sources.push(() => villagers.casters);
+    pathfinder.setObstacles(villagers.obstacles);
     mirror?.sources.push(buildings.casters, instances.casters, boat.casters);
+    mirror?.sources.push(instances.leafDepths);
     mirror?.sources.push(
       () => pix.meshes,
       () => mol.casters,
@@ -326,6 +339,7 @@ export async function createVillage(
       pix.placeFeet(walker.velocityX, walker.velocityZ, (x, z) => floorAt(x, z) + lift);
     });
 
+    let isFetching = false;
     const update = (elapsed: number): void => {
       const isFree = ui.isPlaying;
       input.isActive = isFree;
@@ -400,19 +414,55 @@ export async function createVillage(
         atmosphere,
       );
       postProcessing.setLook(lookOf(climate.sky, look));
+      if (Math.abs(climate.sky.nightFactor - silhouetteNight) > 0.02) {
+        silhouetteNight = climate.sky.nightFactor;
+        pix.setSilhouette(4.2 - 2.6 * silhouetteNight, 0.55);
+      }
       climate.focus.copyFrom(rig.focus);
       climate.hero.copyFrom(focus);
       climate.heroFloor = pix.node.position.y;
       climate.viewWidth = rig.view.halfWidth * 2;
-      climate.setPixelSize(climate.viewWidth / engine.getRenderWidth());
+      climate.setPixelSize(
+        climate.viewWidth / (engine.getRenderWidth() * postProcessing.baseScale),
+      );
       climate.samples = postProcessing.state.samples;
+      postProcessing.calm = climate.calm;
       climate.friend.copyFrom(mol.position);
+      climate.guest.set(1e4, 0, 1e4);
+      let nearest = GUEST_REACH;
+      for (const { node } of villagers.actors) {
+        const distance = Vector3.Distance(node.position, pix.node.position);
+        if (distance < nearest) {
+          nearest = distance;
+          climate.guest.copyFrom(node.position);
+        }
+      }
       atmosphere.time = climate.time;
       atmosphere.focus.copyFrom(rig.focus);
       atmosphere.hero.copyFrom(focus);
       atmosphere.viewWidth = climate.viewWidth;
+      frameQueue.update();
       void sectors.update(rig.view);
+      // Gdy nic pilnego nie czeka, dobierają się pozostałe warianty modeli, po jednym naraz.
+      if (!isFetching && sectors.isSettled && frameQueue.length === 0) {
+        const next = instances.prefetch() ?? buildings.prefetch();
+        if (next !== undefined) {
+          isFetching = true;
+          void next.finally(() => {
+            isFetching = false;
+          });
+        }
+      }
       mol.update(elapsed, walker, rig.view);
+      villagers.update(
+        elapsed,
+        pix.node.position,
+        rig.view,
+        engine.getRenderHeight(),
+        atmosphere,
+        climate,
+        lamps,
+      );
       buildings.update(elapsed, pix.node.position, rig.view, climate.shade);
       instances.update(elapsed, rig.view, climate.pixelSize, climate.shade);
       gates.update(elapsed, rig.view);
@@ -452,26 +502,14 @@ export async function createVillage(
     await Promise.all([
       scene.whenReadyAsync(),
       waterMaterial.forceCompilationAsync(drop),
+      cast,
     ]);
     drop.dispose();
-    if (import.meta.env.DEV) {
-      const { TimePanel } = await import('../../dev/timePanel.js');
-      const panel = new TimePanel({
-        clock,
-        sky: climate.sky,
-        facts: () => ({
-          'lampy świecące': `${String(lamps.lit)} z ${String(lamps.lamps.length)}`,
-          'siatki w cieniu': light.casterCount,
-          'odbicie wody': mirror?.isSeen === true ? mirror.size : 'nie rysuje się',
-          'obraz gry': `${String(engine.getRenderWidth())}×${String(engine.getRenderHeight())}`,
-        }),
-      });
-      scene.onAfterRenderObservable.add(() => {
-        panel.frame();
-      });
-      scene.onDisposeObservable.addOnce(() => {
-        panel.dispose();
-      });
+    villagers.rehearse(pix.node.position, () => {
+      update(0);
+    });
+    frameQueue.isPaced = true;
+    if (import.meta.env.DEV || import.meta.env.MODE === 'bench') {
       Object.assign(window, {
         kernelBakeMap: async () => {
           const { bakeVillageMap } = await import('../../dev/villageMapBaker.js');
@@ -488,12 +526,14 @@ export async function createVillage(
             boat,
             grid,
             lamps,
+            postProcessing,
           });
         },
       });
       Object.assign(window, {
         village: {
           mol,
+          villagers,
           scene,
           rig,
           walker,
@@ -541,8 +581,8 @@ export async function createVillage(
         lod: () =>
           `przedmioty ${String(instances.level)}, domy ${String(buildings.level)}, kępy ${String(flora.count)}`,
       }),
-      setDetail: (detail) => {
-        postProcessing.setDetail(detail);
+      setDetail: (detail, scale) => {
+        postProcessing.setDetail(detail, scale);
       },
       resetCamera,
       save: () => {
@@ -558,10 +598,14 @@ export async function createVillage(
         input.dispose();
         scene.dispose();
         forgetModels();
+        jobs.stop();
+        frameQueue.clear();
       },
     };
   } catch (error) {
     scene.dispose();
+    jobs.stop();
+    frameQueue.clear();
     throw error;
   }
 }

@@ -1,6 +1,6 @@
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { computeSky, createSky, type SkyState } from '../daytime/skyState.js';
+import { computeSky, createSky, type Rgb, type SkyState } from '../daytime/skyState.js';
 
 export const WATER_LEVEL = -0.6;
 
@@ -21,6 +21,32 @@ export const OPEN_HOUSES = 2;
 /** Metry na piksel, od których obraz się uspokaja i przy których jest całkiem spokojny. */
 const CALM_FROM = 0.004;
 const CALM_TO = 0.029;
+/** Metry na piksel i udział kęp liści, który przy nich zostaje. Progi modeli ma trees.py. */
+const LEAF_SHARES = [
+  [0.0095, 1],
+  [0.0175, 0.66],
+  [0.042, 0.4],
+] as const;
+
+/** Udział rysowanych kęp liści. Maleje płynnie, więc zmiana wariantu drzewa jest niewidoczna. */
+export function leafShare(pixelSize: number): number {
+  const [near, middle, far] = LEAF_SHARES;
+  const [from, to] = pixelSize < middle[0] ? [near, middle] : [middle, far];
+  const t = Math.min(1, Math.max(0, (pixelSize - from[0]) / (to[0] - from[0])));
+  return from[1] + (to[1] - from[1]) * t;
+}
+
+/** Mnożniki ze studia graficznego. W grze mają zawsze wartości początkowe. */
+export interface Tuning {
+  sun: number;
+  ambient: number;
+  /** Siła światła prześwitującego przez liście. */
+  foliage: number;
+  /** Udział kęp liści względem profilu. */
+  leaves: number;
+}
+
+export const NO_TUNING: Readonly<Tuning> = { sun: 1, ambient: 1, foliage: 0.55, leaves: 1 };
 
 /** Stan wspólny dla materiałów wsi, aktualizowany raz na klatkę. */
 export class Climate {
@@ -42,8 +68,13 @@ export class Climate {
   samples = 1;
   /** Udział rysowanych kęp i ich powiększenie. */
   plants = { share: 1, grow: 1 };
+  /** Udział kęp liści na drzewach i krzewach. */
+  leaves = 1;
   /** Mól: położenie stóp. Ma cień kontaktowy tak jak Pix. */
   readonly friend = new Vector3(1e4, 0, 1e4);
+  /** Najbliższy mieszkaniec wsi. Korony nie zasłaniają go, gdy Pix stoi obok. */
+  readonly guest = new Vector3(1e4, 0, 1e4);
+  readonly tuning: Tuning = { ...NO_TUNING };
   readonly focus = new Vector3();
   /** Tułów Pixa. Wokół niego przejrzyścieją korony, a trawa się ugina. */
   readonly hero = new Vector3();
@@ -61,6 +92,13 @@ export class Climate {
     const [x, y, z] = this.sky.lightDirection;
     this.shade.x = -x / y;
     this.shade.z = -z / y;
+    const { sun, ambient } = this.tuning;
+    if (sun !== 1 || ambient !== 1) {
+      this.sky.sunIntensity *= sun;
+      this.sky.moonIntensity *= sun;
+      this.sky.sunshine = this.sky.sunshine.map((part) => part * sun) as Rgb;
+      this.sky.ambientIntensity *= ambient;
+    }
   }
 
   /** Szczegóły zależą od wielkości piksela, więc duży ekran pokazuje ich więcej niż mały. */
@@ -68,6 +106,7 @@ export class Climate {
     this.pixelSize = size;
     const t = Math.min(1, Math.max(0, (size - CALM_FROM) / (CALM_TO - CALM_FROM)));
     this.calm = t * t * (3 - 2 * t);
+    this.leaves = Math.min(1, leafShare(size) * this.tuning.leaves);
   }
 
   setHouse(slot: number, house: OpenHouse | undefined): void {

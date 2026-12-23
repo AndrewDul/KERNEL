@@ -23,6 +23,7 @@ import { computeSky, createSky, type SkyState } from '../game/daytime/skyState.j
 import { downloadModels, parsePix } from '../game/files.js';
 import { GAME_SCALE } from '../game/gameScale.js';
 import { prepareMaterial } from '../game/models.js';
+import { BIT_FILE, createBit } from '../game/npc/characters/bitProp.js';
 import type { CharacterId } from '../game/npc/characters/cast.js';
 import { EMOTIONS, type Emotion } from '../game/npc/characters/expressions.js';
 import { shineLantern } from '../game/npc/characters/lantern.js';
@@ -146,7 +147,7 @@ export async function openCharacterViewer(canvas: HTMLCanvasElement): Promise<vo
   atmosphere.isDay = true;
 
   const files = [...new Set(ALL.flatMap((id) => characterFiles(id, name)))];
-  const bytesOf = downloadModels(['Pix.glb', ...files], () => undefined);
+  const bytesOf = downloadModels(['Pix.glb', BIT_FILE, ...files], () => undefined);
   const started = performance.now();
   const [pixModel, ...assets] = await Promise.all([
     bytesOf('Pix.glb').then((bytes) => parsePix(bytes, scene)),
@@ -161,6 +162,10 @@ export async function openCharacterViewer(canvas: HTMLCanvasElement): Promise<vo
     ]),
   );
 
+  actors
+    .get('merchant')
+    ?.carry(await createBit(await bytesOf(BIT_FILE), scene, () => atmosphere));
+
   const floor = CreateGround('podłoga', { width: 160, height: 160 }, scene);
   const stone = new PBRMaterial('podłoga', scene);
   stone.albedoColor = new Color3(0.2, 0.2, 0.2);
@@ -168,9 +173,13 @@ export async function openCharacterViewer(canvas: HTMLCanvasElement): Promise<vo
   stone.roughness = 0.85;
   stone.backFaceCulling = false;
   prepareMaterial(stone, () => atmosphere);
+  // Reguła nie rozpoznaje PBRMaterial jako pochodnej Material.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
   floor.material = stone;
   floor.receiveShadows = true;
   const counter = CreateBox('lada', { width: 2.4, height: 0.94, depth: 0.7 }, scene);
+  // Reguła nie rozpoznaje PBRMaterial jako pochodnej Material.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
   counter.material = stone;
   counter.receiveShadows = true;
 
@@ -235,7 +244,7 @@ export async function openCharacterViewer(canvas: HTMLCanvasElement): Promise<vo
     }
   };
 
-  const aimCamera = (elapsed: number): void => {
+  const aimCamera = (): void => {
     const focus = new Vector3(0, state.aim, 0);
     rig.frame({ center: focus.add(new Vector3(0, state.zoom * 0.17, 0)), size: state.zoom });
     // Kadr od razu dochodzi do celu, bo ustawienia podglądu zmieniają się skokowo.
@@ -243,6 +252,8 @@ export async function openCharacterViewer(canvas: HTMLCanvasElement): Promise<vo
       rig.update(focus, 5, aspect());
     }
     if (state.camera === 'gra') {
+      // Kamera gry nie zmienia kąta sama, a orbita mogła go przestawić.
+      rig.camera.setTarget(rig.focus);
       processing.setDetail('full');
       return;
     }
@@ -257,7 +268,6 @@ export async function openCharacterViewer(canvas: HTMLCanvasElement): Promise<vo
       focus.z + Math.cos(yaw) * Math.cos(tilt) * 60,
     );
     camera.setTarget(focus);
-    void elapsed;
   };
 
   const frame = (elapsed: number): void => {
@@ -269,7 +279,7 @@ export async function openCharacterViewer(canvas: HTMLCanvasElement): Promise<vo
     } else {
       computeSky(state.hour, sky);
     }
-    aimCamera(elapsed);
+    aimCamera();
     if (state.isPixWalking) {
       const angle = time * 0.42;
       const radius = 2.6;

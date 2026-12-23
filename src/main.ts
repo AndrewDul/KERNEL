@@ -24,7 +24,7 @@ import { GameInterface, type Screen } from './ui/gameInterface.js';
 import { playIntro } from './ui/intro.js';
 import { MotionSetting } from './ui/motion.js';
 import { UiStage } from './ui/stage/uiStage.js';
-import { takeLaunch, launch } from './launch.js';
+import { launch, mayReload, takeLaunch } from './launch.js';
 
 function requireElement<T extends Element>(selector: string, type: new () => T): T {
   const element = document.querySelector(selector);
@@ -82,14 +82,25 @@ async function start(): Promise<void> {
   const state = saved ?? newStory();
   const motion = new MotionSetting();
 
-  const running = startEngine(canvas, quality.pixelRatio, showError);
-  const governor = new ResolutionGovernor(quality.targetFps, loadStep(quality.name));
+  const running = startEngine(canvas, quality.pixelRatio, showError, () => {
+    recover();
+  });
+  if (quality.maxFps !== undefined) {
+    running.engine.maxFPS = quality.maxFps;
+  }
+  /** Zanim powstanie zapis i menu, wystarczy wczytać stronę od nowa. */
+  let recover = (): void => {
+    launch(launched);
+  };
+  const governor = new ResolutionGovernor(quality.targetFps, loadStep(quality.profile));
   governor.isOn = loadDynamic();
   const stage = new UiStage(running.engine, canvas, quality);
   let game: Game | undefined;
+  /** Studio graficzne przestawia Pixa, więc wtedy gra nie zapisuje postępu. */
+  let isSandbox = (): boolean => false;
   let screen: Screen | undefined;
   const ui = new GameInterface(root, state, {
-    quality: quality.name,
+    quality: quality.profile,
     world: chapter.id,
     hasProgress: saved !== undefined,
     motion,
@@ -97,11 +108,8 @@ async function start(): Promise<void> {
       screen = next;
       if (next === undefined) {
         stage.close();
-        running.setResolution(governor.scale);
         return;
       }
-      // Interfejs jest lekki, więc zawsze ma pełną ostrość.
-      running.setResolution(1);
       game?.pause();
       stage.show(next.view, next.holograms);
       void loadStage();
@@ -119,9 +127,8 @@ async function start(): Promise<void> {
       stage.update(elapsed, motion.isReduced);
     } else if (game !== undefined) {
       if (governor.update(elapsed)) {
-        running.setResolution(governor.scale);
-        game.setDetail(governor.detail);
-        saveStep(quality.name, governor.step);
+        game.setDetail(governor.detail, governor.scale);
+        saveStep(quality.profile, governor.step);
       }
       game.update(elapsed);
     }
@@ -133,12 +140,13 @@ async function start(): Promise<void> {
       progress.value = fraction;
     });
     game = created;
-    if (import.meta.env.DEV) {
-      const { RenderPanel } = await import('./dev/renderPanel.js');
-      const panel = new RenderPanel(running, governor, created.inspect, created.setDetail);
-      Object.assign(window, { kernelPanel: panel });
+    created.setDetail(governor.detail, governor.scale);
+    if (import.meta.env.DEV || import.meta.env.MODE === 'bench') {
+      const { Studio } = await import('./dev/studio/studio.js');
+      const studio = new Studio({ running, governor, quality, game: created });
+      isSandbox = () => studio.hasMoved;
+      Object.assign(window, { kernelStudio: studio });
     }
-    created.setDetail(governor.detail);
     if (screen !== undefined) {
       created.pause();
     }
@@ -150,7 +158,7 @@ async function start(): Promise<void> {
     return world;
   };
   const save = (): void => {
-    if (ui.hasStarted) {
+    if (ui.hasStarted && !isSandbox()) {
       game?.save();
     }
   };
@@ -185,8 +193,8 @@ async function start(): Promise<void> {
     setDynamic: (isOn) => {
       saveDynamic(isOn);
       governor.isOn = isOn;
-      saveStep(quality.name, governor.step);
-      game?.setDetail(governor.detail);
+      saveStep(quality.profile, governor.step);
+      game?.setDetail(governor.detail, governor.scale);
     },
     setQuality: (name) => {
       saveQuality(name);
@@ -194,6 +202,14 @@ async function start(): Promise<void> {
       // Poziomy różnią się plikiem mapy, dlatego gra wczytuje się od nowa.
       launch(ui.hasStarted ? 'continue' : 'menu');
     },
+  };
+  recover = (): void => {
+    save();
+    if (mayReload()) {
+      launch(ui.hasStarted ? 'continue' : 'menu');
+    } else {
+      showError(new Error(t('app.lost')));
+    }
   };
   window.addEventListener('pagehide', save);
 

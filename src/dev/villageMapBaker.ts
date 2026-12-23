@@ -1,8 +1,8 @@
+import { frameQueue } from '../game/village/villageLoader.js';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
 import { Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
-import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 import '@babylonjs/core/Shaders/depth.vertex.js';
 import '@babylonjs/core/Shaders/depth.fragment.js';
 import '@babylonjs/core/Rendering/depthRendererSceneComponent.js';
@@ -13,13 +13,14 @@ import type { CameraRig } from '../game/cameraRig.js';
 import type { Boat } from '../game/village/boat.js';
 import type { Buildings } from '../game/village/buildings.js';
 import { WATER_LEVEL, type Climate } from '../game/village/climate.js';
-import type { DayLight } from '../game/village/dayLight.js';
 import type { Flora } from '../game/village/flora.js';
 import type { Gates } from '../game/village/gates.js';
 import type { Instances } from '../game/village/instances.js';
 import type { Lamps } from '../game/village/lamps.js';
 import type { SectorManager } from '../game/village/sectors.js';
 import type { VillageGrid } from '../game/village/villageGrid.js';
+import type { PostProcessing } from '../game/postprocess.js';
+import { DAY_LOOK, lookOf, type DayLight } from '../game/village/dayLight.js';
 import { ELEVATION_SIN } from '../game/view.js';
 import { MAP_HEIGHTS, MAP_SHEETS, RISE } from '../ui/map/projection.js';
 import { clipScene, createSides, cutOut, save } from './mapBaker.js';
@@ -42,9 +43,13 @@ export interface BakeVillage {
   boat: Boat;
   grid: VillageGrid;
   lamps: Lamps;
+  postProcessing: PostProcessing;
 }
 
 const SHEET = MAP_SHEETS['pierwszy-oddech'];
+/** Postacie, których nie ma na mapie. */
+const ACTORS = new Set(['Pix', 'Mol', 'Echo', 'Merchant', 'Innkeeper']);
+
 /** Piksele obrazu na metr. */
 const DENSITY = 12;
 const CAMERA_DISTANCE = 220;
@@ -61,15 +66,15 @@ export async function bakeVillageMap(parts: BakeVillage): Promise<Record<string,
   }
   // Pętla gry przestawiałaby kamerę między klatkami. Po zapisie trzeba odświeżyć stronę.
   engine.stopRenderLoop();
+  frameQueue.rush();
   // Mapa pokazuje wieś zawsze w tym samym świetle letniego popołudnia.
   climate.setHour(MAP_HOUR);
   parts.lamps.update(climate.sky);
-  scene.clearColor = new Color4(0, 0, 0, 1);
-  for (const pipeline of scene.postProcessRenderPipelineManager.supportedPipelines) {
-    if (pipeline instanceof DefaultRenderingPipeline) {
-      pipeline.imageProcessing.vignetteEnabled = false;
-    }
-  }
+  parts.postProcessing.setLook({
+    ...lookOf(climate.sky, DAY_LOOK),
+    clearColor: new Color4(0, 0, 0, 1),
+    vignette: 0,
+  });
   const sides = createSides(scene, SHEET, climate, (x, z) =>
     Math.max(WATER_LEVEL, grid.floorHeight(x, z) ?? WATER_LEVEL),
   );
@@ -95,7 +100,7 @@ export async function bakeVillageMap(parts: BakeVillage): Promise<Record<string,
   };
   const isActor = (mesh: AbstractMesh): boolean => {
     for (let node = mesh.parent; node !== null; node = node.parent) {
-      if (node.name === 'Pix' || node.name === 'Mol') {
+      if (ACTORS.has(node.name)) {
         return true;
       }
     }

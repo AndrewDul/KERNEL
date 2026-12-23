@@ -48,8 +48,9 @@ a w rzece i studni płyną zera i jedynki. Kształty są w `digital.py` i `circu
   ruszają, a silnik nie ma tu wektorów ruchu, więc zostawiałoby smugi.
 - `ResolutionGovernor` (`quality.ts`) najpierw wyłącza SSAO, a dopiero potem zmniejsza obraz. Gracz
   może go wyłączyć w ustawieniach: „Dynamiczna rozdzielczość”.
-- F9 w wersji deweloperskiej otwiera panel pomiarowy (`src/dev/renderPanel.ts`). To samo z konsoli:
-  `kernelPanel.read()`, `kernelPanel.choose('A' | 'B' | 'C')`, `kernelPanel.antialias(4, true)`.
+- F8 w wersji deweloperskiej otwiera studio graficzne (`src/dev/studio`): pomiary, przełączniki efektów,
+  benchmark i raport. Opis: [GRAPHICS_TESTING.md](engineering/GRAPHICS_TESTING.md), a budowa obrazu:
+  [RENDERING_ARCHITECTURE.md](engineering/RENDERING_ARCHITECTURE.md).
 - Porównania przed i po leżą w `KERNEL_3D_zrodla\rozdzial2\jakosc`.
 
 ## Dzień i noc
@@ -79,8 +80,8 @@ i `introDawnElapsed`. Przerwany wschód wraca do zapisanej sekundy. Potem czas p
 poranka do końca sesji, a od następnego uruchomienia według zegara urządzenia. Starsze zapisy wsi mają
 od razu zwykły czas. Uśpienie albo zmiana zegara o ponad 45 s to łagodne dojście w 9 s.
 
-F8 w wersji deweloperskiej otwiera panel czasu (`src/dev/timePanel.ts`): godzina, suwak, tempo, pory
-doby i pierwszy wschód od nowa. Czas testowy nie zmienia zapisu. Z konsoli:
+Godzinę, tempo i pierwszy wschód od nowa ustawia się w studiu graficznym (F8). Czas testowy nie zmienia
+zapisu. Z konsoli:
 `village.clock.hold(21)`, `village.clock.setSpeed(600)`, `village.clock.replayDawn()`,
 `village.clock.release()`. Mapa do menu zapisuje się zawsze w świetle godziny 15.
 
