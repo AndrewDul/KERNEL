@@ -766,3 +766,8 @@
 [data-motion='reduced'] #ui :is(.hud-menu-items, .hud-holo, .hud-holo-icon) {
   transition: none;
 }
+
+/* Rozdział 2 nie ma jeszcze własnej mapy, misji ani walki. Pokazywałby dane z The Bin. */
+#ui[data-world='pierwszy-oddech'] :is(.minimap, .hud-life-row, .hud-bits, .hud-objective) {
+  display: none;
+}

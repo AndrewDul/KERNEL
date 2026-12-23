@@ -207,12 +207,14 @@ vec3 kSpill = kSpillAt(vPositionW.xz);
 `;
 
 const FINISH = `
+#ifndef KERNEL_DAY
 float kRim = max(abs(vPositionW.x), abs(vPositionW.z));
 float kDrift = kNoise(vPositionW.xz * 0.07 + vec2(kScene.x * 0.05, -kScene.x * 0.03));
 float kFog = 1.0 - exp(-max(2.6 - vPositionW.y, 0.0) * 0.03 * (0.4 + 1.2 * kDrift));
 // Za murami mgła gęstnieje, żeby zabudowa łagodnie ginęła w oddali.
 kFog = mix(kFog, 0.82, smoothstep(66.0, 112.0, kRim));
 finalColor.rgb = mix(finalColor.rgb, KERNEL_FOG + kSpillAt(vPositionW.xz) * 0.12 * step(kRim, 62.0), kFog);
+#endif
 // Głębia względem punktu obserwacji, potrzebna do okluzji otoczenia.
 #ifndef KERNEL_BLEND
 finalColor.a = dot(vPositionW - kFocus, vec3(-0.57735));
@@ -235,7 +237,7 @@ export class SurfacePlugin extends MaterialPluginBase {
       material,
       'KernelSurface',
       200,
-      { KERNEL_WET: false, KERNEL_MAP: false, KERNEL_BLEND: false },
+      { KERNEL_WET: false, KERNEL_MAP: false, KERNEL_BLEND: false, KERNEL_DAY: false },
       true,
       true,
     );
@@ -251,6 +253,7 @@ export class SurfacePlugin extends MaterialPluginBase {
 
   override prepareDefines(defines: MaterialDefines, _scene: Scene, mesh: AbstractMesh): void {
     defines['KERNEL_WET'] = this.kind === 'wet-floor';
+    defines['KERNEL_DAY'] = this.atmosphere()?.isDay === true;
     // Szkło miesza się z tłem, więc jego alfa nie może przenosić głębi.
     defines['KERNEL_BLEND'] = this._material.needAlphaBlendingForMesh(mesh);
     defines['KERNEL_MAP'] = this.kind === 'map' || this.kind === 'wet-floor';

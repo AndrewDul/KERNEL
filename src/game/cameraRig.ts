@@ -13,10 +13,15 @@ export const ZOOM = { closest: 4, start: 12.5, farthest: 34 } as const;
 /** Największa szerokość kadru w metrach według wytycznych paczki mapy. */
 const WIDEST = 62;
 
-/** Połowa boku całej geometrii świata, pomniejszona o margines bezpieczeństwa. */
-const WORLD_LIMIT = 124.5 - 1;
-/** Najniższa powierzchnia świata. Na niej kadr sięga najdalej. */
-const WORLD_FLOOR = -3;
+/** Zasięg geometrii świata, poza który kadr nie może wyjść. */
+export interface WorldBounds {
+  /** Połowa boku całej geometrii, pomniejszona o margines bezpieczeństwa. */
+  limit: number;
+  /** Najniższa powierzchnia świata. Na niej kadr sięga najdalej. */
+  floor: number;
+}
+
+const BIN_BOUNDS: WorldBounds = { limit: 124.5 - 1, floor: -3 };
 
 const DISTANCE = 170;
 const FOLLOW_RATE = 7;
@@ -75,13 +80,18 @@ export function clampZoom(height: number, aspect: number): number {
  * Rogi rzutuje wzdłuż kierunku kamery na najniższą powierzchnię. Kadr jest tam obróconym
  * o 45° prostokątem, który sięga tak samo daleko wzdłuż osi X i Z.
  */
-export function clampToWorld(point: Vector3, height: number, aspect: number): Vector3 {
+export function clampToWorld(
+  point: Vector3,
+  height: number,
+  aspect: number,
+  bounds: WorldBounds = BIN_BOUNDS,
+): Vector3 {
   const halfWidth = (height * aspect) / 2;
   const halfDepth = height / 2 / ELEVATION_SIN;
   const reach = (halfWidth + halfDepth) * Math.SQRT1_2;
-  const room = Math.max(0, WORLD_LIMIT - reach);
+  const room = Math.max(0, bounds.limit - reach);
   // Promień przez środek kadru dociera do najniższej powierzchni przesunięty o tę wartość.
-  const drop = point.y - WORLD_FLOOR;
+  const drop = point.y - bounds.floor;
   const clamp = (value: number): number => Math.max(-room, Math.min(room, value - drop)) + drop;
   return new Vector3(clamp(point.x), point.y, clamp(point.z));
 }
@@ -94,6 +104,7 @@ export class CameraRig {
   readonly camera: TargetCamera;
   readonly view: ViewArea;
   readonly focus: Vector3;
+  readonly #bounds: WorldBounds;
   readonly #offset = new Vector3(1, 1, 1).normalize().scale(DISTANCE);
   #height: number;
   #wantedHeight: number = ZOOM.start;
@@ -102,9 +113,10 @@ export class CameraRig {
   /** Bieżące, wygładzone wyprzedzenie ruchu jako część szerokości (x) i wysokości (z) kadru. */
   readonly lead = { x: 0, z: 0 };
 
-  constructor(scene: Scene, start: Vector3, aspect: number) {
+  constructor(scene: Scene, start: Vector3, aspect: number, bounds = BIN_BOUNDS) {
+    this.#bounds = bounds;
     this.#height = clampZoom(ZOOM.start, aspect);
-    this.focus = clampToWorld(start, this.#height, aspect);
+    this.focus = clampToWorld(start, this.#height, aspect, bounds);
     this.camera = new TargetCamera('isometric', this.focus.add(this.#offset), scene);
     this.camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
     this.camera.minZ = 1;
@@ -154,12 +166,12 @@ export class CameraRig {
     // Cel kamery zatrzymuje się na granicy, a kamera dochodzi do niego płynnie.
     Vector3.LerpToRef(
       this.focus,
-      clampToWorld(goal, this.#height, aspect),
+      clampToWorld(goal, this.#height, aspect, this.#bounds),
       1 - Math.exp(-FOLLOW_RATE * dt),
       this.focus,
     );
     // Oddalanie zmniejsza dozwolony obszar, dlatego granica obowiązuje też po wygładzeniu.
-    this.focus.copyFrom(clampToWorld(this.focus, this.#height, aspect));
+    this.focus.copyFrom(clampToWorld(this.focus, this.#height, aspect, this.#bounds));
     this.#apply(aspect);
   }
 

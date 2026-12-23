@@ -1,0 +1,140 @@
+import { Constants } from '@babylonjs/core/Engines/constants.js';
+import { Effect } from '@babylonjs/core/Materials/effect.js';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
+import type { Scene } from '@babylonjs/core/scene.js';
+import type { Climate } from './climate.js';
+import { COMMON, FRAGMENT_COMMON } from './villageShader.js';
+
+Effect.ShadersStore['kernelWaterVertexShader'] = `
+precision highp float;
+attribute vec3 position;
+attribute vec4 wFlow;
+uniform mat4 viewProjection;
+varying vec3 vPositionW;
+varying vec4 vFlow;
+void main(){
+  vPositionW = position;
+  vFlow = wFlow;
+  gl_Position = viewProjection * vec4(position, 1.0);
+}`;
+
+/**
+ * Woda strumienia i jeziora. Drobne fale to szum przesuwany z prądem albo z wiatrem, barwa
+ * zależy od głębokości, a odbicie od kąta patrzenia. Słońce iskrzy się na grzbietach.
+ */
+Effect.ShadersStore['kernelWaterFragmentShader'] = `
+precision highp float;
+varying vec3 vPositionW;
+varying vec4 vFlow;
+${COMMON}
+${FRAGMENT_COMMON}
+uniform vec4 wBoat;
+
+vec2 ripple(vec2 p, float t){
+  vec2 e = vec2(0.09, 0.0);
+  float a = vNoise(p), b = vNoise(p + e.xy), c = vNoise(p + e.yx);
+  return vec2(b - a, c - a) / e.x;
+}
+
+/** Dwie fazy szumu płynące z prądem. Przenikają się, więc wzór się nie rozciąga. */
+vec2 stream(vec2 p, vec2 flow, float t){
+  float f1 = fract(t * 0.45), f2 = fract(t * 0.45 + 0.5);
+  vec2 g1 = ripple((p - flow * f1 * 2.1) * vec2(3.1) + 13.0 * floor(t * 0.45), t);
+  vec2 g2 = ripple((p - flow * f2 * 2.1) * vec2(3.1) + 13.0 * floor(t * 0.45 + 0.5) + 5.0, t);
+  return mix(g1, g2, abs(f1 * 2.0 - 1.0));
+}
+
+void main(){
+  float t = vScene.x;
+  vec2 p = vPositionW.xz;
+  // Wnętrze kadłuba jest suche. Obrys ma ten sam kształt co burty w structures.py.
+  vec2 b = p - wBoat.xy;
+  vec2 hull = vec2(b.x * wBoat.z - b.y * wBoat.w, b.x * wBoat.w + b.y * wBoat.z) / vec2(1.18, 2.8);
+  float along = abs(hull.y);
+  if (along < 0.93 && abs(hull.x) < (hull.y < 0.0 ? 1.0 - 0.3 * pow(along, 2.4) : 1.0 - pow(along, 2.5)) * 0.88) { discard; }
+  float depth = vFlow.x;
+  float speed = length(vFlow.yz);
+  vec2 breeze = vWind(p * 0.6, 0.5);
+  vec2 slope = ripple(p * 0.55 - vec2(0.5, 0.2) * t * 0.55, t) * 0.055
+    + ripple(p * 1.7 + vec2(0.3, -0.5) * t * 0.7, t) * 0.07 * (0.5 + length(breeze))
+    + ripple(p * 4.3 - vec2(1.1, 0.4) * t * 0.9, t) * 0.032;
+  slope = mix(slope, stream(p, vFlow.yz * 1.6, t) * 0.13 + ripple(p * 6.3 - vFlow.yz * t * 6.0, t) * 0.03, clamp(speed * 1.6, 0.0, 0.85));
+  // Z daleka drobne fale są mniejsze od piksela, więc zostają tylko duże.
+  slope *= mix(1.0, 0.6, smoothstep(24.0, 60.0, vScene.z));
+  vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+  vec3 eye = vec3(0.57735);
+  float facing = max(0.0, dot(n, eye));
+  float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+  fresnel = clamp(fresnel * 2.6 + 0.03, 0.0, 1.0);
+  vec3 r = reflect(-eye, n);
+  vec3 sky = mix(vec3(0.60, 0.77, 0.90), vec3(0.16, 0.38, 0.74), smoothstep(0.1, 0.9, r.y));
+  float cloud = vCloud(vPositionW);
+  // Pod lustrem widać dno: im głębiej, tym mniej czerwieni, a na końcu sam błękit.
+  float path = max(0.0, depth) * 1.7;
+  vec3 deep = mix(vec3(0.006, 0.075, 0.185), vec3(0.008, 0.095, 0.17), clamp(speed * 1.5, 0.0, 1.0));
+  vec3 shallow = vec3(0.05, 0.21, 0.2);
+  float cover = 1.0 - exp(-path * 0.62);
+  vec3 body = mix(shallow, deep, smoothstep(0.1, 2.4, depth)) * (0.55 + 0.6 * cloud);
+  // Załamane światło na płytkim dnie.
+  float net = vNoise(p * 2.6 + slope * 2.0 + t * 0.35) + vNoise(p * 2.9 - slope * 2.0 - t * 0.3);
+  float caustic = pow(clamp(1.0 - abs(net - 1.0) * 2.6, 0.0, 1.0), 3.0) * exp(-path * 1.2) * cloud;
+  float edge = smoothstep(0.0, 0.16, depth);
+  float lap = vNoise(p * 3.4 + slope * 3.0 + vec2(t * 0.25, -t * 0.18));
+  float rim = (1.0 - smoothstep(0.02, 0.13 + 0.09 * sin(t * 0.8 + p.x * 0.7 + p.y * 0.5), depth + (lap - 0.5) * 0.12)) * step(0.0, depth + 0.05);
+  float churn = vNoise((p - vFlow.yz * t * 1.5) * 4.2) * vNoise((p - vFlow.yz * t * 1.1) * 9.7 + 3.0);
+  float riffle = smoothstep(0.5, 0.8, vNoise(vec2(dot(p, vec2(0.95, 0.3)) * 1.5, dot(p, vec2(-0.3, 0.95)) * 0.33) - vec2(0.0, 0.05 * t))) * clamp(speed * 1.4, 0.0, 1.0);
+  float streak = smoothstep(0.46, 0.66, churn + riffle * 0.3) * riffle * 0.5;
+  float foam = clamp(streak + smoothstep(0.34, 0.62, churn + vFlow.w * 0.42) * vFlow.w * 1.5 + rim * 0.42 * lap, 0.0, 0.92);
+  vec3 h = normalize(eye - V_SUN / length(V_SUN));
+  float glint = pow(max(0.0, dot(n, h)), 420.0);
+  // Iskra ma zawsze kilka pikseli, niezależnie od przybliżenia.
+  vec2 spot = p * 130.0 / vScene.z;
+  vec2 cell = floor(spot);
+  float star = smoothstep(0.32, 0.05, length(fract(spot) - 0.5)) * step(0.965, vHash(cell + floor(t * 3.0))) * smoothstep(0.80, 0.95, dot(n, h));
+  vec3 colour = body * cover + vec3(0.35, 0.5, 0.36) * caustic * 0.35;
+  float alpha = cover;
+  colour = colour * (1.0 - fresnel) + sky * fresnel;
+  alpha = alpha + fresnel * (1.0 - alpha);
+  colour = mix(colour, vec3(0.82, 0.88, 0.88) * (0.5 + 0.5 * cloud), foam);
+  alpha = max(alpha, foam) * edge;
+  colour = colour * edge + (glint * 6.0 + star * 5.0) * vec3(1.0, 0.95, 0.82) * cloud * edge;
+  float back = dot(vPositionW - vFocus, vec3(-0.57735));
+  float haze = clamp((back + 4.0) / 90.0, 0.0, 1.0) * smoothstep(14.0, 60.0, vScene.z) * 0.07;
+  colour = mix(colour, vec3(0.62, 0.76, 0.86) * alpha, haze);
+  gl_FragColor = vec4(colour, alpha);
+}`;
+
+export function createWaterMaterial(
+  scene: Scene,
+  climate: Climate,
+): ShaderMaterial {
+  const material = new ShaderMaterial(
+    'woda',
+    scene,
+    { vertex: 'kernelWater', fragment: 'kernelWater' },
+    {
+      attributes: ['position', 'wFlow'],
+      uniforms: [
+        'viewProjection',
+        'vScene',
+        'vFocus',
+        'vHero',
+        'vHouseArea',
+        'vHouseLevel',
+        'wBoat',
+      ],
+      needAlphaBlending: true,
+    },
+  );
+  // Barwa jest już pomnożona przez krycie, więc błyski dodają się także na płyciźnie.
+  material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+  material.backFaceCulling = false;
+  material.disableDepthWrite = true;
+  material.onBindObservable.add(() => {
+    const effect = material.getEffect();
+    effect.setFloat4('vScene', climate.time, climate.wind, climate.viewWidth, climate.heroFloor);
+    effect.setVector3('vFocus', climate.focus);
+    effect.setFloat4('wBoat', ...climate.boat);
+  });
+  return material;
+}

@@ -6,7 +6,13 @@ export interface GroundHit {
   z: number;
 }
 
-const HIGHEST = 13.5;
+/** Zakres wysokości, w którym promień szuka powierzchni. */
+export interface PickRange {
+  highest: number;
+  lowest: number;
+}
+
+const BIN_RANGE: PickRange = { highest: 13.5, lowest: 0 };
 const STEP = 0.05;
 
 /**
@@ -19,8 +25,9 @@ export function pickGround(
   sy: number,
   /** Wysokość widocznej powierzchni w miejscu promienia na wysokości `rayY`. */
   surfaceHeight: (x: number, z: number, rayY: number) => number,
+  { highest, lowest }: PickRange = BIN_RANGE,
 ): GroundHit {
-  for (let y = HIGHEST; y > 0; y -= STEP) {
+  for (let y = highest; y > lowest; y -= STEP) {
     const { x, z } = screenToPlane(view, sx, sy, y);
     const height = surfaceHeight(x, z, y);
     if (height >= y) {
@@ -28,5 +35,5 @@ export function pickGround(
       return { x, y: Math.min(height, y + STEP), z };
     }
   }
-  return { ...screenToPlane(view, sx, sy, 0), y: 0 };
+  return { ...screenToPlane(view, sx, sy, lowest), y: lowest };
 }

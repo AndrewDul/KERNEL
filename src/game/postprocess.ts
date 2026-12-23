@@ -71,15 +71,40 @@ export interface PostProcessing {
   setLight: (isLight: boolean) => void;
 }
 
+/** Naświetlenie i barwy obrazu. Każdy rozdział ma własny nastrój. */
+export interface ImageLook {
+  clearColor: Color4;
+  exposure: number;
+  contrast: number;
+  bloom: { threshold: number; weight: number };
+  vignette: number;
+  saturation: number;
+  shadows: { hue: number; density: number };
+  highlights: { hue: number; density: number };
+}
+
+/** Deszczowa noc The Bin: chłodne cienie i lekko ciepłe światła, jak w kolorowaniu filmowym. */
+export const NIGHT_LOOK: ImageLook = {
+  clearColor: new Color4(0.024, 0.037, 0.067, 1),
+  exposure: 1.35,
+  contrast: 1.12,
+  bloom: { threshold: 0.75, weight: 0.3 },
+  vignette: 1.4,
+  saturation: 12,
+  shadows: { hue: 225, density: 35 },
+  highlights: { hue: 28, density: 12 },
+};
+
 /** Okluzja otoczenia, poświata, mapowanie tonów, filmowa korekcja barw i wygładzanie krawędzi. */
 export function createPostProcessing(
   scene: Scene,
   camera: Camera,
   quality: Quality,
   view: ViewArea,
+  look: ImageLook = NIGHT_LOOK,
 ): PostProcessing {
   const engine = scene.getEngine();
-  scene.clearColor = new Color4(0.024, 0.037, 0.067, 1);
+  scene.clearColor = look.clearColor;
 
   const effects: PostProcess[] = [];
   if (quality.ambientOcclusion) {
@@ -116,8 +141,8 @@ export function createPostProcessing(
   }
   pipeline.fxaaEnabled = true;
   pipeline.bloomEnabled = true;
-  pipeline.bloomThreshold = 0.75;
-  pipeline.bloomWeight = 0.3;
+  pipeline.bloomThreshold = look.bloom.threshold;
+  pipeline.bloomWeight = look.bloom.weight;
   pipeline.bloomKernel = 56;
   pipeline.bloomScale = quality.bloomScale;
 
@@ -125,20 +150,19 @@ export function createPostProcessing(
   const image = pipeline.imageProcessing;
   image.toneMappingEnabled = true;
   image.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-  image.exposure = 1.35;
-  image.contrast = 1.12;
+  image.exposure = look.exposure;
+  image.contrast = look.contrast;
   image.vignetteEnabled = true;
-  image.vignetteWeight = 1.4;
+  image.vignetteWeight = look.vignette;
   image.vignetteStretch = 0.4;
   image.vignetteColor = new Color4(0.01, 0.015, 0.04, 0);
   image.vignetteBlendMode = ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
-  // Chłodne cienie i lekko ciepłe światła, jak w kolorowaniu filmowym.
   const curves = new ColorCurves();
-  curves.globalSaturation = 12;
-  curves.shadowsHue = 225;
-  curves.shadowsDensity = 35;
-  curves.highlightsHue = 28;
-  curves.highlightsDensity = 12;
+  curves.globalSaturation = look.saturation;
+  curves.shadowsHue = look.shadows.hue;
+  curves.shadowsDensity = look.shadows.density;
+  curves.highlightsHue = look.highlights.hue;
+  curves.highlightsDensity = look.highlights.density;
   image.colorCurvesEnabled = true;
   image.colorCurves = curves;
 

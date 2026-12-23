@@ -3,7 +3,7 @@ import './ui/hud.css';
 import './ui/holoPane.css';
 import './ui/kernel.css';
 import { startEngine } from './engine.js';
-import { createGame, type Game } from './game/game.js';
+import type { Game } from './game/game.js';
 import {
   loadQuality,
   loadStep,
@@ -11,7 +11,8 @@ import {
   saveQuality,
   saveStep,
 } from './game/quality.js';
-import { clearStory, loadStory, newStory } from './game/story/state.js';
+import { newStory } from './game/story/state.js';
+import { chooseWorld } from './game/worlds.js';
 import { loadLanguage, t } from './i18n/index.js';
 import { describeError } from './status.js';
 import { translate } from './ui/dom.js';
@@ -52,11 +53,14 @@ async function start(): Promise<void> {
   });
 
   const quality = loadQuality();
-  const launched = takeLaunch();
+  const chapter = chooseWorld(window.location.search, window.location.hostname);
+  const requested = takeLaunch();
+  const launched = requested === 'menu' && chapter.skipsMenu ? 'continue' : requested;
   if (launched === 'new') {
-    clearStory();
+    chapter.clearState();
   }
-  const saved = loadStory();
+  root.dataset['world'] = chapter.id;
+  const saved = chapter.loadState();
   const state = saved ?? newStory();
   const motion = new MotionSetting();
 
@@ -103,18 +107,21 @@ async function start(): Promise<void> {
     }
   });
 
+  const openWorld = async (): Promise<void> => {
+    const create = await chapter.load();
+    const created = await create(running.engine, canvas, quality, state, ui, (fraction) => {
+      progress.value = fraction;
+    });
+    game = created;
+    created.setLight(governor.isLight);
+    if (screen !== undefined) {
+      created.pause();
+    }
+  };
   let world: Promise<void> | undefined;
   /** Wczytuje świat tylko raz. W menu dzieje się to w tle. */
   const loadWorld = (): Promise<void> => {
-    world ??= createGame(running.engine, canvas, quality, state, ui, (fraction) => {
-      progress.value = fraction;
-    }).then((created) => {
-      game = created;
-      created.setLight(governor.isLight);
-      if (screen !== undefined) {
-        created.pause();
-      }
-    });
+    world ??= openWorld();
     return world;
   };
   const save = (): void => {
@@ -165,7 +172,7 @@ async function start(): Promise<void> {
     await loadStage();
     await loadWorld();
   } else {
-    await enter(launched === 'new');
+    await enter(launched === 'new' && !chapter.skipsMenu);
   }
 }
 

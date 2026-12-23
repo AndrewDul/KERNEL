@@ -11,6 +11,8 @@ export const FOG_COLOR: readonly [number, number, number] = [0.022, 0.034, 0.075
  */
 export class Atmosphere {
   time = 0;
+  /** Dzień na otwartej przestrzeni: bez nocnej mgły i poświaty neonów. */
+  isDay = false;
   /** Siła deszczu od 0 do 1. */
   rain = 1;
   /** Punkt, na który patrzy kamera. Względem niego liczona jest głębia. */

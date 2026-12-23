@@ -1,9 +1,17 @@
 import { GAME_SCALE } from './gameScale.js';
-import type { NavGrid } from './navGrid.js';
 
 export interface Vec2 {
   x: number;
   z: number;
+}
+
+/** Mapa podłogi i przeszkód, po której poruszają się postacie. */
+export interface WalkGrid {
+  /** Odległość do najbliższej przeszkody w metrach. */
+  clearance: (x: number, z: number) => number;
+  /** Kierunek od najbliższej przeszkody, długości 1. */
+  awayFromObstacle: (x: number, z: number) => Vec2;
+  floorHeight: (x: number, z: number) => number | undefined;
 }
 
 export interface Walker {
@@ -59,7 +67,7 @@ export function screenToWorld(x: number, y: number): Vec2 {
 }
 
 /** Tworzy postać stojącą na podłodze. */
-export function createWalker(grid: NavGrid, x: number, z: number, yaw: number): Walker {
+export function createWalker(grid: WalkGrid, x: number, z: number, yaw: number): Walker {
   return {
     x,
     y: grid.floorHeight(x, z) ?? 0,
@@ -74,7 +82,7 @@ export function createWalker(grid: NavGrid, x: number, z: number, yaw: number): 
 export function stepWalker(
   walker: Walker,
   direction: Vec2,
-  grid: NavGrid,
+  grid: WalkGrid,
   obstacles: readonly Obstacle[],
   dt: number,
   gait: Gait = PIX_GAIT,
@@ -145,7 +153,7 @@ export function shortestAngle(from: number, to: number): number {
 function isFree(
   point: Vec2,
   from: Vec2,
-  grid: NavGrid,
+  grid: WalkGrid,
   obstacles: readonly Obstacle[],
   body: number,
 ): boolean {

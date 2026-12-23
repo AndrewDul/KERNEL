@@ -1,0 +1,1089 @@
+{
+  "jednostka": "m",
+  "poczatek": "NW, u na wschód, v na południe",
+  "rozmiar": [
+    192,
+    192
+  ],
+  "sektor": 64,
+  "budynki": [
+    {
+      "id": "G",
+      "nazwa": "Gospoda",
+      "srodek": [
+        35,
+        79
+      ],
+      "rozmiar": [
+        20,
+        14
+      ],
+      "front": "E",
+      "drzwi": [
+        45.0,
+        79.0
+      ],
+      "furtka": null,
+      "opis": "Zachodni bok placu. Dwie lukarny, drewniana weranda i bursztynowe lampy. Wejście skierowane na lipę."
+    },
+    {
+      "id": "S",
+      "nazwa": "Sklep Szóstki",
+      "srodek": [
+        77,
+        60
+      ],
+      "rozmiar": [
+        14,
+        10
+      ],
+      "front": "S",
+      "drzwi": [
+        77.0,
+        65.0
+      ],
+      "furtka": null,
+      "opis": "Północna pierzeja polany. Markiza w kremowe i czerwone pasy. Mosiężny szyld na razie pusty."
+    },
+    {
+      "id": "M",
+      "nazwa": "Młyn wodny",
+      "srodek": [
+        134,
+        65
+      ],
+      "rozmiar": [
+        14,
+        14
+      ],
+      "front": "E",
+      "drzwi": [
+        141.0,
+        65.0
+      ],
+      "furtka": null,
+      "opis": "Nad strumieniem na północ od mostu. Koło na zachodniej ścianie. Obejście do lasu po stronie wschodniej."
+    },
+    {
+      "id": "E",
+      "nazwa": "Dom Echo",
+      "srodek": [
+        142,
+        31
+      ],
+      "rozmiar": [
+        12,
+        10
+      ],
+      "front": "S",
+      "drzwi": [
+        142.0,
+        36.0
+      ],
+      "furtka": [
+        142.0,
+        39.0
+      ],
+      "opis": "Samotna chata wśród brzóz. Zielone okiennice, antena, niski płot. Furtka wychodzi na ścieżkę za młynem."
+    },
+    {
+      "id": "01",
+      "nazwa": "Dom sadowników",
+      "srodek": [
+        27,
+        39
+      ],
+      "rozmiar": [
+        12,
+        9
+      ],
+      "front": "S",
+      "drzwi": [
+        27.0,
+        43.5
+      ],
+      "furtka": [
+        27.0,
+        46.5
+      ],
+      "opis": "Od zachodu sad jabłoniowy. Kosze pod gankiem i furtka na południe."
+    },
+    {
+      "id": "02",
+      "nazwa": "Dom pod gruszą",
+      "srodek": [
+        54,
+        35
+      ],
+      "rozmiar": [
+        12,
+        9
+      ],
+      "front": "S",
+      "drzwi": [
+        54.0,
+        39.5
+      ],
+      "furtka": [
+        54.0,
+        42.5
+      ],
+      "opis": "Przy północnym łuku ścieżki. Kremowa elewacja, grusza i zielona studzienka ogrodowa."
+    },
+    {
+      "id": "03",
+      "nazwa": "Dom z malwami",
+      "srodek": [
+        85,
+        29
+      ],
+      "rozmiar": [
+        12,
+        9
+      ],
+      "front": "S",
+      "drzwi": [
+        85.0,
+        33.5
+      ],
+      "furtka": [
+        85.0,
+        36.5
+      ],
+      "opis": "Za sklepem, od strony lasu. Różowe malwy, dach z czerwonej dachówki i miedziana rynna."
+    },
+    {
+      "id": "04",
+      "nazwa": "Chata nad potokiem",
+      "srodek": [
+        101,
+        65
+      ],
+      "rozmiar": [
+        10,
+        9
+      ],
+      "front": "S",
+      "drzwi": [
+        101.0,
+        69.5
+      ],
+      "furtka": [
+        101.0,
+        72.5
+      ],
+      "opis": "Zachodni brzeg, powyżej mostu. Niski dach, suszące się zioła i widok na koło młyna."
+    },
+    {
+      "id": "05",
+      "nazwa": "Dom przy warzywniku",
+      "srodek": [
+        23,
+        108
+      ],
+      "rozmiar": [
+        12,
+        10
+      ],
+      "front": "E",
+      "drzwi": [
+        29.0,
+        108.0
+      ],
+      "furtka": [
+        32.0,
+        108.0
+      ],
+      "opis": "Poniżej gospody. Grządki przy płocie i otwarta bramka od strony placu."
+    },
+    {
+      "id": "06",
+      "nazwa": "Dom z niebieskim gankiem",
+      "srodek": [
+        32,
+        128
+      ],
+      "rozmiar": [
+        12,
+        9
+      ],
+      "front": "E",
+      "drzwi": [
+        38.0,
+        128.0
+      ],
+      "furtka": [
+        41.0,
+        128.0
+      ],
+      "opis": "Na lewo od ścieżki wejściowej. Niebieskie słupki, pnącze, donice z pelargoniami."
+    },
+    {
+      "id": "07",
+      "nazwa": "Dom pszczelarzy",
+      "srodek": [
+        66,
+        129
+      ],
+      "rozmiar": [
+        12,
+        10
+      ],
+      "front": "N",
+      "drzwi": [
+        66.0,
+        124.0
+      ],
+      "furtka": [
+        66.0,
+        121.0
+      ],
+      "opis": "Na południe od studni. Żółte ule za domem przy łące, z dala od ścieżki."
+    },
+    {
+      "id": "08",
+      "nazwa": "Dom z drewutnią",
+      "srodek": [
+        99,
+        113
+      ],
+      "rozmiar": [
+        12,
+        10
+      ],
+      "front": "W",
+      "drzwi": [
+        93.0,
+        113.0
+      ],
+      "furtka": [
+        90.0,
+        113.0
+      ],
+      "opis": "Poniżej mostu, front do centrum. Przybudówka ze szczapami od strony strumienia."
+    },
+    {
+      "id": "09",
+      "nazwa": "Dom przy łące",
+      "srodek": [
+        92,
+        146
+      ],
+      "rozmiar": [
+        12,
+        9
+      ],
+      "front": "N",
+      "drzwi": [
+        92.0,
+        141.5
+      ],
+      "furtka": [
+        92.0,
+        138.5
+      ],
+      "opis": "Zamyka południowy łuk zabudowy. Ceglana podmurówka i mały ogród kwiatowy."
+    },
+    {
+      "id": "10",
+      "nazwa": "Dom pod brzozami",
+      "srodek": [
+        100,
+        44
+      ],
+      "rozmiar": [
+        10,
+        8
+      ],
+      "front": "S",
+      "drzwi": [
+        100.0,
+        48.0
+      ],
+      "furtka": [
+        100.0,
+        51.0
+      ],
+      "opis": "Między lasem a strumieniem. Dwie brzozy, niskie sztachety i krótka ścieżka do sadu."
+    },
+    {
+      "id": "A",
+      "nazwa": "Piekarnia",
+      "srodek": [
+        14,
+        70
+      ],
+      "rozmiar": [
+        12,
+        10
+      ],
+      "front": "S",
+      "drzwi": [
+        14.0,
+        75.0
+      ],
+      "furtka": null,
+      "opis": "Propozycja za gospodą. Ceglany piec, witryna, daszek i ścieżka od zachodniego skraju osady."
+    },
+    {
+      "id": "B",
+      "nazwa": "Suszarnia owoców",
+      "srodek": [
+        12,
+        24
+      ],
+      "rozmiar": [
+        12,
+        8
+      ],
+      "front": "S",
+      "drzwi": [
+        12.0,
+        28.0
+      ],
+      "furtka": null,
+      "opis": "Propozycja przy sadzie. Drewniana szopa z ażurowymi ścianami, pod dachem kosze i skrzynki."
+    },
+    {
+      "id": "C",
+      "nazwa": "Szopa na łodzie",
+      "srodek": [
+        150,
+        121
+      ],
+      "rozmiar": [
+        12,
+        8
+      ],
+      "front": "E",
+      "drzwi": [
+        156.0,
+        121.0
+      ],
+      "furtka": null,
+      "opis": "Propozycja nad zatoczką na południe od mola. Deski, bosaki i miejsce do wyciągania łodzi."
+    }
+  ],
+  "strumien": [
+    [
+      115,
+      0
+    ],
+    [
+      111,
+      18
+    ],
+    [
+      114,
+      34
+    ],
+    [
+      117,
+      49
+    ],
+    [
+      122,
+      61
+    ],
+    [
+      121,
+      74
+    ],
+    [
+      119,
+      88
+    ],
+    [
+      118,
+      100
+    ],
+    [
+      122,
+      118
+    ],
+    [
+      116,
+      135
+    ],
+    [
+      120,
+      147
+    ],
+    [
+      110,
+      172
+    ],
+    [
+      112,
+      192
+    ]
+  ],
+  "brzeg": [
+    [
+      165,
+      0
+    ],
+    [
+      163,
+      13
+    ],
+    [
+      168,
+      31
+    ],
+    [
+      174,
+      46
+    ],
+    [
+      170,
+      65
+    ],
+    [
+      165,
+      88
+    ],
+    [
+      164,
+      96
+    ],
+    [
+      168,
+      111
+    ],
+    [
+      166,
+      123
+    ],
+    [
+      157,
+      140
+    ],
+    [
+      161,
+      152
+    ],
+    [
+      173,
+      168
+    ],
+    [
+      179,
+      192
+    ]
+  ],
+  "most": [
+    [
+      112,
+      88
+    ],
+    [
+      126,
+      88
+    ]
+  ],
+  "molo": [
+    [
+      165,
+      88
+    ],
+    [
+      182,
+      88
+    ]
+  ],
+  "lipa": [
+    64,
+    89
+  ],
+  "studnia": [
+    80,
+    98
+  ],
+  "szafa": [
+    22,
+    151
+  ],
+  "trasy": {
+    "Pix_Mol": [
+      [
+        24,
+        151
+      ],
+      [
+        39,
+        141
+      ],
+      [
+        47,
+        133
+      ],
+      [
+        49,
+        116
+      ],
+      [
+        57,
+        106
+      ],
+      [
+        71,
+        104
+      ],
+      [
+        83,
+        103
+      ],
+      [
+        91,
+        91
+      ],
+      [
+        106,
+        88
+      ],
+      [
+        119,
+        88
+      ]
+    ],
+    "Mol_molo": [
+      [
+        119,
+        88
+      ],
+      [
+        126,
+        88
+      ],
+      [
+        146,
+        88
+      ],
+      [
+        165,
+        88
+      ],
+      [
+        182,
+        88
+      ]
+    ],
+    "Pix_Echo_sklep": [
+      [
+        119,
+        88
+      ],
+      [
+        106,
+        88
+      ],
+      [
+        91,
+        91
+      ],
+      [
+        84,
+        80
+      ],
+      [
+        77,
+        73
+      ],
+      [
+        77,
+        65
+      ]
+    ],
+    "sklep_dom_Echo": [
+      [
+        77,
+        65
+      ],
+      [
+        77,
+        73
+      ],
+      [
+        84,
+        80
+      ],
+      [
+        91,
+        91
+      ],
+      [
+        106,
+        88
+      ],
+      [
+        119,
+        88
+      ],
+      [
+        126,
+        88
+      ],
+      [
+        146,
+        88
+      ],
+      [
+        147,
+        74
+      ],
+      [
+        147,
+        65
+      ],
+      [
+        147,
+        58
+      ],
+      [
+        142,
+        47
+      ],
+      [
+        142,
+        36
+      ]
+    ],
+    "dom_Echo_gospoda": [
+      [
+        142,
+        36
+      ],
+      [
+        142,
+        47
+      ],
+      [
+        147,
+        58
+      ],
+      [
+        147,
+        65
+      ],
+      [
+        147,
+        74
+      ],
+      [
+        146,
+        88
+      ],
+      [
+        126,
+        88
+      ],
+      [
+        119,
+        88
+      ],
+      [
+        106,
+        88
+      ],
+      [
+        91,
+        91
+      ],
+      [
+        85,
+        86
+      ],
+      [
+        78,
+        78
+      ],
+      [
+        64,
+        75
+      ],
+      [
+        51,
+        79
+      ],
+      [
+        45,
+        79
+      ]
+    ]
+  },
+  "inne_sciezki": [
+    [
+      [
+        57,
+        106
+      ],
+      [
+        48,
+        99
+      ],
+      [
+        45,
+        90
+      ],
+      [
+        51,
+        79
+      ]
+    ],
+    [
+      [
+        48,
+        99
+      ],
+      [
+        35,
+        108
+      ],
+      [
+        29,
+        108
+      ]
+    ],
+    [
+      [
+        49,
+        116
+      ],
+      [
+        43,
+        128
+      ],
+      [
+        38,
+        128
+      ]
+    ],
+    [
+      [
+        57,
+        106
+      ],
+      [
+        66,
+        114
+      ],
+      [
+        66,
+        124
+      ]
+    ],
+    [
+      [
+        66,
+        114
+      ],
+      [
+        79,
+        115
+      ],
+      [
+        87,
+        113
+      ],
+      [
+        93,
+        113
+      ]
+    ],
+    [
+      [
+        87,
+        113
+      ],
+      [
+        85,
+        128
+      ],
+      [
+        92,
+        136
+      ],
+      [
+        92,
+        141.5
+      ]
+    ],
+    [
+      [
+        91,
+        91
+      ],
+      [
+        87,
+        113
+      ]
+    ],
+    [
+      [
+        85,
+        128
+      ],
+      [
+        77,
+        147
+      ],
+      [
+        71,
+        163
+      ],
+      [
+        65,
+        192
+      ]
+    ],
+    [
+      [
+        51,
+        79
+      ],
+      [
+        55,
+        60
+      ],
+      [
+        54,
+        48
+      ],
+      [
+        54,
+        39.5
+      ]
+    ],
+    [
+      [
+        54,
+        48
+      ],
+      [
+        27,
+        53
+      ],
+      [
+        27,
+        43.5
+      ]
+    ],
+    [
+      [
+        54,
+        48
+      ],
+      [
+        68,
+        46
+      ],
+      [
+        85,
+        42
+      ],
+      [
+        85,
+        33.5
+      ]
+    ],
+    [
+      [
+        85,
+        42
+      ],
+      [
+        89,
+        52
+      ],
+      [
+        100,
+        53
+      ],
+      [
+        100,
+        48
+      ]
+    ],
+    [
+      [
+        89,
+        52
+      ],
+      [
+        88,
+        70
+      ],
+      [
+        77,
+        73
+      ]
+    ],
+    [
+      [
+        101,
+        69.5
+      ],
+      [
+        101,
+        76
+      ],
+      [
+        91,
+        91
+      ]
+    ],
+    [
+      [
+        27,
+        53
+      ],
+      [
+        13,
+        47
+      ],
+      [
+        12,
+        28
+      ]
+    ],
+    [
+      [
+        13,
+        47
+      ],
+      [
+        6,
+        57
+      ],
+      [
+        5,
+        80
+      ],
+      [
+        14,
+        80
+      ],
+      [
+        14,
+        75
+      ]
+    ],
+    [
+      [
+        14,
+        80
+      ],
+      [
+        18,
+        92
+      ],
+      [
+        45,
+        90
+      ]
+    ],
+    [
+      [
+        147,
+        65
+      ],
+      [
+        141,
+        65
+      ]
+    ],
+    [
+      [
+        142,
+        47
+      ],
+      [
+        129,
+        42
+      ],
+      [
+        127,
+        25
+      ],
+      [
+        130,
+        0
+      ]
+    ],
+    [
+      [
+        165,
+        88
+      ],
+      [
+        160,
+        103
+      ],
+      [
+        161,
+        121
+      ],
+      [
+        156,
+        121
+      ]
+    ],
+    [
+      [
+        165,
+        88
+      ],
+      [
+        161,
+        72
+      ],
+      [
+        165,
+        53
+      ],
+      [
+        158,
+        35
+      ]
+    ],
+    [
+      [
+        71,
+        104
+      ],
+      [
+        76,
+        101
+      ]
+    ],
+    [
+      [
+        64,
+        75
+      ],
+      [
+        67,
+        81
+      ],
+      [
+        64,
+        86
+      ]
+    ],
+    [
+      [
+        39,
+        141
+      ],
+      [
+        17,
+        141
+      ],
+      [
+        0,
+        145
+      ]
+    ]
+  ]
+}
