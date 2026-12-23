@@ -1,15 +1,24 @@
-import { OPEN_HOUSES, SUN_DIRECTION, WATER_LEVEL } from './climate.js';
+import { SKY } from '../daytime/skyShader.js';
+import { OPEN_HOUSES, WATER_LEVEL } from './climate.js';
+import { LAMP_CELL, LAMPS_PER_CELL } from './lamps.js';
 
 /** Wspólne funkcje: szum, wiatr, cienie chmur i odsłanianie wnętrz. */
 export const COMMON = `
 #define V_HOUSES ${String(OPEN_HOUSES)}
-#define V_SUN vec3(${SUN_DIRECTION.map((value) => value.toFixed(3)).join(', ')})
 #define V_WATER ${WATER_LEVEL.toFixed(2)}
+#define V_LAMP_CELL ${LAMP_CELL.toFixed(1)}
+#define V_LAMP_SIDE ${String(192 / LAMP_CELL)}
+#define V_LAMP_PARTS ${String(LAMPS_PER_CELL / 4)}
 uniform vec4 vScene;      // czas, siła wiatru, szerokość kadru, wysokość stóp Pixa
 uniform vec3 vFocus;
 uniform vec4 vHero;       // tułów Pixa i promień odsłonięcia
+uniform vec4 vDetail;     // spokój szczegółów, udział i powiększenie kęp, próbki na piksel
+uniform vec3 vFriend;     // stopy Móla
+uniform float vSwap;      // przejście między wariantami modelu
 uniform vec4 vHouseArea[V_HOUSES];
 uniform vec4 vHouseLevel[V_HOUSES];
+uniform highp sampler2D vGroundMap; // wysokość ziemi, wilgotność i otwarte niebo
+${SKY}
 
 float vHash(vec2 p){
   p = fract(p * vec2(0.1031, 0.1030));
@@ -23,6 +32,20 @@ float vNoise(vec2 p){
   return mix(mix(vHash(i), vHash(i + vec2(1.0, 0.0)), f.x),
              mix(vHash(i + vec2(0.0, 1.0)), vHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+
+/** Naturalne, mniej nasycone barwy roślin. */
+vec3 vNatural(vec3 c, float amount){
+  return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, amount);
+}
+/** Odcień łąki: szałwiowy, oliwkowy albo złoty od słońca. Wspólny dla ziemi i źdźbeł. */
+vec3 vMeadow(vec2 xz){
+  float wide = vNoise(xz * 0.045 + 11.0);
+  float broad = vNoise(xz * 0.11 + 3.0);
+  float patch2 = vNoise(xz * 0.31);
+  vec3 tone = mix(vec3(0.94, 0.97, 0.74), vec3(1.46, 1.13, 0.74), smoothstep(0.2, 0.85, wide));
+  return tone * (0.84 + 0.2 * broad + 0.12 * patch2);
+}
+#define V_GROUND vec3(0.118, 0.142, 0.05)
 
 /** Zero albo jedynka w polu 1 × 1, z miękkim brzegiem. */
 float vDigit(vec2 p, float isOne, float soft){
@@ -48,6 +71,90 @@ vec2 vWind(vec2 xz, float phase){
 `;
 
 export const FRAGMENT_COMMON = `
+uniform highp sampler2D vLampCells;
+uniform highp sampler2D vLampData;
+
+/** Numery lamp pola, w którym leży punkt. */
+vec4 vLampIds(vec2 xz, int part){
+  ivec2 cell = ivec2(floor((xz + 96.0) / V_LAMP_CELL));
+  if (cell.x < 0 || cell.y < 0 || cell.x >= V_LAMP_SIDE || cell.y >= V_LAMP_SIDE) { return vec4(0.0); }
+  return floor(texelFetch(vLampCells, ivec2(cell.x * V_LAMP_PARTS + part, cell.y), 0) * 255.0 + 0.5);
+}
+
+/** Ciepłe światło lamp, okien i pokoi. \`shine\` zbiera ich połysk na powierzchni. */
+vec3 vLampLight(vec3 p, vec3 n, float wrap, float gloss, out float shine){
+  vec3 sum = vec3(0.0);
+  shine = 0.0;
+  for (int part = 0; part < V_LAMP_PARTS; part++) {
+    vec4 ids = vLampIds(p.xz, part);
+    for (int i = 0; i < 4; i++) {
+      int id = int(ids[i]);
+      if (id == 0) { return sum; }
+      vec4 light = texelFetch(vLampData, ivec2(id, 1), 0);
+      if (light.r + light.g < 0.004) { continue; }
+      vec4 at = texelFetch(vLampData, ivec2(id, 0), 0);
+      vec3 to = at.xyz - p;
+      float d2 = dot(to, to);
+      float edge = clamp(1.0 - d2 / (at.w * at.w), 0.0, 1.0);
+      if (edge <= 0.0) { continue; }
+      vec4 side = texelFetch(vLampData, ivec2(id, 2), 0);
+      float mask = 1.0;
+      // Pokój oświetla szeroki klosz, więc ściana tuż przy nim nie dostaje jaskrawej plamy.
+      float soft = light.a >= 2.0 ? 3.2 : 0.5;
+      if (light.a >= 2.0) {
+        // Lampa pokoju nie świeci poza ściany domu.
+        mask = step(side.x - 0.12, p.x) * step(p.x, side.z + 0.12) * step(side.y - 0.12, p.z) * step(p.z, side.w + 0.12) * step(-1.2, to.y);
+      } else if (light.a >= 1.0) {
+        // Lampa na ścianie i okno świecą tylko na zewnątrz, więc nic nie przechodzi przez mur.
+        mask = smoothstep(-0.52, -0.42, -dot(to.xz, side.xy));
+      }
+      vec3 dir = to * inversesqrt(d2 + 0.0001);
+      float facing = clamp((dot(n, dir) + wrap) / (1.0 + wrap), 0.0, 1.0);
+      vec3 part3 = light.rgb * (edge * edge / (d2 + soft) * mask);
+      sum += part3 * facing;
+      shine += part3.r * pow(max(0.0, dot(n, normalize(dir + vec3(0.57735)))), gloss) * step(0.0, dot(n, dir));
+    }
+  }
+  return sum;
+}
+
+/** Jasność lampy, której klosz jest w tym miejscu. */
+float vLampGlow(vec3 p){
+  float best = 1.4;
+  float glow = vSunshine.a;
+  for (int part = 0; part < V_LAMP_PARTS; part++) {
+    vec4 ids = vLampIds(p.xz, part);
+    for (int i = 0; i < 4; i++) {
+      int id = int(ids[i]);
+      if (id == 0) { return glow; }
+      vec4 light = texelFetch(vLampData, ivec2(id, 1), 0);
+      float far = distance(texelFetch(vLampData, ivec2(id, 0), 0).xyz, p);
+      if (light.a < 2.0 && far < best) { best = far; glow = min(1.0, fract(light.a) / 0.99); }
+    }
+  }
+  return glow;
+}
+
+/** Światło w oknie. Ten sam wzór ma \`windowGlow\` w lamps.ts. */
+float vWindowGlow(vec3 seed){
+  bool isInn = seed.z > 0.75;
+  if (!isInn && (seed.z > 0.25 || seed.x > 0.74)) { return 0.0; }
+  float end = isInn ? 30.0 : 4.0 + 3.5 * seed.y;
+  float from = 0.22 + 0.5 * seed.x;
+  return smoothstep(from, from + 0.14, vSunshine.a) * (1.0 - smoothstep(end, end + 0.04, vLevel.a));
+}
+
+/** Gęstość porannej mgły: leży nisko, pasmami, najgrubsza nad wodą. */
+float vMistAt(vec3 p){
+  if (vHorizon.a < 0.004) { return 0.0; }
+  vec3 ground = texture(vGroundMap, (p.xz + 96.0) / 192.0).rgb;
+  vec2 drift = vec2(0.13, 0.05) * vScene.x;
+  float bands = vNoise(p.xz * 0.047 - drift * 0.5) * 0.62 + vNoise(p.xz * vec2(0.13, 0.17) - drift) * 0.38;
+  float lift = max(0.0, p.y - ground.r);
+  float deep = 0.05 + smoothstep(0.38, 0.8, bands) * 0.5 + ground.g * (0.06 + 0.7 * smoothstep(0.3, 0.75, bands));
+  return min(0.5, vHorizon.a * deep * 0.8 * exp(-lift * 0.95)) * ground.b;
+}
+
 /** Jaka część powierzchni zostaje widoczna: 1 cała, 0 nic. */
 float vHouseVisible(vec3 p){
   float visible = 1.0;
@@ -88,16 +195,32 @@ float vHeroVisible(vec3 p, float least){
   float front = dot(d, vec3(0.57735));
   vec2 side = vec2((d.x - d.z) * 0.70711, d.y * 0.8165 - (d.x + d.z) * 0.40825);
   float r = length(side) / vHero.w;
-  return front < 0.4 ? 1.0 : mix(least, 1.0, smoothstep(0.62, 1.15, r));
+  // Listowie tuż przy Pixie też znika, a przejście w głąb jest płynne.
+  return mix(1.0, mix(least, 1.0, smoothstep(0.55, 1.15, r)), smoothstep(-0.15, 0.35, front));
 }
 
 float vDither(){
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 }
 
+/** Przejście wariantów: nowy zajmuje coraz więcej pikseli, a stary dokładnie te pozostałe. */
+bool vIsFaded(){
+  return vSwap > 0.0 ? vDither() >= vSwap : vSwap < 0.0 && vDither() < -vSwap;
+}
+
+/** Miękki cień pod stopami. Z daleka jest szerszy, więc postać odcina się od łąki. */
+float vContact(vec3 p){
+  float reach = 0.36 + 0.5 * vDetail.x;
+  vec2 a = (p.xz - vHero.xz) / reach;
+  vec2 b = (p.xz - vFriend.xz) / (reach * 1.15);
+  float one = exp(-dot(a, a)) * (1.0 - smoothstep(0.2, 0.7, abs(p.y - vScene.w)));
+  float two = exp(-dot(b, b)) * (1.0 - smoothstep(0.2, 0.7, abs(p.y - vFriend.y)));
+  return 1.0 - 0.5 * max(one, two);
+}
+
 /** Miękkie cienie chmur wędrujące po ziemi. */
 float vCloud(vec3 p){
-  vec2 at = (p.xz - V_SUN.xz / V_SUN.y * p.y) * 0.016 - vec2(0.021, 0.008) * vScene.x;
+  vec2 at = (p.xz - vSun.xz / vSun.y * p.y) * 0.016 - vec2(0.021, 0.008) * vScene.x;
   float n = vNoise(at) * 0.62 + vNoise(at * 2.3 + 7.0) * 0.28 + vNoise(at * 5.1 + 3.0) * 0.1;
   return mix(1.0, 0.66, smoothstep(0.58, 0.78, n));
 }
@@ -123,12 +246,45 @@ finalSpecularScaled *= vShade;
 #endif
 `;
 
-/** Lekka letnia mgiełka w głębi kadru i głębia dla okluzji otoczenia w kanale alfa. */
+/** Światło lamp po zmroku i blask okien w odsłoniętym domu. W dzień na dworze jest pomijane. */
+export const LAMPLIGHT = `
+#ifdef SPECULARTERM
+// Połać dachu ustawiona jak lustro do słońca albo księżyca ma błyszczeć, a nie robić się biała.
+{
+  float vPeak = max(finalSpecularScaled.r, max(finalSpecularScaled.g, finalSpecularScaled.b));
+  float vMost = 0.05 + 0.13 * getLuminance(vLevel.rgb) + 0.35 * vMetal;
+  finalSpecularScaled *= vMost / (vMost + vPeak);
+}
+#endif
+if (vSunshine.a > 0.002 || vHouseLevel[0].y + vHouseLevel[1].y > 0.0) {
+  float vShine;
+  #if defined(V_KIND_LEAF)
+  vec3 vWarm = vLampLight(vPositionW, normalW, 0.7, 8.0, vShine);
+  finalDiffuse += surfaceAlbedo * vWarm * (0.5 + 0.5 * vAo);
+  #else
+  vec3 vWarm = vLampLight(vPositionW, normalW, 0.22, mix(90.0, 5.0, vRough), vShine);
+  finalDiffuse += surfaceAlbedo * vWarm * vAo;
+  finalEmissive += vec3(1.0, 0.55, 0.22) * vShine * vAo * (0.03 + 0.5 * vMetal + 0.35 * max(0.0, 0.5 - vRough));
+  #endif
+}
+`;
+
+/** Mgiełka w głębi kadru, mgła przy ziemi i głębia dla okluzji otoczenia w kanale alfa. */
 export const FINISH = `
 float vDepth = dot(vPositionW - vFocus, vec3(-0.57735));
 float vHaze = clamp((vDepth + 4.0) / 90.0, 0.0, 1.0) * smoothstep(14.0, 60.0, vScene.z);
-finalColor.rgb = mix(finalColor.rgb, vec3(0.62, 0.76, 0.86), vHaze * 0.07);
-#ifndef V_BLEND
+#ifndef V_KIND_LEAF
+finalColor.rgb *= vContact(vPositionW);
+#endif
+finalColor.rgb = mix(finalColor.rgb, vMist.rgb, vHaze * vSide.a);
+finalColor.rgb = mix(finalColor.rgb, vMist.rgb, vMistAt(vPositionW));
+#if defined(V_KIND_LEAF)
+// Krycie próbek czyta alfę, więc pełny liść ma tu wartość, którą okluzja pomija.
+finalColor.a = vCover > 0.99 ? 200.0 : vCover;
+#elif defined(V_KIND_FLORA)
+// Źdźbła podają głębię ziemi pod sobą, więc okluzja nie ziarni łąki.
+finalColor.a = vDepth + (vPositionW.y - vBlade.z) * 1.73205;
+#elif !defined(V_BLEND)
 finalColor.a = vDepth;
 #endif
 `;
@@ -155,7 +311,9 @@ float vAo = 1.0;
   float w[8];
   w[0] = vSplatA.x; w[1] = vSplatA.y; w[2] = vSplatA.z; w[3] = vSplatA.w;
   w[4] = vSplatB.x; w[5] = vSplatB.y; w[6] = vSplatB.z; w[7] = vSplatB.w;
-  vec2 dx = dFdx(vAt), dy = dFdy(vAt);
+  // Z daleka wystarczy łagodniejsza mipmapa: łąka jest spokojną powierzchnią, a nie szumem.
+  float soft = 1.0 + mix(0.3, 1.5, clamp(vSplatA.x + vSplatA.y, 0.0, 1.0)) * vDetail.x;
+  vec2 dx = dFdx(vAt) * soft, dy = dFdy(vAt) * soft;
   // Drugi odczyt jest obrócony i przesunięty, a szum wybiera między nimi.
   vec2 at2 = mat2(0.7986, 0.6018, -0.6018, 0.7986) * vAt * 0.87 + 0.37;
   vec2 dx2 = dFdx(at2), dy2 = dFdy(at2);
@@ -194,7 +352,7 @@ float vAo = 1.0;
   relief /= total;
   float green = clamp(vSplatA.x + vSplatA.y, 0.0, 1.0);
   // Trawa ma odcienie od soczystej do spłowiałej od słońca. Te same liczy shader źdźbeł.
-  colour *= mix(vec3(1.0), mix(vec3(0.88, 0.94, 0.62), vec3(1.36, 1.14, 0.74), vWide) * (0.82 + 0.34 * vPatch), green);
+  colour = mix(colour, vNatural(colour, 0.8) * vMeadow(vPositionW.xz), green);
   colour *= 0.9 + 0.2 * mix(0.5, vPatch, 1.0 - green);
   // Przy wodzie ziemia jest mokra: ciemniejsza i gładsza.
   float wet = 1.0 - smoothstep(0.03, 0.34, vPositionW.y - V_WATER + (vPatch - 0.5) * 0.12);
@@ -202,7 +360,7 @@ float vAo = 1.0;
   surfaceAlbedo = colour;
   vRough = mix(clamp(relief.z, 0.3, 1.0), 0.42, wet * 0.8);
   vec2 slope = relief.xy * 2.0 - 1.0;
-  normalW = vBend(normalW, vPositionW, vAt, slope * 0.9);
+  normalW = vBend(normalW, vPositionW, vAt, slope * mix(0.8, 0.35, vDetail.x));
 }
 `;
 
@@ -222,6 +380,9 @@ float vAo = vTints.a;
 vec3 vGlow = vec3(0.0);
 {
   float layer = floor(vCodes.x + 0.5);
+  // Z daleka drobne nadruki i rysy zlewają się w jednolitą powierzchnię.
+  float soft = 1.5 * vDetail.x;
+  float bump = 1.0 - 0.55 * vDetail.x;
   float upper = floor(vCodes.y + 0.5);
   bool isCap = false;
   #ifdef V_HOUSE
@@ -232,11 +393,18 @@ vec3 vGlow = vec3(0.0);
     // Z zewnątrz szyba jest ciemna i odbija niebo.
     surfaceAlbedo = vec3(0.012, 0.02, 0.024);
     vRough = 0.07;
+    // Po zmroku ktoś jest w domu: ciepłe wnętrze, jaśniejsze u góry, z cieniem firanek po bokach.
+    float lit = vWindowGlow(vTints.rgb);
+    float drape = vNoise(vec2((vPositionW.x + vPositionW.z) * 5.0 + vTints.r * 40.0, vPositionW.y * 0.8));
+    float room = 0.62 + 0.5 * vNoise(vPositionW.xz * 2.3 + vPositionW.y * 1.7 + vTints.g * 20.0);
+    vGlow = mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.52, 0.2), vTints.g) * lit * room * (0.75 + 0.5 * drape) * 1.15;
     normalW = normalize(normalW + 0.03 * vec3(vNoise(vPositionW.xy * 2.1) - 0.5, vNoise(vPositionW.zy * 1.7) - 0.5, 0.0));
   } else {
-    // Od środka widać rozmyte, jasne podwórko.
+    // Od środka widać rozmyte podwórko w świetle tej samej pory dnia.
     float leaves = vNoise(vec2(vPositionW.x + vPositionW.z, vPositionW.y) * 3.1);
-    vGlow = mix(vec3(0.34, 0.46, 0.2) * (0.6 + 0.8 * leaves), vec3(0.78, 0.92, 1.0), smoothstep(1.5, 2.3, vPositionW.y - vHouseLevel[0].x + leaves * 0.7)) * 0.9;
+    vec3 yard = vec3(0.34, 0.46, 0.2) * vLevel.rgb;
+    vec3 beyond = vHorizon.rgb + vSide.rgb * 0.25;
+    vGlow = mix(yard * (0.6 + 0.8 * leaves), beyond, smoothstep(1.5, 2.3, vPositionW.y - vHouseLevel[0].x + leaves * 0.7)) * 0.9;
     surfaceAlbedo = vec3(0.02);
     vRough = 0.3;
   }
@@ -253,9 +421,9 @@ vec3 vGlow = vec3(0.0);
     paint *= paint;
     float grain = vNoise(vPositionW.xz * 7.0 + vPositionW.y * 5.0);
     if (layer < 19.5) {
-      vec3 mask = texture(vSolidColour, vec3(vUvs, layer - 1.0)).rgb;
-      vec3 relief = texture(vSolidRelief, vec3(vUvs, layer - 1.0)).xyz;
-      normalW = vBend(normalW, vPositionW, vUvs, relief.xy * 2.0 - 1.0);
+      vec3 mask = texture(vSolidColour, vec3(vUvs, layer - 1.0), soft).rgb;
+      vec3 relief = texture(vSolidRelief, vec3(vUvs, layer - 1.0), soft).xyz;
+      normalW = vBend(normalW, vPositionW, vUvs, (relief.xy * 2.0 - 1.0) * bump);
       vRough = clamp(relief.z, 0.2, 1.0);
       if (layer < 17.5) {
         vec3 trace = paint * 3.0 + vec3(0.02, 0.05, 0.045);
@@ -264,7 +432,12 @@ vec3 vGlow = vec3(0.0);
         surfaceAlbedo = mix(surfaceAlbedo, vec3(0.86, 0.52, 0.15), mask.g);
         vMetal = 0.7 * mask.g;
       } else if (layer < 18.5) {
+        // Napisy na układach są stonowane, a z daleka giną w barwie obudowy.
+        mask = mix(mask, textureLod(vSolidColour, vec3(vUvs, layer - 1.0), 6.0).rgb, 0.3 + 0.55 * vDetail.x);
         surfaceAlbedo = mask * paint;
+        #ifndef V_HOUSE
+        surfaceAlbedo = mix(surfaceAlbedo, vec3(0.2, 0.19, 0.18), 0.4 * vDetail.x);
+        #endif
         vMetal = 0.6 * (1.0 - smoothstep(0.36, 0.44, vRough));
       } else {
         // vCodes.z: 0 to jasny znak na barwnym tle, 1 barwny znak na ciemnej fudze.
@@ -273,6 +446,11 @@ vec3 vGlow = vec3(0.0);
         vRough = mix(vRough, 0.85, vCodes.z);
       }
       surfaceAlbedo *= 0.9 + 0.2 * grain;
+      #ifndef V_HOUSE
+      // Kurz i ziemia na kamieniach ścieżek.
+      float dust = smoothstep(0.42, 0.8, vNoise(vPositionW.xz * 1.9) * 0.6 + vNoise(vPositionW.xz * 9.0) * 0.4) * step(0.9, normalW.y);
+      surfaceAlbedo = mix(surfaceAlbedo, vec3(0.27, 0.19, 0.11), dust * 0.3);
+      #endif
     } else {
       surfaceAlbedo = paint * (0.86 + 0.28 * grain);
       bool isChrome = layer > 20.5;
@@ -282,19 +460,21 @@ vec3 vGlow = vec3(0.0);
   } else if (layer > 15.5) {
     surfaceAlbedo = vTints.rgb * 0.5;
     vGlow = vTints.rgb * vTints.rgb * 2.6;
+    // Bursztynowe klosze palą się po zmroku, a turkusowe diody świecą zawsze, w nocy łagodniej.
+    vGlow *= vTints.r > vTints.b ? mix(0.16, 1.0, vLampGlow(vPositionW)) : mix(1.0, 0.5, vSun.a);
     vRough = 0.4;
   } else {
     vec2 uv = vUvs;
-    vec3 colour = texture(vSolidColour, vec3(uv, layer)).rgb;
-    vec3 relief = texture(vSolidRelief, vec3(uv, layer)).xyz;
+    vec3 colour = texture(vSolidColour, vec3(uv, layer), soft).rgb;
+    vec3 relief = texture(vSolidRelief, vec3(uv, layer), soft).xyz;
     vec3 tint = vTints.rgb * 2.0;
     colour *= tint * tint;
     // Tekstura starego drewna jest ciemna, a słońce wybieliło deski we wsi.
     if (layer == 3.0) { colour = mix(vec3(dot(colour, vec3(0.3, 0.5, 0.2))), colour, 0.8) * 1.8; }
     float amount = vCodes.z;
     if (amount > 0.004) {
-      vec3 colour2 = texture(vSolidColour, vec3(uv, upper)).rgb;
-      vec3 relief2 = texture(vSolidRelief, vec3(uv, upper)).xyz;
+      vec3 colour2 = texture(vSolidColour, vec3(uv, upper), soft).rgb;
+      vec3 relief2 = texture(vSolidRelief, vec3(uv, upper), soft).xyz;
       // Brzeg tynku i mchu jest poszarpany.
       float edge = vNoise(vPositionW.xz * 5.3 + vPositionW.y * 4.1) * 0.6 + vNoise(vPositionW.zx * 17.0 - vPositionW.y * 15.0) * 0.4;
       float share = smoothstep(0.44, 0.56, amount * 1.24 - 0.12 + (edge - 0.5) * 0.62);
@@ -305,7 +485,7 @@ vec3 vGlow = vec3(0.0);
     }
     // Deszcz i kurz: mury są ciemniejsze przy ziemi i pod okapem.
     colour *= 0.88 + 0.24 * vNoise(vPositionW.xz * 0.9 + vPositionW.y * 0.7);
-    vec2 slope = relief.xy * 2.0 - 1.0;
+    vec2 slope = (relief.xy * 2.0 - 1.0) * bump;
     normalW = vBend(normalW, vPositionW, uv, slope);
     vRough = clamp(relief.z, 0.12, 1.0);
     vMetal = layer == 7.0 ? 0.55 : 0.0;
@@ -328,12 +508,22 @@ uniform sampler2D vLeafRelief;
 
 const LEAF_DISCARD = `
 vec4 vLeaf = texture2D(vLeafColour, vUvs);
+float vCover = 1.0;
 {
   // Na małych mipmapach krycie zanika, więc z daleka próg łagodnieje i korony nie rzedną.
   vec2 texel = max(abs(dFdx(vUvs)), abs(dFdy(vUvs))) * vec2(textureSize(vLeafColour, 0));
   vLeaf.a *= 1.0 + 0.28 * clamp(log2(max(texel.x, texel.y) + 0.001), 0.0, 5.0);
   float shown = min(vHeroVisible(vPositionW, 0.12), vHouseVisible(vPositionW));
-  if (vLeaf.a < 0.42 || (shown < 0.999 && shown <= vDither())) { discard; }
+  float dither = vDither();
+  if (vDetail.w > 1.5) {
+    // Krycie próbek: brzeg liścia i prześwit korony są miękkie, bez ziarna.
+    vCover = clamp((vLeaf.a - 0.42) / max(fwidth(vLeaf.a), 0.08) + 0.5, 0.0, 1.0);
+    if (shown < 0.999) { vCover *= clamp(shown + (dither - 0.5) * 0.25, 0.0, 1.0); }
+    if (vCover < 0.02) { discard; }
+  } else if (vLeaf.a < 0.42 || (shown < 0.999 && shown <= dither)) {
+    discard;
+  }
+  if (vIsFaded()) { discard; }
 }
 `;
 
@@ -345,19 +535,19 @@ float vAo = vTints.a;
   vec4 relief = texture2D(vLeafRelief, vUvs);
   vec3 side = gl_FrontFacing ? normalW : -normalW;
   vec2 slope = relief.xy * 2.0 - 1.0;
-  side = vBend(side, vPositionW, vUvs, slope * 0.8);
+  side = vBend(side, vPositionW, vUvs, slope * mix(0.8, 0.3, vDetail.x));
   // Normalna korony daje miękkie, bryłowe światło, a normalna liścia drobne błyski.
-  normalW = normalize(vCrown * 1.25 + side * 0.65);
+  normalW = normalize(vCrown * 1.25 + side * mix(0.6, 0.3, vDetail.x));
   vec3 tint = vTints.rgb * 2.0;
-  surfaceAlbedo = toLinearSpace(vLeaf.rgb) * tint * tint * vec3(1.28, 1.06, 0.78);
+  surfaceAlbedo = vNatural(toLinearSpace(vLeaf.rgb), 0.78) * tint * tint * vec3(1.34, 1.2, 0.98);
   vRough = 0.66 + 0.3 * relief.z;
 }
 `;
 
-/** Słońce prześwieca przez liście od tyłu. */
+/** Słońce albo księżyc prześwieca przez liście od tyłu. */
 const LEAF_LIGHT = `
-float vThrough = max(0.0, dot(vCrown, V_SUN) * 0.6 + 0.4);
-finalDiffuse += surfaceAlbedo * vec3(1.15, 1.25, 0.45) * vThrough * 0.75 * vAo * clamp(aggShadow * 1.4 - 0.25, 0.0, 1.0);
+float vThrough = max(0.0, dot(vCrown, vSun.xyz) * 0.6 + 0.4);
+finalDiffuse += surfaceAlbedo * vec3(1.1, 1.12, 0.6) * min(vSunshine.rgb, vec3(1.15)) * vThrough * 0.55 * vAo * clamp(aggShadow * 1.4 - 0.25, 0.0, 1.0);
 `;
 
 const FLORA_FRAGMENT = `
@@ -368,25 +558,33 @@ varying vec3 vBlade;
 const FLORA_SURFACE = `
 float vMetal = 0.0;
 float vRough = 0.7;
-float vAo = vTints.a < 0.02 ? 1.0 : vTints.a;
+float vAo = vTints.a < 0.02 ? 1.0 : mix(vTints.a, 0.92, vDetail.x * 0.8);
 {
-  float rib = 0.9 + 0.16 * abs(vBlade.x);
+  float rib = mix(0.9 + 0.16 * abs(vBlade.x), 0.98, vDetail.x);
   surfaceAlbedo = vTints.rgb * vTints.rgb * rib;
   normalW = normalize(gl_FrontFacing ? normalW : -normalW);
-  normalW = normalize(vec3(0.0, 1.1, 0.0) + normalW * 0.6);
+  normalW = normalize(vec3(0.0, 1.1, 0.0) + normalW * mix(0.5, 0.12, vDetail.x));
 }
 `;
 
 const FLORA_LIGHT = `
 // Okluzja równa zero oznacza diodę: środek kwiatu, pestkę albo koniec światłowodu.
-if (vTints.a < 0.02) { finalEmissive += surfaceAlbedo * 1.7; }
-finalDiffuse += surfaceAlbedo * vec3(0.95, 1.0, 0.5) * vBlade.y * 0.42 * clamp(aggShadow * 1.4 - 0.25, 0.0, 1.0);
+if (vTints.a < 0.02) { finalEmissive += surfaceAlbedo * mix(1.7, 0.75, vSun.a); }
+// Rosa: pojedyncze krople iskrzą się w niskim porannym słońcu.
+if (vSkyTop.a > 0.01) {
+  vec3 vDrop = floor(vPositionW * 26.0);
+  float vSpark = vHash(vDrop.xz + vDrop.y * 7.1);
+  float vBlink = 0.5 + 0.5 * sin(vScene.x * (1.0 + 2.0 * vSpark) + vSpark * 700.0);
+  finalEmissive += vSunshine.rgb * step(0.988, vSpark) * vBlink * vBlink * vSkyTop.a * clamp(aggShadow * 1.5 - 0.3, 0.0, 1.0) * smoothstep(0.25, 0.7, vBlade.y) * (1.0 - vDetail.x) * 5.0;
+}
+finalDiffuse += surfaceAlbedo * vec3(0.95, 0.98, 0.6) * vSunshine.rgb * mix(vBlade.y, 0.4, vDetail.x * 0.8) * 0.34 * clamp(aggShadow * 1.4 - 0.25, 0.0, 1.0);
 `;
 
 const HOUSE_DISCARD = `
 {
   float shown = vHouseVisible(vPositionW);
   if (shown < 0.999 && shown <= vDither()) { discard; }
+  if (vIsFaded()) { discard; }
 }
 `;
 
@@ -517,7 +715,9 @@ varying vec3 vBlade;
   float angle = vLook.x * 6.28319;
   float c = cos(angle), s = sin(angle);
   mat3 turn = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
-  vec3 grown = positionUpdated * vPlace.w;
+  // vLook.w to kolejność kępy: z daleka te z końca listy płynnie maleją, a reszta się rozrasta.
+  float kept = 1.0 - smoothstep(vDetail.y - 0.12, vDetail.y, vLook.w);
+  vec3 grown = positionUpdated * vPlace.w * mix(1.0, vDetail.z, step(0.005, vLook.w)) * (vDetail.y > 0.999 ? 1.0 : kept);
   grown.y *= 0.72 + 0.56 * vLook.z;
   positionUpdated = turn * grown;
   normalUpdated = turn * normalUpdated;
@@ -533,12 +733,14 @@ varying vec3 vBlade;
   positionUpdated.y -= dot(lean, lean) * 0.55 / max(0.2, bend) + near * bend * 0.12;
   positionUpdated += vPlace.xyz;
   // Ten sam odcień co na podłożu, więc źdźbła wyrastają z łąki, a nie leżą na niej.
-  float wide = vNoise(vPlace.xz * 0.045 + 11.0);
-  float local = vNoise(vPlace.xz * 0.31);
-  vec3 tone = mix(vec3(1.0, 0.98, 0.76), vec3(1.26, 1.1, 0.8), wide) * (0.9 + 0.17 * local);
+  vec3 meadow = vMeadow(vPlace.xz);
   float isGreen = step(vTint.r, vTint.g * 1.02) * step(vTint.b, vTint.g * 0.9);
-  vTints = vec4(vTint.rgb * mix(vec3(1.0), tone, isGreen) * (0.9 + 0.2 * vLook.y), vTint.a);
-  vBlade = vec3(vSway.y, clamp(vSway.x * 1.4, 0.0, 1.0), 0.0);
+  vec3 own = vTint.rgb * vTint.rgb;
+  own = mix(vNatural(own, 0.9), vNatural(own, 0.74) * meadow, isGreen) * (0.84 + 0.32 * vLook.y);
+  // Z daleka źdźbło przejmuje barwę łąki, a kwiaty tylko trochę łagodnieją.
+  own = mix(own, V_GROUND * meadow, vDetail.x * mix(0.22, 0.72, isGreen) * step(0.02, vTint.a));
+  vTints = vec4(sqrt(own), vTint.a);
+  vBlade = vec3(vSway.y, clamp(vSway.x * 1.4, 0.0, 1.0), vPlace.y);
 }
 `,
     // Silnik uznaje kępy za kopie z własnymi macierzami, których tu nie ma.

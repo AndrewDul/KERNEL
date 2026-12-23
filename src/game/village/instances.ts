@@ -7,6 +7,7 @@ import { floorHalfDepth, planeOffset, type ViewArea } from '../view.js';
 import type { VillageMaterials } from './materials.js';
 import type { SectorContent } from './sectors.js';
 import { buildPart, loadModel, type ModelPart } from './villageGlb.js';
+import { LodFade } from './lodFade.js';
 import { loadWorldFile } from './worldFile.js';
 
 /** Model powielany w wielu miejscach. Opisy zapisuje world.py. */
@@ -28,13 +29,20 @@ const STRIDE = 5;
 const MATRIX = 16;
 /** Kadr może się przesunąć o tyle metrów, zanim lista widocznych egzemplarzy się odświeży. */
 const SLACK = 2.5;
-/** Wysokości kadru w metrach, od których wystarcza kolejny uproszczony wariant. */
-const LOD_HEIGHTS = [15, 25] as const;
+/** Metry na piksel, od których wystarcza kolejny uproszczony wariant. */
+const LOD_PIXELS = [0.0195, 0.046] as const;
+/** Zapas przy powrocie, żeby zoom na granicy nie przełączał wariantów w kółko. */
+const LOD_BACK = 0.92;
 const LEVELS = 3;
+/** Od tego wariantu cień drzew rysuje jeszcze prostszy model, niewidoczny w samym obrazie. */
+const PROXY_FROM = 1;
+const IN_IMAGE = 0x0fffffff;
 
-export function lodFor(view: ViewArea, first: number): number {
-  const height = view.halfHeight * 2;
-  const level = height < LOD_HEIGHTS[0] ? 0 : height < LOD_HEIGHTS[1] ? 1 : 2;
+/** Wariant zależy od wielkości piksela, więc na małym ekranie uproszczenia zaczynają się bliżej. */
+export function lodFor(pixelSize: number, first: number, current = 0): number {
+  const limit = (level: number): number =>
+    (LOD_PIXELS[level] ?? Infinity) * (current > level ? LOD_BACK : 1);
+  const level = pixelSize < limit(0) ? 0 : pixelSize < limit(1) ? 1 : 2;
   return Math.min(LEVELS - 1, Math.max(first, level));
 }
 
@@ -54,6 +62,8 @@ class Kind {
   readonly #levels: (Mesh[] | 'loading' | undefined)[] = [];
   #buffer = new Float32Array(0);
   #shown: Mesh[] = [];
+  #proxies: Mesh[] = [];
+  readonly #fade = new LodFade();
   visible = 0;
 
   constructor(
@@ -70,6 +80,21 @@ class Kind {
 
   get meshes(): readonly Mesh[] {
     return this.visible > 0 ? this.#shown : [];
+  }
+
+  /** Siatki do mapy cieni. */
+  get casters(): readonly Mesh[] {
+    const proxies = this.#proxies;
+    return this.visible > 0 &&
+      proxies.length > 0 &&
+      proxies.every((mesh) => mesh.isEnabled())
+      ? proxies
+      : this.meshes;
+  }
+
+  /** Prowadzi przejście między wariantami. */
+  update(elapsed: number): void {
+    this.#fade.update(elapsed);
   }
 
   isReady(level: number): boolean {
@@ -106,8 +131,33 @@ class Kind {
     }
   }
 
+  /** Wariant, który ma rzucać cień zamiast pokazywanego. */
+  loadProxy(level: number): Promise<void> | undefined {
+    return this.plan.tree === true &&
+      level >= PROXY_FROM &&
+      level + 1 < LEVELS &&
+      this.#levels[level + 1] === undefined
+      ? this.load(level + 1)
+      : undefined;
+  }
+
+  #place(meshes: readonly Mesh[], count: number, layerMask: number): void {
+    for (const mesh of meshes) {
+      if (count > 0) {
+        mesh.thinInstanceSetBuffer(
+          'matrix',
+          this.#buffer.subarray(0, count * MATRIX),
+          MATRIX,
+          false,
+        );
+      }
+      mesh.layerMask = layerMask;
+      mesh.setEnabled(count > 0);
+    }
+  }
+
   /** Zbiera macierze egzemplarzy blisko kadru. */
-  gather(view: ViewArea, level: number): void {
+  gather(view: ViewArea, level: number, shade: Shade): void {
     const meshes = this.#levels[level];
     if (!Array.isArray(meshes)) {
       return;
@@ -126,7 +176,7 @@ class Kind {
         const y = bounds[i * 4 + 1] ?? 0;
         const z = bounds[i * 4 + 2] ?? 0;
         const radius = bounds[i * 4 + 3] ?? 0;
-        if (isNeeded(view, x, y, z, radius)) {
+        if (isNeeded(view, x, y, z, radius, shade)) {
           this.#buffer.set(
             matrices.subarray(i * MATRIX, (i + 1) * MATRIX),
             count * MATRIX,
@@ -136,34 +186,63 @@ class Kind {
       }
     }
     if (this.#shown !== meshes) {
-      for (const mesh of this.#shown) {
-        mesh.setEnabled(false);
+      if (count > 0 && this.visible > 0) {
+        this.#fade.start(this.#shown, meshes);
+      } else {
+        this.#fade.finish();
+        for (const mesh of this.#shown) {
+          mesh.setEnabled(false);
+        }
       }
     }
-    for (const mesh of meshes) {
-      if (count > 0) {
-        mesh.thinInstanceSetBuffer(
-          'matrix',
-          this.#buffer.subarray(0, count * MATRIX),
-          MATRIX,
-          false,
-        );
+    this.#place(meshes, count, IN_IMAGE);
+    const simpler = this.#levels[level + 1];
+    const proxies =
+      this.plan.tree === true && level >= PROXY_FROM && Array.isArray(simpler)
+        ? simpler
+        : [];
+    if (this.#proxies !== proxies) {
+      for (const mesh of this.#proxies) {
+        if (!meshes.includes(mesh)) {
+          mesh.setEnabled(false);
+        }
       }
-      mesh.setEnabled(count > 0);
     }
+    this.#place(proxies, count, 0);
+    this.#proxies = proxies;
     this.#shown = meshes;
     this.visible = count;
   }
 }
 
-/** Czy przedmiot widać w kadrze albo wpada w niego jego cień. Słońce świeci z południowego zachodu. */
-function isNeeded(view: ViewArea, x: number, y: number, z: number, radius: number): boolean {
+/** O ile metrów przesuwa się cień na każdy metr wysokości, w osiach świata. */
+export interface Shade {
+  x: number;
+  z: number;
+}
+
+/** Czy przedmiot widać w kadrze albo wpada w niego jego cień. */
+export function isNeeded(
+  view: ViewArea,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  shade: Shade,
+): boolean {
   const { right, up } = planeOffset(view, x, y, z);
   const reach = radius + SLACK;
+  // Czubek cienia leży na ziemi, dwa promienie poniżej wierzchołka przedmiotu.
+  const tipX = shade.x * radius * 2;
+  const tipZ = shade.z * radius * 2;
+  const tipRight = (tipX - tipZ) * Math.SQRT1_2;
+  const tipUp = -(tipX + tipZ) * Math.SQRT1_2;
+  const depth = floorHalfDepth(view) + reach * Math.sqrt(3);
   return (
-    right < view.halfWidth + reach &&
-    right > -view.halfWidth - reach - radius * 1.4 &&
-    Math.abs(up) < floorHalfDepth(view) + reach * Math.sqrt(3)
+    right + Math.min(0, tipRight) < view.halfWidth + reach &&
+    right + Math.max(0, tipRight) > -view.halfWidth - reach &&
+    up + Math.min(0, tipUp) < depth &&
+    up + Math.max(0, tipUp) > -depth
   );
 }
 
@@ -176,9 +255,13 @@ export class Instances {
   readonly #casters: AbstractMesh[] = [];
   readonly #plans: Readonly<Record<string, ModelPlan>>;
   readonly #materials: VillageMaterials;
-  #last = { x: Infinity, z: 0, height: 0, level: -1 };
+  #last = { x: Infinity, z: 0, height: 0, level: -1, shade: { x: 0, z: 0 } };
   #isDirty = true;
   #level = 0;
+
+  get level(): number {
+    return this.#level;
+  }
 
   constructor(
     scene: Scene,
@@ -240,14 +323,29 @@ export class Instances {
     );
   }
 
-  update(view: ViewArea): void {
-    const level = lodFor(view, this.#firstLod);
+  #prepareProxy(kind: Kind, level: number): void {
+    kind
+      .loadProxy(level)
+      ?.then(() => {
+        this.#isDirty = true;
+      })
+      .catch((error: unknown) => {
+        console.error(`Nie udało się wczytać cienia modelu ${kind.name}.`, error);
+      });
+  }
+
+  update(elapsed: number, view: ViewArea, pixelSize: number, shade: Shade): void {
+    for (const kind of this.#kinds.values()) {
+      kind.update(elapsed);
+    }
+    const level = lodFor(pixelSize, this.#firstLod, this.#level);
     const height = view.halfHeight * 2;
     const { x, z } = this.#last;
     const isMoved =
       Math.hypot(view.x - x, view.z - z) > SLACK * 0.6 ||
       height > this.#last.height * 1.03 ||
-      height < this.#last.height * 0.9;
+      height < this.#last.height * 0.9 ||
+      Math.hypot(shade.x - this.#last.shade.x, shade.z - this.#last.shade.z) > 0.08;
     this.#level = level;
     if (!this.#isDirty && !isMoved && level === this.#last.level) {
       return;
@@ -259,7 +357,8 @@ export class Instances {
         continue;
       }
       if (kind.isReady(level)) {
-        kind.gather(view, level);
+        kind.gather(view, level, shade);
+        this.#prepareProxy(kind, level);
       } else {
         isComplete = false;
         kind.load(level).catch((error: unknown) => {
@@ -268,15 +367,15 @@ export class Instances {
         // Do czasu wczytania zostaje poprzedni wariant.
         const other = [0, 1, 2].find((index) => kind.isReady(index));
         if (other !== undefined) {
-          kind.gather(view, other);
+          kind.gather(view, other, shade);
         }
       }
       if (this.#castsSmall || kind.plan.small !== true) {
-        this.#casters.push(...kind.meshes);
+        this.#casters.push(...kind.casters);
       }
     }
     this.#isDirty = !isComplete;
-    this.#last = { x: view.x, z: view.z, height, level };
+    this.#last = { x: view.x, z: view.z, height, level, shade: { ...shade } };
   }
 }
 

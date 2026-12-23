@@ -91,7 +91,7 @@ class Site:
         d = ground.data
         self.g, self.hits = ground, hits
         self.splat, self.path, self.forest, self.stream, self.lake = (d[k] for k in ('splat', 'path', 'forest', 'stream', 'lake'))
-        self.items = {}
+        self.items, self.lights = {}, []
         self.taken = {}
         self.boxes = [(b['x'], b['z'], b['hx'], b['hz'], b['yaw']) for b in hits.solids]
         self.rects = []
@@ -108,6 +108,10 @@ class Site:
         if radius:
             self.taken.setdefault((int(x // 4), int(z // 4)), []).append((x, z, radius))
         info = info_of(model)
+        for a in info.get('anchors', []):
+            if a['kind'] in ('lamp', 'spot') or (a['kind'] == 'glow' and model in ('most', 'szafa')):
+                dx, dz = turn(a['at'][0] * scale, a['at'][2] * scale, yaw)
+                self.lights.append(dict(kind=a['kind'], at=[round(float(v), 3) for v in (x + dx, ground - sink + a['at'][1] * scale, z + dz)], yaw=round((a['yaw'] + yaw) % 360, 1)))
         self.hits.add(dict(solids=[dict(b, x=b['x'] * scale, z=b['z'] * scale, hx=b['hx'] * scale, hz=b['hz'] * scale) for b in info.get('solids', [])],
                            floors=info.get('floors', [])), x, ground, z, yaw)
         if info.get('trunk'):
@@ -410,16 +414,22 @@ def flora(s, r, c, k):
         """Bez ścian, podłóg i przedmiotów."""
         return s.at(s.taken_map, x, z) == 0
     far = 1. if inner else .62
+    path_gap = lambda x, z: s.at(s.path, x, z)
+
+    def rest(x, z):
+        """Miejsca odpoczynku dla oczu: polany z niską trawą, pobocza ścieżek i wejścia do domów."""
+        glade = np.clip((drift(x, z, 13, 41) - .4) * 7, 0, 1)
+        return glade * np.clip((path_gap(x, z) - 1.5) / 1.6, .06, 1) * np.clip((s.house(x, z) - .8) / 2.4, .1, 1)
     land = lambda x, z: (level(x, z) > .16) * free(x, z)
     scatter('trawa', 10.5 * far, lambda x, z: land(x, z) * np.clip(grass(x, z) * 1.15 + meadow(x, z) * .8 + litter(x, z) * .12, 0, 1), (.8, 1.35))
-    scatter('trawa_wysoka', 3.6 * far, lambda x, z: land(x, z) * np.clip(meadow(x, z) * 1.1 - .12, 0, 1) * np.clip(drift(x, z, 5, 3) * 2.2 - .35, 0, 1), (.7, 1.15))
-    scatter('trawa_klosy', 1.3 * far, lambda x, z: land(x, z) * meadow(x, z) * np.clip(drift(x, z, 7, 4) * 3 - 1.2, 0, 1), (.8, 1.2))
+    scatter('trawa_wysoka', 3.6 * far, lambda x, z: land(x, z) * np.clip(meadow(x, z) * 1.1 - .12, 0, 1) * np.clip(drift(x, z, 5, 3) * 2.2 - .35, 0, 1) * (.12 + .88 * rest(x, z)), (.6, 1.1))
+    scatter('trawa_klosy', 1.3 * far, lambda x, z: land(x, z) * meadow(x, z) * np.clip(drift(x, z, 7, 4) * 3 - 1.2, 0, 1) * rest(x, z), (.75, 1.2))
     # Wyższe kępy przy ścianach, płotach i kamieniach.
     scatter('trawa_wysoka', 2.5 * far, lambda x, z: land(x, z) * (grass(x, z) > .5) * (s.at(s.near_map, x, z) > 0) * .8, (.45, .75))
     green = lambda x, z: np.clip(grass(x, z) + meadow(x, z), 0, 1) * land(x, z)
     scatter('koniczyna', 1.6 * far, lambda x, z: green(x, z) * np.clip(drift(x, z, 4.5, 5) * 4 - 2.2, 0, 1), (.8, 1.3))
-    for i, (name, density, wave, cut, wild) in enumerate((('stokrotka', 2.6, 6, 2.2, .3), ('jaskier', 2.6, 7, 2.1, .3), ('mak', 2.6, 8, 2.35, .7), ('chaber', 2.4, 7, 2.3, .7), ('dzwonek', 1.1, 6, 2.4, .75))):
-        scatter(name, density * far, lambda x, z, i=i, wave=wave, cut=cut, wild=wild: green(x, z) * np.clip(drift(x, z, wave, 11 + i) * 4.4 - cut, 0, 1) * np.clip(meadow(x, z) + 1 - wild, 0, 1), (.8, 1.2))
+    for i, (name, density, wave, cut, wild) in enumerate((('stokrotka', 1.7, 6, 2.2, .3), ('jaskier', 2.6, 7, 2.1, .3), ('mak', 2.6, 8, 2.35, .7), ('chaber', 2.4, 7, 2.3, .7), ('dzwonek', 1.1, 6, 2.4, .75))):
+        scatter(name, density * 1.35 * far, lambda x, z, i=i, wave=wave, cut=cut, wild=wild: green(x, z) * rest(x, z) * np.clip(drift(x, z, wave * .62, 11 + i) * 9 - cut * 2.3, 0, 1) * np.clip(meadow(x, z) + 1 - wild, 0, 1), (.8, 1.2))
     # Pole pszenicy z makami i chabrami na miedzy.
     wheat = lambda x, z: (soil(x, z) > .5) * (((x > -94.2) & (x < -83.2) & (z > 2.8) & (z < 31.2)) | (x < -99)) * free(x, z)
     scatter('pszenica', 6.2 if inner else 4.4, wheat, (.92, 1.14))
@@ -442,7 +452,7 @@ def flora(s, r, c, k):
             add(name, np.array([x]), np.array([z]), np.array([y]), scale, [yaw])
     # Światłowody w trawie mają osobny ciąg losowy, więc nie przesuwają innych roślin.
     r = np.random.default_rng(6400 + c * 10 + k)
-    scatter('swiatlowod', .3 * far, lambda x, z: green(x, z) * np.clip(drift(x, z, 6, 31) * 2.4 - .6, .06, 1), (.8, 1.25))
+    scatter('swiatlowod', .2 * far, lambda x, z: green(x, z) * np.clip(drift(x, z, 6, 31) * 2.4 - .6, .06, 1), (.8, 1.25))
     return {n: (np.vstack([p for p, _ in v]), np.vstack([l for _, l in v])) for n, v in out.items()}
 
 
@@ -513,7 +523,9 @@ def system(s):
                 if s.at(s.taken_map, *p) or s.at(s.stream, *p) < 5.2 or s.house(*p) < .25 or s.at(s.splat[..., 2], *p) < 90 or s.g.y(*p) < WATER + .2 or r.random() < .05:
                     continue
                 laid.setdefault((a, b), []).append(p)
-                s.put(f'godnik_{r.choice(3, p=[.5, .2, .3])}', *p, yaw + r.normal(0, 2.5))
+                # Każdy kamień jest inaczej wgnieciony w ziemię i lekko przekręcony.
+                worn = np.random.default_rng(int(abs(p[0]) * 977 + abs(p[1]) * 7919))
+                s.put(f'godnik_{r.choice(5, p=[.3, .12, .2, .2, .18])}', *p, yaw + r.normal(0, 2.5) + worn.normal(0, 3), sink=worn.uniform(.004, .04))
     for key, u, v, yaw in (('02', .1, -.86, 0), ('08', -.1, .82, 0), ('05', .0, .84, 0), ('01', .55, .72, 0)):
         x, z, front = lot_place(key, u, v)
         best = None
@@ -605,8 +617,11 @@ def publish(work, out):
     for f in (work / 'modele').glob('*.glb'):
         t = target / (f.name + '.gz')
         if not t.exists() or t.stat().st_mtime < f.stat().st_mtime:
-            with open(t, 'wb') as raw, gzip.GzipFile('', 'wb', 9, raw, mtime=0) as g:
+            # Przerwane pakowanie nie może zostawić pustego modelu, więc plik podmienia się na końcu.
+            part = t.with_suffix('.part')
+            with open(part, 'wb') as raw, gzip.GzipFile('', 'wb', 9, raw, mtime=0) as g:
                 g.write(f.read_bytes())
+            part.replace(t)
 
 
 def main(work, out):
@@ -671,7 +686,7 @@ def main(work, out):
     wheel = info_of('dom_M')['wheel']
     dx, dz = turn(wheel['centre'][0], wheel['centre'][2], mill['yaw'])
     kolo = dict(x=round(mill['x'] + dx, 3), y=round(mill['y'] + wheel['centre'][1], 3), z=round(mill['z'] + dz, 3), yaw=mill['yaw'], radius=wheel['radius'], width=wheel['width'])
-    data = dict(kolo=kolo, promienie=shafts(s, r), budynki=plans, modele=models, furtki=gates, przewody=wires, lodka=boat, miejsca=places(s), dzwieki=sounds(s))
+    data = dict(kolo=kolo, promienie=shafts(s, r), budynki=plans, modele=models, furtki=gates, przewody=wires, lampy=s.lights, lodka=boat, miejsca=places(s), dzwieki=sounds(s))
     print('przedmioty', count, 'kępy', tufts, 'MB', round(total / 1e6, 2))
     (work / 'kolizje.json').write_text(json.dumps(dict(floors=hits.floors, solids=hits.solids, circles=hits.circles)), 'utf8')
     (out / 'swiat.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), 'utf8')

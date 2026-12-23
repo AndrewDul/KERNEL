@@ -8,7 +8,7 @@ import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent.js';
 import type { Scene } from '@babylonjs/core/scene.js';
-import type { Quality } from './quality.js';
+import type { Detail, Quality } from './quality.js';
 import type { ViewArea } from './view.js';
 
 /**
@@ -36,6 +36,8 @@ void main(){
   vec3 normal = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
   float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float occlusion = 0.0;
+  // Liście zapisują w alfa krycie zamiast głębi. Własną okluzję mają już w modelu.
+  if (color.a > 90.0) { gl_FragColor = vec4(color.rgb, 1.0); return; }
   for (int i = 0; i < SAMPLES; i++) {
     float angle = (float(i) + noise) * 2.39996;
     float reach = sqrt((float(i) + 0.5) / float(SAMPLES)) * RADIUS;
@@ -67,8 +69,14 @@ void main(){
 }`;
 
 export interface PostProcessing {
-  /** Wyłącza okluzję i wielokrotne próbkowanie. FXAA dalej wygładza krawędzie. */
-  setLight: (isLight: boolean) => void;
+  /** Bez pełnego obrazu znika okluzja, a w `light` także wielokrotne próbkowanie. FXAA zostaje. */
+  setDetail: (detail: Detail) => void;
+  /** Rzeczywisty stan obróbki obrazu, do panelu diagnostycznego. */
+  readonly state: { samples: number; hasFxaa: boolean; hasOcclusion: boolean };
+  /** Porównanie metod wygładzania w panelu diagnostycznym. */
+  setAntialiasing: (samples: number, hasFxaa: boolean) => void;
+  /** Płynnie zmieniane naświetlenie i barwy. Drobne różnice są pomijane. */
+  setLook: (look: ImageLook) => void;
 }
 
 /** Naświetlenie i barwy obrazu. Każdy rozdział ma własny nastrój. */
@@ -105,6 +113,7 @@ export function createPostProcessing(
 ): PostProcessing {
   const engine = scene.getEngine();
   scene.clearColor = look.clearColor;
+  let samples = quality.msaa;
 
   const effects: PostProcess[] = [];
   if (quality.ambientOcclusion) {
@@ -123,7 +132,7 @@ export function createPostProcessing(
         Constants.TEXTURETYPE_HALF_FLOAT,
       );
     const occlusion = create('occlusion', 'kernelOcclusion', ['size', 'texel']);
-    occlusion.samples = quality.msaa;
+    occlusion.samples = samples;
     occlusion.onApply = (effect) => {
       effect.setFloat2('size', view.halfWidth * 2, view.halfHeight * 2);
       effect.setFloat2('texel', 1 / occlusion.width, 1 / occlusion.height);
@@ -166,24 +175,77 @@ export function createPostProcessing(
   image.colorCurvesEnabled = true;
   image.colorCurves = curves;
 
-  let isLight = false;
+  /** Ustawienie wartości przelicza efekt, więc robią to tylko zauważalne zmiany. */
+  const isNew = (before: number, after: number): boolean =>
+    Math.abs(before - after) > 0.002 * Math.max(0.05, Math.abs(after));
+  const applyLook = (next: ImageLook): void => {
+    scene.clearColor = next.clearColor;
+    if (isNew(pipeline.bloomWeight, next.bloom.weight)) {
+      pipeline.bloomWeight = next.bloom.weight;
+    }
+    if (isNew(image.exposure, next.exposure)) {
+      image.exposure = next.exposure;
+    }
+    if (isNew(image.contrast, next.contrast)) {
+      image.contrast = next.contrast;
+    }
+    if (isNew(image.vignetteWeight, next.vignette)) {
+      image.vignetteWeight = next.vignette;
+    }
+    if (isNew(curves.globalSaturation, next.saturation)) {
+      curves.globalSaturation = next.saturation;
+    }
+    if (isNew(curves.shadowsDensity, next.shadows.density)) {
+      curves.shadowsDensity = next.shadows.density;
+    }
+    if (isNew(curves.highlightsDensity, next.highlights.density)) {
+      curves.highlightsDensity = next.highlights.density;
+    }
+  };
+
+  let detail: Detail = 'full';
+  const hasOcclusion = (): boolean => effects.length > 0 && detail === 'full';
+  /** Próbkowanie dotyczy obrazu, do którego rysuje się scena, czyli pierwszego efektu. */
+  const applySamples = (): void => {
+    const wanted = detail === 'light' ? 1 : samples;
+    const [first] = effects;
+    if (first !== undefined) {
+      first.samples = samples;
+    }
+    pipeline.samples = hasOcclusion() ? 1 : wanted;
+  };
   return {
-    setLight: (wanted) => {
-      if (wanted === isLight) {
+    get state() {
+      const target = camera._postProcesses.find((item) => item !== null)?.inputTexture;
+      return {
+        samples: target?.samples ?? 1,
+        hasFxaa: pipeline.fxaaEnabled,
+        hasOcclusion: hasOcclusion(),
+      };
+    },
+    setAntialiasing: (wanted, hasFxaa) => {
+      samples = wanted;
+      pipeline.fxaaEnabled = hasFxaa;
+      applySamples();
+    },
+    setLook: applyLook,
+    setDetail: (wanted) => {
+      if (wanted === detail) {
         return;
       }
-      isLight = wanted;
-      for (const [index, effect] of effects.entries()) {
-        if (isLight) {
-          camera.detachPostProcess(effect);
-        } else {
-          // Okluzja czyta głębię z obrazu sceny, więc musi być przed poświatą.
-          camera.attachPostProcess(effect, index);
+      const had = hasOcclusion();
+      detail = wanted;
+      if (had !== hasOcclusion()) {
+        for (const [index, effect] of effects.entries()) {
+          if (had) {
+            camera.detachPostProcess(effect);
+          } else {
+            // Okluzja czyta głębię z obrazu sceny, więc musi być przed poświatą.
+            camera.attachPostProcess(effect, index);
+          }
         }
       }
-      if (effects.length === 0) {
-        pipeline.samples = isLight ? 1 : quality.msaa;
-      }
+      applySamples();
     },
   };
 }

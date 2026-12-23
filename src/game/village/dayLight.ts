@@ -8,67 +8,88 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
-import { createEnvironment, type LinearColor } from '../environment.js';
+import { SkyEnvironment } from '../daytime/skyEnvironment.js';
+import type { SkyState } from '../daytime/skyState.js';
 import type { ImageLook } from '../postprocess.js';
 import type { Quality } from '../quality.js';
 import { floorHalfDepth, type ViewArea } from '../view.js';
-import { SUN_DIRECTION } from './climate.js';
 import type { VillageQuality } from './villageQuality.js';
 
-/** Lipcowe popołudnie: ciepłe słońce, naturalne barwy i delikatna poświata. */
+/** Obróbka obrazu na początek. Potem co chwilę ustawia ją `lookOf` według pory dnia. */
 export const DAY_LOOK: ImageLook = {
   clearColor: new Color4(0.36, 0.52, 0.62, 1),
   exposure: 1.2,
-  contrast: 1.16,
+  contrast: 1.07,
   bloom: { threshold: 1.05, weight: 0.16 },
   vignette: 0.45,
-  saturation: 14,
+  saturation: 4,
   shadows: { hue: 215, density: 12 },
-  highlights: { hue: 42, density: 14 },
+  highlights: { hue: 42, density: 10 },
 };
 
-const SHADOW_DISTANCE = 70;
-const SHADOW_AREAS = [8, 12, 18, 26, 38, 52] as const;
+/** Naświetlenie i barwy obrazu dla pory dnia, wpisane do `look`. */
+export function lookOf(sky: SkyState, look: ImageLook): ImageLook {
+  const [r, g, b] = sky.fogColor;
+  look.clearColor.set(r * 0.6, g * 0.6, b * 0.6, 1);
+  look.exposure = sky.exposure;
+  look.contrast = sky.contrast;
+  look.bloom.weight = sky.bloomStrength;
+  look.vignette = sky.vignette;
+  look.saturation = sky.saturation;
+  look.shadows.density = sky.shadowTint;
+  look.highlights.density = sky.highlightTint;
+  return look;
+}
+
+const SHADOW_DISTANCE = 90;
+/** Od 18 m, bo mniejszy obszar dawałby z bliska cienie ostre jak nożyczki. */
+const SHADOW_AREAS = [18, 18, 18, 26, 38, 52] as const;
 /** Drzewa mają do 14 m, więc rzucają cień spoza kadru. */
 const SHADOW_MARGIN = 7;
+/** Siła światła, przy której letnie południe wygląda naturalnie. */
+const SUN_POWER = 4.4;
+/** Cień rusza się skokami o ułamek tekselu zamiast drgać w każdej klatce. */
+const TURN_STEP = 0.0005;
 
-/** Słońce z miękkimi cieniami i światło błękitnego nieba. Niezależne od świateł The Bin. */
+/** Słońce albo księżyc z miękkimi cieniami i światło nieba. Niezależne od świateł The Bin. */
 export class DayLight {
   /** Siatki rzucające cień. Właściciele odświeżają swoje listy w miejscu. */
   readonly casters: (() => readonly AbstractMesh[])[] = [];
+  readonly #sky: HemisphericLight;
   readonly #sun: DirectionalLight;
   readonly #shadows: ShadowGenerator;
   readonly #list: AbstractMesh[] = [];
-  readonly #right: Vector3;
-  readonly #up: Vector3;
+  readonly #right = new Vector3();
+  readonly #up = new Vector3();
+  readonly #center = new Vector3();
   readonly #size: number;
   readonly #every: number;
+  #environment: SkyEnvironment | undefined;
   #frame = 0;
 
-  private constructor(scene: Scene, quality: Quality, village: VillageQuality) {
+  private constructor(
+    scene: Scene,
+    quality: Quality,
+    village: VillageQuality,
+    sky: SkyState,
+  ) {
     this.#size = village.shadowSize;
     this.#every = quality.shadowEvery;
-    const sky = new HemisphericLight('niebo', new Vector3(-0.2, 1, 0.2), scene);
-    sky.intensity = 0.55;
-    sky.diffuse = new Color3(0.84, 0.9, 1);
-    sky.groundColor = new Color3(0.62, 0.54, 0.34);
-    sky.specular = Color3.Black();
+    this.#sky = new HemisphericLight('niebo', new Vector3(-0.2, 1, 0.2), scene);
+    this.#sky.specular = Color3.Black();
 
-    const direction = Vector3.FromArray(SUN_DIRECTION).normalize();
-    this.#sun = new DirectionalLight('słońce', direction, scene);
-    this.#sun.diffuse = new Color3(1, 0.88, 0.67);
-    this.#sun.intensity = 4.4;
+    this.#sun = new DirectionalLight('słońce', Vector3.Down(), scene);
     this.#sun.autoUpdateExtends = false;
     this.#sun.autoCalcShadowZBounds = false;
     this.#sun.shadowMinZ = 1;
     this.#sun.shadowMaxZ = SHADOW_DISTANCE * 2;
-    this.#right = Vector3.Cross(Vector3.Up(), direction).normalize();
-    this.#up = Vector3.Cross(direction, this.#right).normalize();
 
     this.#shadows = new ShadowGenerator(village.shadowSize, this.#sun);
     this.#shadows.usePercentageCloserFiltering = true;
     this.#shadows.filteringQuality =
-      quality.name === 'high' ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM;
+      quality.name === 'high'
+        ? ShadowGenerator.QUALITY_HIGH
+        : ShadowGenerator.QUALITY_MEDIUM;
     this.#shadows.bias = 0.0009;
     this.#shadows.normalBias = 0.018;
     const map = this.#shadows.getShadowMap();
@@ -79,29 +100,66 @@ export class DayLight {
       map.getCustomRenderList = () => {
         this.#list.length = 0;
         for (const read of this.casters) {
-          this.#list.push(...read());
+          for (const mesh of read()) {
+            this.#list.push(mesh);
+          }
         }
         return this.#list;
       };
     }
+    this.#shine(sky);
   }
 
   static async create(
     scene: Scene,
     quality: Quality,
     village: VillageQuality,
+    sky: SkyState,
   ): Promise<DayLight> {
-    const light = new DayLight(scene, quality, village);
-    scene.environmentTexture = await createEnvironment(scene, dayColor);
+    const light = new DayLight(scene, quality, village, sky);
+    light.#environment = await SkyEnvironment.create(scene, sky);
+    scene.environmentTexture = light.#environment.texture;
     scene.environmentIntensity = 0.85;
     return light;
   }
 
-  update(view: ViewArea): void {
+  /** Ile siatek było ostatnio w mapie cieni. */
+  get casterCount(): number {
+    return this.#list.length;
+  }
+
+  update(view: ViewArea, sky: SkyState): void {
+    this.#environment?.update(sky);
+    this.#shine(sky);
     if (this.#frame++ % this.#every === this.#every - 1 || this.#frame <= 2) {
       this.#follow(view);
       this.#shadows.getShadowMap()?.resetRefreshCounter();
     }
+  }
+
+  /** Barwa, siła i kierunek światła dla pory dnia. */
+  #shine(sky: SkyState): void {
+    const [x, y, z] = sky.lightDirection;
+    const { direction } = this.#sun;
+    if (Math.hypot(direction.x + x, direction.y + y, direction.z + z) > TURN_STEP) {
+      this.#sun.direction = direction.set(-x, -y, -z);
+      Vector3.CrossToRef(Vector3.UpReadOnly, direction, this.#right);
+      this.#right.normalize();
+      Vector3.CrossToRef(direction, this.#right, this.#up);
+      this.#up.normalize();
+      // Przy niskim słońcu powierzchnie leżą prawie wzdłuż promieni i łatwiej o fałszywy cień.
+      this.#shadows.normalBias = 0.018 + 0.03 * Math.max(0, 0.6 - y);
+    }
+    const isMoon = sky.sunIntensity <= 0;
+    const colour = isMoon ? sky.moonColor : sky.sunColor;
+    this.#sun.diffuse.set(...colour);
+    this.#sun.specular.set(...colour);
+    this.#sun.intensity = SUN_POWER * (isMoon ? sky.moonIntensity : sky.sunIntensity);
+    this.#shadows.darkness = 1 - sky.shadowStrength;
+    const [r, g, b] = sky.ambientColor;
+    this.#sky.intensity = sky.ambientIntensity;
+    this.#sky.diffuse.set(r, g, b);
+    this.#sky.groundColor.set(r * 0.66, g * 0.56, b * 0.37);
   }
 
   #follow(view: ViewArea): void {
@@ -111,34 +169,19 @@ export class DayLight {
     this.#sun.orthoRight = half;
     this.#sun.orthoBottom = -half;
     this.#sun.orthoTop = half;
-    // Przesuwanie o całe teksele mapy cienia zapobiega migotaniu krawędzi.
+    // Przesuwanie o całe teksele mapy cienia zapobiega migotaniu krawędzi. Osie idą za światłem.
     const texel = (half * 2) / this.#size;
-    const center = new Vector3(view.x, view.y, view.z);
+    const center = this.#center.set(view.x, view.y, view.z);
     for (const axis of [this.#right, this.#up]) {
       const along = Vector3.Dot(center, axis);
-      center.addInPlace(axis.scale(Math.round(along / texel) * texel - along));
+      const shift = Math.round(along / texel) * texel - along;
+      center.addInPlaceFromFloats(axis.x * shift, axis.y * shift, axis.z * shift);
     }
-    this.#sun.position = center.subtract(this.#sun.direction.scale(SHADOW_DISTANCE));
+    const { x, y, z } = this.#sun.direction;
+    this.#sun.position = center.addInPlaceFromFloats(
+      -x * SHADOW_DISTANCE,
+      -y * SHADOW_DISTANCE,
+      -z * SHADOW_DISTANCE,
+    );
   }
-}
-
-const TO_SUN = Vector3.FromArray(SUN_DIRECTION).normalize().scale(-1);
-
-/** Niebo do odbić i światła rozproszonego: błękit, jasny horyzont, obłoki i zieleń łąk. */
-function dayColor(direction: Vector3): LinearColor {
-  const { x, y, z } = direction;
-  if (y < 0) {
-    const share = Math.min(1, -y * 3);
-    return [0.42 - 0.25 * share, 0.5 - 0.27 * share, 0.44 - 0.33 * share, 1];
-  }
-  const high = Math.sqrt(y);
-  const cloud =
-    Math.max(0, Math.sin(x * 5.1 + z * 2.3) * Math.sin(z * 4.3 - x * 1.7 + y * 6) - 0.25) * 0.8;
-  const sun = Math.exp((Vector3.Dot(direction, TO_SUN) - 1) * 26) * 2.6;
-  return [
-    0.72 - 0.5 * high + cloud * 0.5 + sun,
-    0.88 - 0.42 * high + cloud * 0.36 + sun * 0.88,
-    1.0 - 0.12 * high + cloud * 0.15 + sun * 0.62,
-    1,
-  ];
 }

@@ -9,6 +9,8 @@
 export const GAME_SCALE = {
   pix: 2,
   mol: 2,
+  /** Echo, handlarka i karczmarz. Ich wzrost względem Pixa zapisano już w plikach. */
+  characters: 2,
   /** Wszystkie sześć kotów. */
   cats: 2,
   medusas: 2,

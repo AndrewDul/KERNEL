@@ -2,11 +2,13 @@ import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { Atmosphere } from '../atmosphere.js';
 import { CameraRig, type WorldBounds } from '../cameraRig.js';
 import { Character } from '../character.js';
 import { Dash, DASH_GAIT } from '../dash.js';
+import { WorldClock } from '../daytime/worldClock.js';
 import { downloadModels, parseModel, parsePix } from '../files.js';
 import { FixedStep } from '../fixedStep.js';
 import type { Game, GameScreen } from '../game.js';
@@ -26,6 +28,7 @@ import {
 } from '../movement.js';
 import { Navigator } from '../navigator.js';
 import { Pathfinder } from '../pathfinder.js';
+import { HOME_LIGHTS } from '../home/homeLights.js';
 import { createPostProcessing } from '../postprocess.js';
 import type { Quality } from '../quality.js';
 import type { StoryState } from '../story/state.js';
@@ -36,10 +39,12 @@ import { Boat } from './boat.js';
 import { Buildings } from './buildings.js';
 import { Companion } from './companion.js';
 import { Climate } from './climate.js';
-import { DAY_LOOK, DayLight } from './dayLight.js';
+import { DAY_LOOK, DayLight, lookOf } from './dayLight.js';
 import { Effects } from './effects.js';
 import { Gates } from './gates.js';
-import { loadGates, saveVillage, START } from './save.js';
+import { createGroundMap } from './groundMap.js';
+import { Lamps } from './lamps.js';
+import { loadDawn, loadGates, saveVillage, START } from './save.js';
 import { sagging, Strand } from './strand.js';
 import { Flora, loadPlants } from './flora.js';
 import { Instances } from './instances.js';
@@ -50,6 +55,7 @@ import { forgetModels } from './villageGlb.js';
 import { VillageGrid, VILLAGE_SIZE } from './villageGrid.js';
 import { VILLAGE_QUALITY } from './villageQuality.js';
 import { createWaterMaterial } from './waterMaterial.js';
+import { WaterMirror } from './waterMirror.js';
 import { loadWorld, type VillageWorld } from './world.js';
 import type { MapPlaces, MapPoint, PlaceId } from '../../ui/map/mapState.js';
 import { isMotionReduced } from '../../ui/motion.js';
@@ -105,7 +111,20 @@ export async function createVillage(
       ]);
     const floorAt = (x: number, z: number): number => grid.floorHeight(x, z) ?? 0;
 
+    const clock = new WorldClock(loadDawn());
     const climate = new Climate();
+    climate.setHour(clock.hour);
+    const lamps = new Lamps(scene, world);
+    lamps.update(climate.sky);
+    climate.maps = {
+      cells: lamps.cells,
+      lamps: lamps.data,
+      ground: createGroundMap(
+        scene,
+        grid,
+        world.budynki.map(({ interior }) => interior),
+      ),
+    };
     const plain = RawTexture.CreateRGBATexture(
       new Uint8Array([0, 0, 0, 255]),
       1,
@@ -120,7 +139,7 @@ export async function createVillage(
     atmosphere.rain = 0;
     atmosphere.isDay = true;
 
-    const light = await DayLight.create(scene, quality, settings);
+    const light = await DayLight.create(scene, quality, settings, climate.sky);
     const materials = createMaterials(scene, climate, settings, solid, ground, leaves);
     const buildings = new Buildings(
       scene,
@@ -129,7 +148,9 @@ export async function createVillage(
       climate,
       settings.firstLod,
     );
-    const waterMaterial = createWaterMaterial(scene, climate);
+    const { ratio, every } = settings.mirror;
+    const mirror = ratio > 0 ? new WaterMirror(scene, grid, ratio, every) : undefined;
+    const waterMaterial = createWaterMaterial(scene, climate, mirror);
     const instances = new Instances(scene, world.modele, materials, {
       firstLod: settings.firstLod,
       castsSmall: settings.fullShadows,
@@ -179,11 +200,23 @@ export async function createVillage(
       walker,
     );
     light.casters.push(() => mol.casters);
+    mirror?.sources.push(buildings.casters, instances.casters, boat.casters);
+    mirror?.sources.push(
+      () => pix.meshes,
+      () => mol.casters,
+    );
     let previous = { ...walker };
     const focus = new Vector3(walker.x, walker.y + FOCUS_HEIGHT, walker.z);
     const aspect = (): number => engine.getRenderWidth() / engine.getRenderHeight();
     const rig = new CameraRig(scene, focus, aspect(), BOUNDS);
-    const postProcessing = createPostProcessing(scene, rig.camera, quality, rig.view, DAY_LOOK);
+    const look = lookOf(climate.sky, DAY_LOOK);
+    const postProcessing = createPostProcessing(
+      scene,
+      rig.camera,
+      quality,
+      rig.view,
+      look,
+    );
     const marker = new TargetMarker(scene);
     const simulation = new FixedStep(1 / 60);
 
@@ -247,7 +280,8 @@ export async function createVillage(
       }
       const route = navigator.goTo(walker, hit);
       const { goal } = navigator;
-      const shift = goal === undefined ? Infinity : Math.hypot(goal.x - hit.x, goal.z - hit.z);
+      const shift =
+        goal === undefined ? Infinity : Math.hypot(goal.x - hit.x, goal.z - hit.z);
       if (route?.exact === true || shift <= TARGET_SNAP) {
         marker.hideRejected();
       } else if (isNew) {
@@ -341,7 +375,8 @@ export async function createVillage(
         mix(previous.y, walker.y) + dash.lift,
         mix(previous.z, walker.z),
       );
-      pix.node.rotation.y = previous.yaw + shortestAngle(previous.yaw, walker.yaw) * blend;
+      pix.node.rotation.y =
+        previous.yaw + shortestAngle(previous.yaw, walker.yaw) * blend;
       const speed = Math.hypot(walker.velocityX, walker.velocityZ);
       pix.animate(Math.min(RUN_SPEED, speed), elapsed);
 
@@ -354,23 +389,38 @@ export async function createVillage(
         z: walker.velocityZ,
       });
       climate.time += elapsed;
+      clock.update(elapsed, isFree);
+      climate.setHour(clock.hour);
+      lamps.update(climate.sky);
+      lamps.gather(focus, atmosphere.homeLights, atmosphere.homeColours, HOME_LIGHTS - 1);
+      glowOfPix(
+        pix.node.position,
+        pix.node.rotation.y,
+        climate.sky.nightFactor,
+        atmosphere,
+      );
+      postProcessing.setLook(lookOf(climate.sky, look));
       climate.focus.copyFrom(rig.focus);
       climate.hero.copyFrom(focus);
       climate.heroFloor = pix.node.position.y;
       climate.viewWidth = rig.view.halfWidth * 2;
+      climate.setPixelSize(climate.viewWidth / engine.getRenderWidth());
+      climate.samples = postProcessing.state.samples;
+      climate.friend.copyFrom(mol.position);
       atmosphere.time = climate.time;
       atmosphere.focus.copyFrom(rig.focus);
       atmosphere.hero.copyFrom(focus);
       atmosphere.viewWidth = climate.viewWidth;
       void sectors.update(rig.view);
       mol.update(elapsed, walker, rig.view);
-      buildings.update(elapsed, pix.node.position, rig.view);
-      instances.update(rig.view);
+      buildings.update(elapsed, pix.node.position, rig.view, climate.shade);
+      instances.update(elapsed, rig.view, climate.pixelSize, climate.shade);
       gates.update(elapsed, rig.view);
       boat.update(climate, rig.view);
       effects.update(rig.view);
-      flora.update(rig.view);
-      light.update(rig.view);
+      flora.update(rig.view, climate);
+      light.update(rig.view, climate.sky);
+      mirror?.update(rig.view);
 
       const isRunning = dash.isActive || speed > (WALK_SPEED + RUN_SPEED) / 2;
       ui.setActivity(
@@ -397,8 +447,31 @@ export async function createVillage(
     await sectors.update(rig.view);
     advance(20);
     update(0);
-    await scene.whenReadyAsync();
+    // Przy szafie nie ma wody, więc jej shader powstaje tutaj, a nie dopiero nad strumieniem.
+    const drop = new Mesh('próba wody', scene);
+    await Promise.all([
+      scene.whenReadyAsync(),
+      waterMaterial.forceCompilationAsync(drop),
+    ]);
+    drop.dispose();
     if (import.meta.env.DEV) {
+      const { TimePanel } = await import('../../dev/timePanel.js');
+      const panel = new TimePanel({
+        clock,
+        sky: climate.sky,
+        facts: () => ({
+          'lampy świecące': `${String(lamps.lit)} z ${String(lamps.lamps.length)}`,
+          'siatki w cieniu': light.casterCount,
+          'odbicie wody': mirror?.isSeen === true ? mirror.size : 'nie rysuje się',
+          'obraz gry': `${String(engine.getRenderWidth())}×${String(engine.getRenderHeight())}`,
+        }),
+      });
+      scene.onAfterRenderObservable.add(() => {
+        panel.frame();
+      });
+      scene.onDisposeObservable.addOnce(() => {
+        panel.dispose();
+      });
       Object.assign(window, {
         kernelBakeMap: async () => {
           const { bakeVillageMap } = await import('../../dev/villageMapBaker.js');
@@ -414,6 +487,7 @@ export async function createVillage(
             gates,
             boat,
             grid,
+            lamps,
           });
         },
       });
@@ -435,6 +509,10 @@ export async function createVillage(
           pathfinder,
           navigator,
           world,
+          clock,
+          lamps,
+          mirror,
+          postProcessing,
         },
       });
     }
@@ -457,13 +535,19 @@ export async function createVillage(
       },
       dash: startDash,
       useBattery: () => undefined,
-      setLight: (isLight) => {
-        postProcessing.setLight(isLight);
+      inspect: () => ({
+        scene,
+        postProcessing,
+        lod: () =>
+          `przedmioty ${String(instances.level)}, domy ${String(buildings.level)}, kępy ${String(flora.count)}`,
+      }),
+      setDetail: (detail) => {
+        postProcessing.setDetail(detail);
       },
       resetCamera,
       save: () => {
         const { x, z, yaw } = walker;
-        saveVillage({ pix: { x, z, yaw }, furtki: gates.state });
+        saveVillage({ pix: { x, z, yaw }, furtki: gates.state }, clock.dawn);
       },
       arrive: () => {
         aftershock = 1;
@@ -527,4 +611,24 @@ function floorNormal(grid: WalkGrid, x: number, z: number): Vector3 {
     2 * step,
     at(0, -step) - at(0, step),
   ).normalize();
+}
+
+/** Po zmroku oczy i rdzeń Pixa delikatnie oświetlają jego obudowę. Zajmuje pierwsze wolne miejsce. */
+function glowOfPix(
+  { x, y, z }: Vector3,
+  yaw: number,
+  night: number,
+  { homeLights, homeColours }: Atmosphere,
+): void {
+  homeLights[(HOME_LIGHTS - 1) * 4 + 3] = 0;
+  if (night <= 0) {
+    return;
+  }
+  let slot = 0;
+  while (slot < HOME_LIGHTS - 1 && (homeLights[slot * 4 + 3] ?? 0) > 0) {
+    slot++;
+  }
+  const at = [x + Math.sin(yaw) * 0.5, y + 0.95, z + Math.cos(yaw) * 0.5, 1.1];
+  homeLights.set(at, slot * 4);
+  homeColours.set([0.02 * night, 0.17 * night, 0.18 * night], slot * 4);
 }

@@ -95,6 +95,9 @@ export const QUALITY: Readonly<Record<QualityName, Quality>> = {
 
 const STORAGE_KEY = 'kernel-3d-quality';
 
+/** Sekundy gry po wczytaniu, których strażnik płynności nie ocenia. */
+const GRACE = 3;
+
 function isQualityName(value: string | null): value is QualityName {
   return value !== null && value in QUALITY;
 }
@@ -125,23 +128,46 @@ export function saveQuality(name: QualityName): void {
   }
 }
 
+/**
+ * `full`: wszystkie efekty. `clean`: bez okluzji otoczenia, ale z wielokrotnym próbkowaniem.
+ * `light`: krawędzie wygładza już tylko FXAA, a odbicia odświeżają się na przemian.
+ */
+export type Detail = 'full' | 'clean' | 'light';
+
 export interface DetailStep {
   /** Ułamek pełnej rozdzielczości. */
   scale: number;
-  /**
-   * Bez okluzji otoczenia i wielokrotnego próbkowania, z odbiciami odświeżanymi na przemian.
-   * Na słabszych kartach kosztuje to mniej ostrości niż dalsze zmniejszanie obrazu.
-   */
-  isLight: boolean;
+  detail: Detail;
 }
 
-const STEP_KEY = 'kernel-3d-detail';
+const DYNAMIC_KEY = 'kernel-3d-dynamic';
+
+/** Czy gra może sama zmniejszać rozdzielczość, gdy brakuje płynności. */
+export function loadDynamic(): boolean {
+  try {
+    return window.localStorage.getItem(DYNAMIC_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export function saveDynamic(isOn: boolean): void {
+  try {
+    window.localStorage.setItem(DYNAMIC_KEY, isOn ? 'on' : 'off');
+  } catch {
+    // Bez zapisu wybór działa do zamknięcia strony.
+  }
+}
+
+/** Nowa nazwa, bo dawne stopnie znaczyły co innego i trzymały obraz w niskiej rozdzielczości. */
+const STEP_KEY = 'kernel-3d-detail-2';
 
 /** Stopień, na którym gra działała płynnie ostatnim razem, osobno dla każdej jakości. */
 export function loadStep(name: QualityName): number {
   try {
     const [saved, step] = (window.localStorage.getItem(STEP_KEY) ?? '').split(' ');
-    return saved === name ? Number(step) || 0 : 0;
+    // Chwilowe przegrzanie laptopa nie może zepsuć obrazu na zawsze, więc start jest o stopień lepszy.
+    return saved === name ? Math.max(0, (Number(step) || 0) - 1) : 0;
   } catch {
     return 0;
   }
@@ -156,16 +182,17 @@ export function saveStep(name: QualityName, step: number): void {
 }
 
 /**
- * Pilnuje płynności: gdy klatki są stale za długie, zmniejsza rozdzielczość obrazu i wyłącza
- * najdroższe efekty, a gdy jest zapas, wraca krok po kroku do pełnego obrazu.
+ * Pilnuje płynności: gdy klatki są stale za długie, najpierw wyłącza okluzję otoczenia, a dopiero
+ * potem zmniejsza rozdzielczość obrazu. Gdy jest zapas, wraca krok po kroku do pełnego obrazu.
  */
 export class ResolutionGovernor {
   static readonly STEPS: readonly DetailStep[] = [
-    { scale: 1, isLight: false },
-    { scale: 0.85, isLight: false },
-    { scale: 0.85, isLight: true },
-    { scale: 0.72, isLight: true },
-    { scale: 0.6, isLight: true },
+    { scale: 1, detail: 'full' },
+    { scale: 1, detail: 'clean' },
+    { scale: 0.85, detail: 'clean' },
+    { scale: 0.85, detail: 'light' },
+    { scale: 0.72, detail: 'light' },
+    { scale: 0.6, detail: 'light' },
   ];
   #step: number;
   #time = 0;
@@ -174,6 +201,9 @@ export class ResolutionGovernor {
   #wasSlow = false;
   /** Po nieudanym powrocie do wyższej rozdzielczości następna próba czeka dłużej. */
   #patience = 8;
+  /** Wczytywanie okolicy zaraz po starcie nie świadczy o wydajności karty. */
+  #grace = GRACE;
+  #isOn = true;
 
   constructor(
     private readonly targetFps: number,
@@ -190,14 +220,33 @@ export class ResolutionGovernor {
     return ResolutionGovernor.STEPS[this.#step]?.scale ?? 1;
   }
 
-  get isLight(): boolean {
-    return ResolutionGovernor.STEPS[this.#step]?.isLight ?? false;
+  get detail(): Detail {
+    return ResolutionGovernor.STEPS[this.#step]?.detail ?? 'full';
+  }
+
+  get isOn(): boolean {
+    return this.#isOn;
+  }
+
+  /** Wyłączony zostawia zawsze pełną rozdzielczość i wszystkie efekty. */
+  set isOn(isOn: boolean) {
+    this.#isOn = isOn;
+    if (!isOn) {
+      this.#step = 0;
+    }
+    this.#time = 0;
+    this.#frames = 0;
+    this.#wasSlow = false;
   }
 
   /** Zwraca true, gdy zmienił się stopień szczegółów. */
   update(elapsed: number): boolean {
     // Pojedyncze długie przerwy (ukryta karta, wczytywanie) nie świadczą o wydajności.
-    if (elapsed > 0.25) {
+    if (elapsed > 0.25 || !this.#isOn) {
+      return false;
+    }
+    if (this.#grace > 0) {
+      this.#grace -= elapsed;
       return false;
     }
     this.#time += elapsed;
@@ -223,7 +272,7 @@ export class ResolutionGovernor {
       this.#step = Math.min(ResolutionGovernor.STEPS.length - 1, this.#step + drop);
       return true;
     }
-    this.#calmTime = fps >= this.targetFps * 0.97 ? this.#calmTime + window : 0;
+    this.#calmTime = fps >= this.targetFps * 0.95 ? this.#calmTime + window : 0;
     if (this.#step > 0 && this.#calmTime > this.#patience) {
       this.#calmTime = 0.001;
       this.#step--;

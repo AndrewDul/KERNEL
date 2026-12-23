@@ -6,6 +6,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { isNearFrame, type ViewArea } from '../view.js';
 import { WATER_LEVEL, type Climate } from './climate.js';
+import { bindClimate, CLIMATE_UNIFORMS } from './climateUniforms.js';
 import { COMMON } from './villageShader.js';
 import type { VillageWorld } from './world.js';
 
@@ -14,7 +15,7 @@ import type { VillageWorld } from './world.js';
  * więc procesor nie zmienia żadnych buforów.
  */
 type EffectKind =
-  'SPRAY' | 'POLLEN' | 'LEAF' | 'FALL' | 'FOAM' | 'RINGS' | 'SHAFT' | 'BITS';
+  'SPRAY' | 'POLLEN' | 'LEAF' | 'FALL' | 'FOAM' | 'RINGS' | 'SHAFT' | 'BITS' | 'FIREFLY';
 
 Effect.ShadersStore['kernelDriftVertexShader'] = `
 precision highp float;
@@ -60,7 +61,28 @@ void main(){
   float edge = max(abs(p.x - vFocus.x), abs(p.z - vFocus.z));
   vFade = (1.0 - smoothstep(13.0, 17.0, edge)) * (0.35 + 0.65 * sin(t * 1.3 + aSeed.w * 90.0) * sin(t * 1.3 + aSeed.w * 90.0));
   vFade *= 1.0 - smoothstep(26.0, 44.0, vScene.z);
+  // Pyłki widać w słońcu, najlepiej nisko nad ziemią o poranku i wieczorem.
+  vFade *= clamp(dot(vSunshine.rgb, vec3(0.4)), 0.0, 1.0) * (1.0 - vSun.a) * (1.0 + vSkyTop.a);
   p += (RIGHT * position.x + UP * position.y) * size;
+#endif
+#ifdef FIREFLY
+  // Każdy świetlik krąży nad swoim miejscem w trawie i błyska we własnym rytmie.
+  vec3 box = vec3(44.0, 1.0, 44.0);
+  vec2 home = vFocus.xz + mod(aSeed.xz * box.xz - vFocus.xz, box.xz) - box.xz * 0.5;
+  float own = aSeed.w * 80.0;
+  vec2 roam = vec2(sin(t * 0.31 + own) + 0.6 * sin(t * 0.83 + own * 1.7), cos(t * 0.27 + own * 1.3) + 0.6 * cos(t * 0.71 + own * 0.7));
+  vec2 at = home + roam * 0.95;
+  vec2 ground = textureLod(vGroundMap, (at + 96.0) / 192.0, 0.0).rg;
+  // Trzymają się wody, skraju lasu i kęp zarośli.
+  float grove = smoothstep(-58.0, -72.0, at.y);
+  float bush = smoothstep(0.58, 0.74, vNoise(home * 0.12 + 21.0));
+  float place = max(max(smoothstep(0.05, 0.3, ground.g) * 0.8, grove * 0.7), bush * 0.55);
+  p = vec3(at.x, ground.r + 0.35 + aSeed.y * 1.25 + 0.22 * sin(t * 0.9 + own * 2.1), at.y);
+  float beat = fract(t * (0.13 + 0.1 * fract(own)) + fract(own * 3.3));
+  float blink = smoothstep(0.0, 0.09, beat) * (1.0 - smoothstep(0.2, 0.52, beat));
+  vFade = blink * vMist.a * step(fract(own * 5.1), place) * (1.0 - smoothstep(17.0, 21.5, max(abs(home.x - vFocus.x), abs(home.y - vFocus.z))));
+  float size = 0.11 * clamp(vScene.z / 22.0, 0.8, 2.2);
+  p += (RIGHT * position.x + UP * position.y) * size + vec3(0.2);
 #endif
 #ifdef LEAF
   vec3 box = vec3(48.0, 9.0, 48.0);
@@ -98,11 +120,13 @@ void main(){
   vLight = floor(aSeed.w * 40.0 + floor(t * aMove.z + aSeed.w));
 #endif
 #ifdef SHAFT
-  vec3 sun = -normalize(V_SUN);
+  vec3 sun = -vSun.xyz;
   vec3 across = normalize(cross(sun, vec3(0.57735)));
   float high = position.y * 0.5 + 0.5;
   p = aSeed.xyz + sun * high * aMove.x + across * position.x * aMove.y * (1.0 - 0.25 * high);
   vFade = 1.0 - smoothstep(24.0, 60.0, vScene.z) * 0.5;
+  // Smugi są najmocniejsze w niskim słońcu i wilgotnym powietrzu, a przy księżycu ledwo widoczne.
+  vFade *= clamp(vSunshine.r, 0.0, 1.0) * (0.55 + 1.5 * vHorizon.a + 0.75 * (1.0 - smoothstep(0.3, 0.8, sun.y)));
 #endif
   vPositionW = p;
   gl_Position = viewProjection * vec4(p, 1.0);
@@ -124,17 +148,23 @@ void main(){
   float r = length(vAt);
 #ifdef SPRAY
   alpha = (1.0 - smoothstep(0.4, 1.0, r)) * 0.75;
-  colour = vec3(0.9, 0.97, 1.0) * 1.25;
+  colour = vec3(0.9, 0.97, 1.0) * 1.25 * vLevel.rgb;
 #endif
 #ifdef POLLEN
   alpha = 1.0 - smoothstep(0.1, 1.0, r);
-  colour = vec3(1.5, 1.35, 0.85);
+  colour = vec3(1.5, 1.35, 0.85) * (0.35 + 0.65 * vSunshine.rgb);
   glow = 0.6;
+#endif
+#ifdef FIREFLY
+  float core = 1.0 - smoothstep(0.06, 0.2, r);
+  alpha = core + 0.3 * exp(-r * r * 9.0) * (1.0 - smoothstep(0.7, 1.0, r));
+  colour = mix(vec3(0.45, 0.95, 0.12), vec3(1.0, 1.0, 0.35), core) * 1.7;
+  glow = 1.0;
 #endif
 #ifdef LEAF
   float half1 = (1.0 - vAt.y * vAt.y) * (0.75 + 0.25 * vAt.y);
   alpha = step(abs(vAt.x), half1);
-  colour = mix(vec3(0.22, 0.34, 0.05), vec3(0.62, 0.46, 0.07), fract(vSeed.w * 5.0)) * vLight * (abs(vAt.x) < 0.09 ? 1.35 : 1.0);
+  colour = mix(vec3(0.22, 0.34, 0.05), vec3(0.62, 0.46, 0.07), fract(vSeed.w * 5.0)) * vLight * vLevel.rgb * (abs(vAt.x) < 0.09 ? 1.35 : 1.0);
 #endif
 #ifdef FALL
   float down = vAt.y * 0.5 + 0.5;
@@ -142,23 +172,23 @@ void main(){
   float strips = vNoise(vec2(vAt.x * 7.0 + vSeed.w * 30.0, drop * 0.7 - t * 3.6));
   strips = strips * 0.6 + 0.4 * vNoise(vec2(vAt.x * 19.0, drop * 1.6 - t * 5.2));
   alpha = smoothstep(0.4 + 0.12 * down, 0.8, strips) * (1.0 - smoothstep(0.86, 1.0, abs(vAt.x))) * smoothstep(0.0, 0.06, down) * 0.78;
-  colour = mix(vec3(0.5, 0.72, 0.78), vec3(1.05), strips);
+  colour = mix(vec3(0.5, 0.72, 0.78), vec3(1.05), strips) * vLevel.rgb;
 #endif
 #ifdef FOAM
   vec2 p = vPositionW.xz;
   float body = 1.0 - smoothstep(0.35, 1.0, r);
   float n = vNoise(p * 3.7 + vec2(0.0, -t * 1.5)) * 0.6 + vNoise(p * 9.1 + vec2(t * 0.8, -t * 2.1)) * 0.4;
   alpha = smoothstep(0.72 - 0.5 * body, 0.95 - 0.35 * body, n) * body * 0.9;
-  colour = vec3(0.92, 0.97, 0.97);
+  colour = vec3(0.92, 0.97, 0.97) * vLevel.rgb;
 #endif
 #ifdef RINGS
   float wave = sin(r * 26.0 - t * 2.3 + vNoise(vPositionW.xz * 1.6 + t * 0.2) * 3.0);
   alpha = smoothstep(0.72, 1.0, wave) * (1.0 - smoothstep(0.6, 1.0, r)) * smoothstep(0.42, 0.56, r) * 0.26;
-  colour = vec3(0.86, 0.94, 0.98);
+  colour = vec3(0.86, 0.94, 0.98) * vLevel.rgb;
 #endif
 #ifdef BITS
   alpha = vDigit(vAt * 0.5 + 0.5, step(0.5, vHash(vec2(vLight, 7.0))), 0.12) * 0.95;
-  colour = mix(vec3(0.12, 0.95, 1.0), vec3(0.75, 1.0, 0.95), step(0.8, vHash(vec2(vLight, 2.0)))) * 1.25;
+  colour = mix(vec3(0.12, 0.95, 1.0), vec3(0.75, 1.0, 0.95), step(0.8, vHash(vec2(vLight, 2.0)))) * mix(1.25, 0.6, vSun.a);
   glow = 0.35;
 #endif
 #ifdef SHAFT
@@ -166,7 +196,7 @@ void main(){
   float side = 1.0 - vAt.x * vAt.x;
   float leaves = vNoise(vec2(vAt.x * 2.4 + vSeed.x, t * 0.16 + vSeed.z));
   alpha = side * side * smoothstep(0.0, 0.2, high) * (1.0 - smoothstep(0.55, 1.0, high)) * (0.25 + 0.75 * leaves) * 0.15;
-  colour = vec3(1.0, 0.86, 0.55);
+  colour = vec3(1.0, 0.86, 0.55) * vSunshine.rgb;
   glow = 1.0;
 #endif
   alpha *= vFade;
@@ -180,6 +210,7 @@ void main(){
 }`;
 
 interface EffectMesh {
+  kind: EffectKind;
   mesh: Mesh;
   /** Środek i promień do sprawdzania kadru. Bez nich efekt towarzyszy kamerze. */
   area: { x: number; y: number; z: number; radius: number } | undefined;
@@ -306,6 +337,7 @@ export class Effects {
       ]).flat();
     this.#add('POLLEN', loose(420));
     this.#add('LEAF', loose(34));
+    this.#add('FIREFLY', loose(260));
   }
 
   #add(kind: EffectKind, data: readonly number[], area?: EffectMesh['area']): void {
@@ -336,7 +368,7 @@ export class Effects {
     // Woda ma numer 0, więc piana i krople rysują się na niej.
     mesh.alphaIndex = 10;
     mesh.freezeWorldMatrix();
-    this.#meshes.push({ mesh, area });
+    this.#meshes.push({ kind, mesh, area });
   }
 
   #createMaterial(kind: EffectKind): ShaderMaterial {
@@ -346,7 +378,8 @@ export class Effects {
       { vertex: 'kernelDrift', fragment: 'kernelDrift' },
       {
         attributes: ['position', 'aSeed', 'aMove'],
-        uniforms: ['viewProjection', 'vScene', 'vFocus', 'vHero', 'vHouseArea', 'vHouseLevel'],
+        uniforms: ['viewProjection', ...CLIMATE_UNIFORMS],
+        samplers: ['vGroundMap'],
         defines: [`#define ${kind}`],
         needAlphaBlending: true,
       },
@@ -359,15 +392,25 @@ export class Effects {
     const climate = this.#climate;
     material.onBindObservable.add(() => {
       const effect = material.getEffect();
-      effect.setFloat4('vScene', climate.time, climate.wind, climate.viewWidth, climate.heroFloor);
-      effect.setVector3('vFocus', climate.focus);
+      bindClimate(effect, climate);
+      if (kind === 'FIREFLY' && climate.maps !== undefined) {
+        effect.setTexture('vGroundMap', climate.maps.ground);
+      }
     });
     return material;
   }
 
   update(view: ViewArea): void {
-    for (const { mesh, area } of this.#meshes) {
-      mesh.setEnabled(area === undefined || isNearFrame(view, area, area.radius));
+    const { sky } = this.#climate;
+    for (const { mesh, area, kind } of this.#meshes) {
+      // To, czego o tej porze nie widać, nie kosztuje nawet jednego polecenia.
+      const isInSeason =
+        kind === 'FIREFLY'
+          ? sky.fireflyFactor > 0.01
+          : kind !== 'POLLEN' || sky.nightFactor < 0.99;
+      mesh.setEnabled(
+        isInSeason && (area === undefined || isNearFrame(view, area, area.radius)),
+      );
     }
   }
 }

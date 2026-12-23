@@ -1,0 +1,153 @@
+{
+ "height": 1.25,
+ "clips": {
+  "Echo_Idle": {
+   "loop": true,
+   "duration": 6.0,
+   "emotion": "Neutral"
+  },
+  "Echo_Idle_LookAround": {
+   "loop": false,
+   "duration": 7.0,
+   "emotion": "Curious"
+  },
+  "Echo_Idle_AdjustLantern": {
+   "loop": false,
+   "duration": 6.4,
+   "emotion": "Neutral"
+  },
+  "Echo_Idle_LookAtSky": {
+   "loop": false,
+   "duration": 7.0,
+   "emotion": "Thinking"
+  },
+  "Echo_Walk": {
+   "loop": true,
+   "duration": 1.2,
+   "emotion": "Neutral",
+   "speed": 0.4667
+  },
+  "Echo_WalkWithStaff": {
+   "loop": true,
+   "duration": 1.2,
+   "emotion": "Neutral",
+   "speed": 0.4667,
+   "markers": [
+    [
+     0.6,
+     "staff"
+    ]
+   ]
+  },
+  "Echo_FollowPlayer": {
+   "loop": true,
+   "duration": 1.0667,
+   "emotion": "Curious",
+   "speed": 0.5437
+  },
+  "Echo_TurnLeft": {
+   "loop": false,
+   "duration": 1.7,
+   "emotion": "Neutral",
+   "turn": 90
+  },
+  "Echo_TurnRight": {
+   "loop": false,
+   "duration": 1.7,
+   "emotion": "Neutral",
+   "turn": -90
+  },
+  "Echo_Talk": {
+   "loop": true,
+   "duration": 6.0,
+   "emotion": "Talking"
+  },
+  "Echo_Listen": {
+   "loop": true,
+   "duration": 5.0,
+   "emotion": "Listening"
+  },
+  "Echo_Greet": {
+   "loop": false,
+   "duration": 3.4,
+   "emotion": "Happy"
+  },
+  "Echo_PointDirection": {
+   "loop": false,
+   "duration": 3.6,
+   "emotion": "Neutral",
+   "markers": [
+    [
+     1.1,
+     "point"
+    ]
+   ]
+  },
+  "Echo_InviteFollow": {
+   "loop": false,
+   "duration": 3.4,
+   "emotion": "Happy",
+   "markers": [
+    [
+     1.3,
+     "invite"
+    ]
+   ]
+  },
+  "Echo_RaiseLantern": {
+   "loop": false,
+   "duration": 4.4,
+   "emotion": "Curious",
+   "markers": [
+    [
+     1.4,
+     "lantern_up"
+    ],
+    [
+     3.3,
+     "lantern_down"
+    ]
+   ]
+  },
+  "Echo_InspectObject": {
+   "loop": false,
+   "duration": 5.6,
+   "emotion": "Curious"
+  },
+  "Echo_Think": {
+   "loop": true,
+   "duration": 6.0,
+   "emotion": "Thinking"
+  },
+  "Echo_Surprised": {
+   "loop": false,
+   "duration": 2.6,
+   "emotion": "Surprised"
+  },
+  "Echo_Sad": {
+   "loop": true,
+   "duration": 5.0,
+   "emotion": "Sad"
+  },
+  "Echo_Happy": {
+   "loop": true,
+   "duration": 4.0,
+   "emotion": "Happy"
+  },
+  "Echo_WaveGoodbye": {
+   "loop": false,
+   "duration": 3.8,
+   "emotion": "Happy"
+  },
+  "Echo_Blink": {
+   "loop": false,
+   "duration": 0.4,
+   "layer": "eyes"
+  },
+  "Echo_FocusEyes": {
+   "loop": false,
+   "duration": 1.8,
+   "layer": "eyes"
+  }
+ }
+}

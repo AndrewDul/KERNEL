@@ -2,11 +2,13 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
-import { isNearFrame, type ViewArea } from '../view.js';
+import type { ViewArea } from '../view.js';
 import { OPEN_HOUSES, type Climate } from './climate.js';
+import { isNeeded, type Shade } from './instances.js';
 import type { SectorContent } from './sectors.js';
 import type { Point } from './world.js';
 import { buildPart, forgetModel, loadModel } from './villageGlb.js';
+import { LodFade } from './lodFade.js';
 import type { VillageMaterials } from './materials.js';
 
 /** Budynek zapisany w swiat.json. Wszystkie położenia są w metrach świata. */
@@ -34,8 +36,9 @@ const DOOR_TIME = 0.5;
 /** Drzwi rozsuwają się, zanim Pix do nich dojdzie. */
 const DOOR_REACH = 2.3;
 const DOOR_ANGLE = 1.72;
-/** Wysokość kadru w metrach, od której wystarcza uproszczony model. */
-const FAR_ZOOM = 21;
+/** Metry na piksel, od których wystarcza uproszczony model, i zapas przy powrocie. */
+const FAR_PIXEL = 0.024;
+const FAR_BACK = 0.92;
 
 interface Leaf {
   mesh: Mesh;
@@ -53,6 +56,7 @@ export class Building {
   /** Koło młyńskie obraca się wokół własnej osi Z. */
   readonly #wheels: { mesh: Mesh; spin: number }[] = [];
   readonly #casters: AbstractMesh[] = [];
+  readonly #fade = new LodFade();
   #shown = -1;
   #wanted = -1;
   #door = 0;
@@ -119,10 +123,13 @@ export class Building {
     if (this.#wanted >= 0 && this.#wanted !== level) {
       return;
     }
-    for (const [index, meshes] of this.#levels.entries()) {
-      for (const mesh of meshes ?? []) {
-        mesh.setEnabled(index === level);
-      }
+    const before = this.#levels[this.#shown];
+    const after = this.#levels[level] ?? [];
+    for (const mesh of after) {
+      mesh.setEnabled(true);
+    }
+    if (before !== undefined && before !== after) {
+      this.#fade.start(before, after);
     }
     this.#shown = level;
     this.#collectCasters();
@@ -131,10 +138,9 @@ export class Building {
   #collectCasters(): void {
     this.#casters.length = 0;
     for (const mesh of this.#levels[this.#shown] ?? []) {
-      const { part, isGlass } = mesh.metadata as { part: string; isGlass: boolean };
-      // Zdjęty dach i ściany od strony kamery nie zacieniają odsłoniętego wnętrza.
-      const isLifted = this.open > 0.5 && part !== 'far';
-      if (!isGlass && !isLifted) {
+      const { isGlass } = mesh.metadata as { isGlass: boolean };
+      // Zdjęty dach i ściany nadal rzucają cień, więc słońce wpada do pokoju tylko oknami.
+      if (!isGlass) {
         this.#casters.push(mesh);
       }
     }
@@ -148,11 +154,12 @@ export class Building {
     elapsed: number,
     hero: { x: number; z: number },
     view: ViewArea,
-    firstLod: number,
+    level: number,
+    shade: Shade,
   ): void {
     const { plan } = this;
-    const isFar = view.halfHeight * 2 > FAR_ZOOM;
-    this.#wanted = Math.max(firstLod, isFar ? 1 : 0);
+    this.#fade.update(elapsed);
+    this.#wanted = level;
     if (this.#wanted !== this.#shown) {
       if (this.#levels[this.#wanted] !== undefined) {
         this.#show(this.#wanted);
@@ -162,23 +169,22 @@ export class Building {
         });
       }
     }
-    const isVisible = isNearFrame(
+    const isVisible = isNeeded(
       view,
-      { x: plan.x, y: plan.y + plan.height / 2, z: plan.z },
+      plan.x,
+      plan.y + plan.height / 2,
+      plan.z,
       plan.radius + 4,
+      shade,
     );
     this.#node.setEnabled(isVisible);
     for (const { mesh, spin } of this.#wheels) {
       mesh.rotation.z = (mesh.rotation.z + spin * elapsed) % (2 * Math.PI);
     }
-    const wasOpen = this.open > 0.5;
     const step = elapsed / OPEN_TIME;
     this.open = this.isInside(hero.x, hero.z)
       ? Math.min(1, this.open + step)
       : Math.max(0, this.open - step);
-    if (wasOpen !== this.open > 0.5) {
-      this.#collectCasters();
-    }
     const isNear = plan.doors.some(
       (door) => Math.hypot(hero.x - door.x, hero.z - door.z) < DOOR_REACH,
     );
@@ -269,10 +275,20 @@ export class Buildings {
     });
   }
 
-  update(elapsed: number, hero: { x: number; z: number }, view: ViewArea): void {
-    this.#level = view.halfHeight * 2 > FAR_ZOOM ? 1 : 0;
+  get level(): number {
+    return Math.max(this.#firstLod, this.#level);
+  }
+
+  update(
+    elapsed: number,
+    hero: { x: number; z: number },
+    view: ViewArea,
+    shade: Shade,
+  ): void {
+    const limit = FAR_PIXEL * (this.#level === 1 ? FAR_BACK : 1);
+    this.#level = this.#climate.pixelSize > limit ? 1 : 0;
     for (const building of this.#loaded) {
-      building.update(elapsed, hero, view, this.#firstLod);
+      building.update(elapsed, hero, view, this.level, shade);
       let slot = this.#slots.indexOf(building);
       if (building.open > 0 && slot < 0) {
         slot = this.#slots.indexOf(undefined);

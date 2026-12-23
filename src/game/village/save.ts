@@ -1,3 +1,4 @@
+import { NO_DAWN, type DawnState } from '../daytime/worldClock.js';
 import { loadStory, newStory, type StoryState } from '../story/state.js';
 
 /** Zapis rozdziału 2. Zapis rozdziału 1 ma inny klucz i nic go tu nie zmienia. */
@@ -12,9 +13,14 @@ export interface VillageSave {
   furtki: Record<string, boolean>;
 }
 
+/** Druga wersja zapisu pamięta pierwszy wschód słońca. Starsze pola się nie zmieniły. */
+const VERSION = 2;
+
 function read(): Record<string, unknown> {
   try {
-    const saved: unknown = JSON.parse(window.localStorage.getItem(VILLAGE_SAVE) ?? 'null');
+    const saved: unknown = JSON.parse(
+      window.localStorage.getItem(VILLAGE_SAVE) ?? 'null',
+    );
     return typeof saved === 'object' && saved !== null ? { ...saved } : {};
   } catch {
     return {};
@@ -45,17 +51,48 @@ export function loadGates(): Record<string, boolean> {
   );
 }
 
-export function saveVillage(state: VillageSave): void {
+/**
+ * Stan pierwszego wschodu. Kto był we wsi przed tą zmianą, ma już zwykły czas. Uszkodzony
+ * albo niepełny zapis też nie włącza opowieści od nowa.
+ */
+export function loadDawn(): DawnState {
+  const {
+    introDawnStarted: isStarted,
+    introDawnCompleted: isCompleted,
+    introDawnElapsed: elapsed,
+  } = read();
+  if (isStarted !== true || isCompleted !== false) {
+    return { ...NO_DAWN, isStarted: isStarted === true };
+  }
+  const isValid = typeof elapsed === 'number' && Number.isFinite(elapsed);
+  return { isStarted, isCompleted, elapsed: isValid ? Math.max(0, elapsed) : 0 };
+}
+
+/** Zapis położenia i furtek nie rusza wschodu, chyba że dostanie jego nowy stan. */
+export function saveVillage(state: VillageSave, dawn: DawnState = loadDawn()): void {
+  const saved = {
+    ...read(),
+    ...state,
+    version: VERSION,
+    introDawnStarted: dawn.isStarted,
+    introDawnCompleted: dawn.isCompleted,
+    introDawnElapsed: Math.round(dawn.elapsed * 100) / 100,
+  };
   try {
-    window.localStorage.setItem(VILLAGE_SAVE, JSON.stringify({ version: 1, ...state }));
+    window.localStorage.setItem(VILLAGE_SAVE, JSON.stringify(saved));
   } catch {
     // Bez dostępu do pamięci przeglądarki gra działa dalej, tylko bez zapisu.
   }
 }
 
-/** Stawia Pixa przy szafie. Furtki zostają takie, jakie były. */
+/**
+ * Stawia Pixa przy szafie. Furtki zostają takie, jakie były. Pierwsze w tej grze wejście do
+ * wsi zaczyna opowiedziany wschód słońca, a każde następne zostawia czas bez zmian.
+ */
 export function arriveInVillage(): void {
-  saveVillage({ pix: { ...START }, furtki: loadGates() });
+  const isFirst = loadVillage() === undefined;
+  const dawn = isFirst ? { isStarted: true, isCompleted: false, elapsed: 0 } : loadDawn();
+  saveVillage({ pix: { ...START }, furtki: loadGates() }, dawn);
 }
 
 export function clearVillage(): void {

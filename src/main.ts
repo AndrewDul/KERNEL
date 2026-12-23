@@ -5,9 +5,11 @@ import './ui/kernel.css';
 import { startEngine } from './engine.js';
 import type { Game } from './game/game.js';
 import {
+  loadDynamic,
   loadQuality,
   loadStep,
   ResolutionGovernor,
+  saveDynamic,
   saveQuality,
   saveStep,
 } from './game/quality.js';
@@ -54,6 +56,13 @@ async function start(): Promise<void> {
     progress.setAttribute('aria-label', t('app.progress'));
   });
 
+  if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('postacie')) {
+    const { openCharacterViewer } = await import('./dev/characterViewer.js');
+    await openCharacterViewer(canvas);
+    overlay.hidden = true;
+    root.hidden = true;
+    return;
+  }
   const quality = loadQuality();
   const requested = takeLaunch();
   const { search, hostname } = window.location;
@@ -75,6 +84,7 @@ async function start(): Promise<void> {
 
   const running = startEngine(canvas, quality.pixelRatio, showError);
   const governor = new ResolutionGovernor(quality.targetFps, loadStep(quality.name));
+  governor.isOn = loadDynamic();
   const stage = new UiStage(running.engine, canvas, quality);
   let game: Game | undefined;
   let screen: Screen | undefined;
@@ -110,7 +120,7 @@ async function start(): Promise<void> {
     } else if (game !== undefined) {
       if (governor.update(elapsed)) {
         running.setResolution(governor.scale);
-        game.setLight(governor.isLight);
+        game.setDetail(governor.detail);
         saveStep(quality.name, governor.step);
       }
       game.update(elapsed);
@@ -123,7 +133,12 @@ async function start(): Promise<void> {
       progress.value = fraction;
     });
     game = created;
-    created.setLight(governor.isLight);
+    if (import.meta.env.DEV) {
+      const { RenderPanel } = await import('./dev/renderPanel.js');
+      const panel = new RenderPanel(running, governor, created.inspect, created.setDetail);
+      Object.assign(window, { kernelPanel: panel });
+    }
+    created.setDetail(governor.detail);
     if (screen !== undefined) {
       created.pause();
     }
@@ -166,6 +181,12 @@ async function start(): Promise<void> {
     },
     continueGame: () => {
       enter(false).catch(showError);
+    },
+    setDynamic: (isOn) => {
+      saveDynamic(isOn);
+      governor.isOn = isOn;
+      saveStep(quality.name, governor.step);
+      game?.setDetail(governor.detail);
     },
     setQuality: (name) => {
       saveQuality(name);

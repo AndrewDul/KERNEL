@@ -250,7 +250,7 @@ export const pl: Record<TextKey, string> = {
   'map.cabinet': 'Szafa połączeniowa',
   'map.linden': 'Lipa',
   'map.well': 'Studnia',
-  'map.inn': 'Gospoda',
+  'map.inn': 'Pod Hubem',
   'map.shop': 'Sklep Szóstki',
   'map.bakery': 'Piekarnia',
   'map.mill': 'Młyn wodny',
@@ -295,6 +295,9 @@ export const pl: Record<TextKey, string> = {
   'quest.fileDesc': 'Odzyskaj dane ze starego komputera.',
   'inv.bitsCount': '{n} Bits',
   'settings.motion': 'Ogranicz ruch',
+  'settings.dynamic': 'Dynamiczna rozdzielczość',
+  'settings.dynamicNote':
+    'Gdy brakuje płynności, gra zmniejsza ostrość obrazu. Wyłącz, żeby obraz był zawsze pełny.',
   'credits.ceo': 'Założyciel i prezes',
   'credits.gameDirector': 'Reżyser gry',
   'credits.creativeDirector': 'Dyrektor kreatywny',

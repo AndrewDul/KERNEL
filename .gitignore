@@ -32,3 +32,6 @@ incoming/*
 *.blend[0-9]*
 
 # Modele GLB/glTF używane przez grę NIE są wykluczone (public/assets/).
+
+# Pliki, które Python tworzy przy uruchamianiu skryptów z tools/
+__pycache__/

@@ -3,6 +3,8 @@
 Układ ściany: X wzdłuż ściany w prawo (patrząc z zewnątrz), Y w górę, Z na zewnątrz. Lico zewnętrzne
 leży na Z = 0, wewnętrzne na Z = −grubość.
 """
+import zlib
+
 import numpy as np
 
 import digital
@@ -135,6 +137,13 @@ def plinth(m, L, doors, spec, seed=0, h=.5, d=.09):
 
 
 # --- stolarka ---
+def pane(m):
+    """Losy okna: pora zapalenia i gaszenia oraz rodzaj domu. Shader i spis świata czytają te same liczby."""
+    seed = zlib.crc32(f'{m.name} {np.round(m.o, 1).tolist()}'.encode())
+    kind = 1. if m.name == 'dom_G' else .5 if m.name in ('dom_B', 'dom_C') else 0.
+    return np.round([(seed & 255) / 255, (seed >> 8 & 255) / 255, kind], 4)
+
+
 def window(m, x, y, w, h, spec, t=WALL, shutters=True, box=True, cross=True, inner=True):
     """Okno ze skrzydłami, parapetem, okiennicami i szkłem widocznym z obu stron."""
     paint = spec.get('frame', (.5, .36, .25))
@@ -151,7 +160,8 @@ def window(m, x, y, w, h, spec, t=WALL, shutters=True, box=True, cross=True, inn
                 rows += [((s * w / 4, h / 2, z), (.03, h - 2 * k, .04)) for s in (-1, 1)]
         m.boxes([r[0] for r in rows], [r[1] for r in rows], layer, .008, tint=paint)
         g = np.array([[-w / 2 + k, k, z], [w / 2 - k, k, z], [w / 2 - k, h - k, z], [-w / 2 + k, h - k, z]])
-        m.add(g, [(0, 1, 2), (0, 2, 3)], g[:, :2] / TILE, METAL, None, .5, mat='Glass')
+        m.add(g, [(0, 1, 2), (0, 2, 3)], g[:, :2] / TILE, METAL, None, pane(m) * 2, mat='Glass')
+        m.anchor('window', (0, h / 2, 0), width=w, seed=pane(m).tolist())
         # Kamienny parapet i drewniane nadproże.
         m.box((0, -.045, .05), (w + .24, .09, .34), LIME if spec.get('stonesill', True) else WOOD, .015, tint=(.95, .92, .86))
         lintel(m, w, h, spec)
@@ -381,7 +391,7 @@ def gable(m, D, y, top, a, spec, seed=0):
                     [(w + .1, k, .06), (w + .1, k, .06), (k, h, .06), (k, h, .06), (.04, h, .04), (w, .04, .04)],
                     PAINT if spec.get('shutter') else WOOD, .008, tint=spec.get('shutter') or spec.get('frame', OLD))
             g = np.array([[-w / 2, c, .025], [w / 2, c, .025], [w / 2, c + h, .025], [-w / 2, c + h, .025]])
-            m.add(g, [(0, 1, 2), (0, 2, 3)], g[:, :2], METAL, None, .5, mat='Glass')
+            m.add(g, [(0, 1, 2), (0, 2, 3)], g[:, :2], METAL, None, pane(m) * 2, mat='Glass')
 
 
 def gutter_line(m, W, y, z, s, spec):

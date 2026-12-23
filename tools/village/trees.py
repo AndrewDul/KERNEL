@@ -36,7 +36,7 @@ SPECIES = dict(
 #: Żyły pnia według dawnej kory: dąb i lipa są brązowe, brzoza biała, a sosna miedziana.
 STRANDS = {OAK: ['brown', 'black', 'brown', 'copper', 'brown', 'grey', 'brown', 'teal'], BIRCH: ['white', 'white', 'black', 'white', 'white', 'grey', 'white', 'teal'],
            PINE: ['copper', 'brown', 'amber', 'brown', 'copper', 'black', 'brown', 'red']}
-TINTS = dict(olcha=(.82, 1.04, 1.02), brzoza=(1.02, 1.0, .9), sosna=(1.05, 1.02, .9), swierk=(1.0, 1.02, .95), wierzba=(1.02, 1.03, .92))
+TINTS = dict(olcha=(.95, 1.02, .9), brzoza=(1.02, 1.0, .9), sosna=(1.05, 1.02, .9), swierk=(1.0, 1.02, .95), wierzba=(1.02, 1.03, .92))
 
 
 def limb(m, a, d, length, r0, r1, bark, r, up=.0, crook=.18, n=7, segs=9):
@@ -91,18 +91,38 @@ def trunk(m, s, r, top, lean):
     return p, rad
 
 
+def clumps(points, centre, radii, seed, count):
+    """Dzieli koronę na kłęby liści. Każdy ma własną bryłę, a między nimi zostają cieniste szczeliny."""
+    c = np.random.default_rng(seed)
+    i = np.arange(count) + .5
+    y = 1 - 1.72 * i / count
+    a = i * 2.39996 + c.uniform(0, 6.28)
+    flat = np.sqrt(np.maximum(0, 1 - y * y))
+    mid = np.stack([flat * np.cos(a), y, flat * np.sin(a)], 1) * c.uniform(.5, .74, (count, 1))
+    rel = (points - centre) / radii
+    d = np.linalg.norm(rel[:, None] - mid[None], axis=2)
+    order = np.argsort(d, axis=1)
+    own, near = order[:, 0], np.take_along_axis(d, order[:, :2], 1)
+    gap = np.clip((near[:, 1] - near[:, 0]) / .24, 0, 1)
+    return rel, rel - mid[own], gap, c.uniform(.86, 1.12, count)[own]
+
+
 def crown_cards(m, s, r, points, dirs, centre, radii, name):
-    """Gałązki atlasu wokół końców konarów. Światło korony daje normalna od środka jej bryły."""
+    """Gałązki atlasu wokół końców konarów. Światło daje normalna od środka kłębu i całej korony."""
+    rel, local, gap, shade = clumps(points, centre, radii, hash_name(m.name) % 9999, s.get('clumps', 7 if 'bush' in s else 15 if s['crown'][0] > 5 else 11))
+    # Szczeliny między kłębami są głębsze, więc korona ma nieregularną sylwetkę i prześwity.
+    points = centre + rel * radii * (.84 + .19 * gap[:, None])
     k = len(points)
     cells = np.array([CELL[c] for c in s['cell']])[r.integers(0, len(s['cell']), k)]
     rel = (points - centre) / radii
     depth = np.linalg.norm(rel, axis=1)
-    outward = unit(rel / radii + np.array([0, .12, 0]))
-    size = s['card'] * r.uniform(.78, 1.2, k) * (1, 1.32, 1.9)[m.level]
+    outward = unit(unit(rel / radii + np.array([0, .12, 0])) * .7 + unit(local / radii) * .85)
+    size = s['card'] * r.uniform(.72, 1.14, k) * (1, 1.14, 1.42)[m.level]
     # Wnętrze i spód korony są ciemniejsze.
-    ao = np.clip(.3 + .62 * depth ** 1.6 + .16 * rel[:, 1], .28, 1)
+    ao = np.clip((.26 + .62 * depth ** 1.6 + .2 * rel[:, 1]) * (.5 + .5 * gap), .16, 1)
     tone = np.array(TINTS.get(name, (1, 1, 1.)))
-    tint = tone * r.uniform(.9, 1.09, (k, 1)) * (1 + (depth - .8)[:, None] * np.array([.16, .1, .0]))
+    # Kłęby różnią się jasnością, a wierzch korony jest jaśniejszy od spodu.
+    tint = tone * (shade * (.8 + .2 * gap) * (.97 + .1 * rel[:, 1]))[:, None] * r.uniform(.94, 1.06, (k, 1)) * (1 + (depth - .8)[:, None] * np.array([.16, .1, .0]))
     if s.get('weep'):
         up = unit(np.c_[outward[:, 0] * .16, np.full(k, -1.), outward[:, 2] * .16])
         # Pole atlasu ma wierzchołki pędów na dole, więc karta zwisa od góry.
@@ -123,7 +143,7 @@ def tree(name, variant, level):
     cw, ch = s['crown'][0] * grow * r.uniform(.94, 1.06), s['crown'][1] * grow
     centre = np.array([r.normal(0, .08) * cw, h - ch, r.normal(0, .08) * cw])
     radii = np.array([cw, ch, cw])
-    count = int(s['cards'] * (1, .5, .2)[level])
+    count = int(s['cards'] * (1, .72, .42)[level])
     P, D = [], []
     if 'bush' in s:
         for k in range(s['bush']):

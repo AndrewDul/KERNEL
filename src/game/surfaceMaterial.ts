@@ -65,11 +65,19 @@ bool kInside(vec2 p, vec4 area, float margin){
 /** Rozproszone światło lamp domu Móla. Poza jego pokojami zawsze zero. */
 vec3 kHomeLight(vec3 p, vec3 normal){
   vec3 sum = vec3(0.0);
+#ifdef KERNEL_DAY
+  // We wsi te same miejsca w tablicy zajmują lampy najbliższe Pixa.
+  if (kHomeLights[0].w > 0.0) {
+#else
   if (p.y < 4.0 && kInside(p.xz, KERNEL_HOME_AREA, 0.0)) {
+#endif
     for (int i = 0; i < KERNEL_HOME_LIGHTS; i++) {
       vec3 to = kHomeLights[i].xyz - p;
       float d2 = dot(to, to);
       float range = kHomeLights[i].w;
+#ifdef KERNEL_DAY
+      if (range <= 0.0) { break; }
+#endif
       float edge = clamp(1.0 - d2 / (range * range), 0.0, 1.0);
       // Światło trochę zawija się za krawędź, bo w małym pokoju odbija się od ścian.
       float facing = clamp((dot(normal, to) * inversesqrt(d2 + 0.0001) + 0.25) / 1.25, 0.0, 1.0);
@@ -221,8 +229,8 @@ finalColor.a = dot(vPositionW - kFocus, vec3(-0.57735));
 #endif
 `;
 
-/** Klatka, w której program karty dostał ostatnio stan otoczenia. */
-const SENT = new WeakMap<Effect, number>();
+/** Stan otoczenia, który program karty dostał ostatnio, i klatka, w której to było. */
+const SENT = new WeakMap<Effect, { frame: number; state: Atmosphere }>();
 
 /** Dodaje do materiału PBR z paczki mokrą podłogę, odsłanianie, poświatę neonów i mgłę. */
 export class SurfacePlugin extends MaterialPluginBase {
@@ -304,12 +312,14 @@ export class SurfacePlugin extends MaterialPluginBase {
       effect.setTexture('kMirrorLow', state.mirrors[0]);
       effect.setTexture('kMirrorHigh', state.mirrors[1]);
     }
-    // Program karty pamięta te wartości, więc w jednej klatce wystarczy je wysłać raz.
+    // Program karty pamięta te wartości, więc w jednej klatce wystarczy je wysłać raz. Postacie
+    // stojące daleko od Pixa mają własny stan z najbliższymi sobie lampami.
     const frame = scene.getFrameId();
-    if (SENT.get(effect) === frame) {
+    const sent = SENT.get(effect);
+    if (sent?.frame === frame && sent.state === state) {
       return;
     }
-    SENT.set(effect, frame);
+    SENT.set(effect, { frame, state });
     effect.setFloat4('kScene', state.time, state.rain, state.viewWidth, state.heroRadius);
     effect.setVector3('kFocus', state.focus);
     effect.setVector3('kHero', state.hero);

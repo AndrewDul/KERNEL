@@ -1,4 +1,5 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js';
+import { Engine } from '@babylonjs/core/Engines/engine.js';
 import type { Material } from '@babylonjs/core/Materials/material.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
@@ -180,6 +181,29 @@ function moved(positions: Float32Array, [x, y, z]: Triple): Float32Array {
 }
 
 /** `isBaked` dolicza oś obrotu do pozycji. Tak rysują się modele w wielu kopiach. */
+/** Alfa liścia decyduje, ile próbek piksela zakrywa. Inne materiały mają w alfa głębię. */
+function coverSamples(mesh: Mesh): void {
+  const engine = mesh.getEngine();
+  if (!(engine instanceof Engine)) {
+    return;
+  }
+  const { _gl: gl } = engine;
+  // Mapa cieni też woła `onBeforeDraw`, ale bez `onAfterRender`, więc włącza to tylko obraz.
+  let isImage = false;
+  mesh.onBeforeRenderObservable.add(() => {
+    isImage = true;
+  });
+  mesh.onBeforeDrawObservable.add(() => {
+    if (isImage) {
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    }
+  });
+  mesh.onAfterRenderObservable.add(() => {
+    isImage = false;
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+  });
+}
+
 export function buildPart(
   name: string,
   part: ModelPart,
@@ -243,5 +267,8 @@ export function buildPart(
   mesh.material = material;
   mesh.isPickable = false;
   mesh.receiveShadows = true;
+  if (part.material === 'Leaf') {
+    coverSamples(mesh);
+  }
   return mesh;
 }

@@ -80,6 +80,8 @@ class House:
                 window(m, w[0], FLOOR + sill, w[1], w[2], spec, **extra)
             for d in doors:
                 doorway(m, d, spec, name='door')
+                if self.key not in 'GSM':
+                    lamp(m, d + 1.46, FLOOR + 2.1)
             m.anchor('wall', (0, 0, 0), side=name)
 
     def frame(self, name):

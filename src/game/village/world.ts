@@ -37,6 +37,8 @@ export interface VillageWorld {
   furtki: GatePlan[];
   /** Pary końców przewodów między słupami. */
   przewody: [Spot, Spot][];
+  /** Lampy i światełka poza domami: latarnie, szafa, most i pomost. */
+  lampy: (Point & { yaw: number })[];
   lodka: BoatPlan;
   /** Koło młyńskie: środek osi, obrót młyna w stopniach i wymiary. */
   kolo: { x: number; y: number; z: number; yaw: number; radius: number; width: number };

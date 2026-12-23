@@ -37,6 +37,53 @@ Wymiary i lista miejsc są w `MAP_SHEETS` (`src/ui/map/projection.ts`).
 i procesory, kominy to radiatory. Drzewa i płoty są ze splecionych kabli, ścieżki z układów scalonych,
 a w rzece i studni płyną zera i jedynki. Kształty są w `digital.py` i `circuits.py`.
 
+## Jakość obrazu
+
+- Wszystko, co drobne, zależy od wielkości piksela w metrach (`climate.calm`), a nie od progów zoomu.
+  Z daleka gasną pojedyncze źdźbła, napisy na chipach i kontrast dachówek, a zostają większe plamy.
+- `instances.ts` wybiera wariant modelu z metrów na piksel. `lodFade.ts` przenika warianty przez
+  0,4 s. Z daleka cień drzew rysuje najprostszy wariant.
+- Liście mają alpha to coverage przy MSAA. Wysoka jakość: MSAA 4, FXAA i SSAO. MSAA 8 zapełnia całe
+  4 GB pamięci RTX i prawie nic nie poprawia. TAA odpadło bez próby w grze: rośliny ciągle się
+  ruszają, a silnik nie ma tu wektorów ruchu, więc zostawiałoby smugi.
+- `ResolutionGovernor` (`quality.ts`) najpierw wyłącza SSAO, a dopiero potem zmniejsza obraz. Gracz
+  może go wyłączyć w ustawieniach: „Dynamiczna rozdzielczość”.
+- F9 w wersji deweloperskiej otwiera panel pomiarowy (`src/dev/renderPanel.ts`). To samo z konsoli:
+  `kernelPanel.read()`, `kernelPanel.choose('A' | 'B' | 'C')`, `kernelPanel.antialias(4, true)`.
+- Porównania przed i po leżą w `KERNEL_3D_zrodla\rozdzial2\jakosc`.
+
+## Dzień i noc
+
+Zegar świata pokazuje godzinę urządzenia, sekunda w sekundę i bez sieci. Zawsze jest polskie lato:
+wschód o 4:45, zachód o 20:45. Północ mapy leży po stronie −Z.
+
+- `src/game/daytime` nie zależy od wsi, więc działa też na innych mapach: `worldClock.ts` (godzina,
+  pierwszy wschód, czas testowy), `celestial.ts` (tor słońca i księżyca), `skyState.ts` (wspólny stan
+  pory dnia i tabela `KEYS` z charakterem godzin), `curve.ts` (gładka, zapętlona krzywa),
+  `skyShader.ts` z bliźniaczym `skyColour.ts` (barwa nieba), `skyEnvironment.ts` (odbicia i światło
+  otoczenia dla PBR, jedna ściana sześcianu na klatkę).
+- Wszystko czyta jeden stan `climate.sky`: światło i cienie (`dayLight.ts`), materiały, woda, efekty,
+  lampy i obróbka obrazu. Barwy stroi się w `KEYS`, a nie w materiałach.
+- Lampy (`lamps.ts`): do 255 świateł bez świateł silnika. Mapa pól po 2 m podaje shaderowi najwyżej
+  osiem najbliższych. Każda lampa i każde okno ma stałą, własną chwilę zapalenia. Losy okien zapisuje
+  model domu (`tools/village/kit.py`, `pane`). Gospoda świeci do rana, w domach światła gasną nocą.
+- W odsłoniętym domu świeci lampa pokoju, a w dzień rozproszony blask z okien. Dach i ściany rzucają
+  cień także wtedy, gdy ich nie widać, więc słońce wpada tylko oknami.
+- Odbicia w wodzie (`waterMirror.ts`) rysują się z uproszczonych modeli i tylko wtedy, gdy woda jest
+  w kadrze. Wysoka: połowa rozdzielczości co 2 klatki, Średnia: 35% co 3, Niska: bez nich.
+- Mgła, rosa, świetliki i smugi światła zależą od pory i wilgotności miejsca (`groundMap.ts`).
+
+Pierwszy wschód trwa 120 s sterowania Pixem i zaczyna się tylko przy pierwszym wejściu z The Bin.
+Zapis `kernel-3d-chapter2` ma `version: 2`, `introDawnStarted`, `introDawnCompleted`
+i `introDawnElapsed`. Przerwany wschód wraca do zapisanej sekundy. Potem czas płynie z osiągniętego
+poranka do końca sesji, a od następnego uruchomienia według zegara urządzenia. Starsze zapisy wsi mają
+od razu zwykły czas. Uśpienie albo zmiana zegara o ponad 45 s to łagodne dojście w 9 s.
+
+F8 w wersji deweloperskiej otwiera panel czasu (`src/dev/timePanel.ts`): godzina, suwak, tempo, pory
+doby i pierwszy wschód od nowa. Czas testowy nie zmienia zapisu. Z konsoli:
+`village.clock.hold(21)`, `village.clock.setSpeed(600)`, `village.clock.replayDawn()`,
+`village.clock.release()`. Mapa do menu zapisuje się zawsze w świetle godziny 15.
+
 ## Źródła i przebudowa
 
 Źródła leżą poza grą, w `D:\Code\Games\KERNEL_3D_zrodla\rozdzial2`: paczka z grafikami, modele GLB,
@@ -58,7 +105,7 @@ zmiany kształtu robi się w skryptach.
 ## Odstępstwa od planu
 
 - Koło młyna stoi na południe od budynku, bo za ścianą kamera by go nie widziała.
-- Woda odbija niebo i słońce, ale nie odbija domów ani drzew.
+- Na jakości Niskiej woda odbija niebo, słońce, księżyc i lampy, ale nie domy i drzewa.
 - Kamera ma stały kąt, więc horyzontu z panoramy w grze nie widać.
 
 ## Pomiary z 23 grudnia 2026
@@ -69,6 +116,22 @@ Laptop z RTX 3050 Ti i Iris Xe, Chrome bez limitu klatek, 1920 × 1080, Pix stoi
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | RTX, Wysoka | 111 | 143 | 99 | 110 | 67 | 81 | 152 |
 | Iris, Niska | 79 | 93 | 66 | 37 | 50 | 52 | 60 |
+
+Po poprawkach jakości obrazu, na przemian ze starą wersją i na rozgrzanym laptopie (karta zwolniła do
+1,2 GHz): las z daleka stary 57 i 59, nowy 64 i 41. Różnica mieści się w rozrzucie pomiaru.
+
+Z dniem i nocą, automatyczne dopasowanie rozdzielczości włączone, Pix stoi w miejscu, południe / 22:00:
+
+| Karta i jakość | Łąka przy szafie | Gospoda | Most | Młyn | Las, oddalenie |
+| --- | --- | --- | --- | --- | --- |
+| RTX, Wysoka | 144 / 144 | 122 / 72 | 137 / 113 | 82 / 66 | 76 / 62 |
+| Iris, Niska, pierwsze sekundy | 46 / 40 | 35 / 28 | 50 / 42 | 39 / 33 | 26 / 21 |
+
+Las i łąka na RTX miały w tym pomiarze szerokość 1632 px, bo rozdzielczość właśnie się dopasowywała.
+Na Iris nocą po kilku sekundach dopasowania: las 27–32 przy 1632–1382 px, gospoda 27–33 przy 1632 px.
+Na przemian ze stroną z ostatniego commita, Iris w południe: las stary 30–31, nowy 25–26, gospoda 37
+i 37–38. Bez limitu klatek rozgrzany RTX ma przestoje po 200–400 ms, bo przeglądarka zapycha kartę.
+Z limitem odświeżania ekranu ich nie było.
 
 The Bin z odbiciami postaci rysowanymi w każdej klatce: RTX na Wysokiej 95–106, Iris na Niskiej 31–42.
 Na prawdziwym telefonie nikt jeszcze nie mierzył.

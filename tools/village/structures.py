@@ -86,6 +86,7 @@ def bridge(level):
                 if i % 2 == 0 and level < 2:
                     # Małe światełko w desce przy słupku.
                     m.box((x - s * .13, y + .02, zz), (.07, .03, .16), GLOW, .006, tint=np.array(AMBER) * .8)
+                    m.anchor('spot', (x - s * .13, y + .1, zz))
         k = np.linspace(-half + .15, half - .15, (33, 17, 9)[level])
         # Poręcze to skręcone wiązki kabli.
         for hh, rr, names in ((1.02, .075, ('black', 'copper', 'brown', 'teal')), (.55, .05, ('brown', 'black', 'grey')), (.24, .045, ('black', 'amber', 'brown'))):
@@ -356,17 +357,21 @@ def cabinet(level):
     """Skrzynka rozdzielcza na skraju pola. Tędy Pix i Mól wchodzą do wsi."""
     m = Model('szafa', level)
     yellow = (.94, .72, .3)
-    m.box((0, .09, 0), (1.7, .22, 1.3), LIME, .03, tint=(.86, .84, .8))
-    m.box((0, 1.12, 0), (1.3, 1.85, .95), PAINT, .03, tint=yellow, over=METAL, amount=.12)
-    m.box((0, 2.09, .02), (1.46, .1, 1.12), PAINT, .03, tint=np.array(yellow) * .82, over=METAL, amount=.2)
+    m.box((0, .09, 0), (1.7, .22, 1.3), LIME, .06, tint=(.86, .84, .8))
+    m.box((0, 1.12, 0), (1.3, 1.85, .95), PAINT, .07, tint=yellow, over=METAL, amount=.12)
+    # Daszek jest lekko wypukły, z zaokrąglonym okapem i listwą pod spodem.
+    m.box((0, 2.04, .01), (1.36, .07, 1.02), PAINT, .025, tint=np.array(yellow) * .7)
+    m.box((0, 2.12, .02), (1.5, .13, 1.16), PAINT, .06, tint=np.array(yellow) * .86, over=METAL, amount=.12)
+    m.box((0, 2.185, .02), (1.2, .06, .86), PAINT, .028, tint=np.array(yellow) * .9, over=METAL, amount=.08)
     for s in (-1, 1):
-        m.box((s * .315, 1.1, .485), (.6, 1.66, .03), PAINT, .012, tint=np.array(yellow) * 1.04, over=METAL, amount=.1)
+        m.box((s * .315, 1.1, .485), (.6, 1.62, .05), PAINT, .022, tint=np.array(yellow) * 1.04, over=METAL, amount=.1)
         for y in (.5, 1.7):
             m.tube([(s * .625, y - .07, .5), (s * .625, y + .07, .5)], .02, METAL, 8, tint=IRON)
         for k in range(5):
             m.box((s * .315, .45 + k * .06, .503), (.4, .022, .02), METAL, .004, a=(30, 0, 0), tint=IRON)
     m.box((.06, 1.12, .515), (.04, .3, .04), METAL, .008, tint=BRASS)
-    m.box((-.315, 1.55, .505), (.32, .2, .02), GLOW, 0, tint=np.array(TEAL) * .7)
+    m.box((-.315, 1.55, .5), (.4, .28, .04), METAL, .018, tint=IRON)
+    m.box((-.315, 1.55, .515), (.32, .2, .03), GLOW, .012, tint=np.array(TEAL) * .7)
     m.box((.315, 1.6, .505), (.06, .06, .02), GLOW, 0, tint=AMBER)
     m.box((.45, 1.6, .505), (.06, .06, .02), GLOW, 0, tint=np.array(TEAL) * .8)
     # Maszt z miedzianymi przewodami i izolatorami.

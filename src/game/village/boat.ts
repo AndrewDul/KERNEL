@@ -11,7 +11,7 @@ import { sagging, Strand } from './strand.js';
 import { buildPart, loadModel } from './villageGlb.js';
 import type { BoatPlan, Spot } from './world.js';
 
-const FAR_ZOOM = 21;
+const FAR_ZOOM = 26;
 const ROPE = { layer: 'rope', tint: [1, 0.86, 0.66] as Spot, radius: 0.028 } as const;
 const ROPE_SEGMENTS = 14;
 

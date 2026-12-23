@@ -1,0 +1,375 @@
+{
+ "height": 1.055,
+ "clips": {
+  "Innkeeper_Idle": {
+   "loop": true,
+   "duration": 6.0,
+   "emotion": "Neutral"
+  },
+  "Innkeeper_Idle_LookAround": {
+   "loop": false,
+   "duration": 6.4,
+   "emotion": "Happy"
+  },
+  "Innkeeper_Walk": {
+   "loop": true,
+   "duration": 0.9,
+   "emotion": "Neutral",
+   "speed": 0.3
+  },
+  "Innkeeper_TurnLeft": {
+   "loop": false,
+   "duration": 1.6,
+   "emotion": "Neutral",
+   "turn": 90
+  },
+  "Innkeeper_TurnRight": {
+   "loop": false,
+   "duration": 1.6,
+   "emotion": "Neutral",
+   "turn": -90
+  },
+  "Innkeeper_Greet": {
+   "loop": false,
+   "duration": 3.2,
+   "emotion": "Happy"
+  },
+  "Innkeeper_Talk": {
+   "loop": true,
+   "duration": 5.6,
+   "emotion": "Talking"
+  },
+  "Innkeeper_Listen": {
+   "loop": true,
+   "duration": 4.6,
+   "emotion": "Listening"
+  },
+  "Innkeeper_Laugh": {
+   "loop": false,
+   "duration": 3.6,
+   "emotion": "Excited"
+  },
+  "Innkeeper_Think": {
+   "loop": true,
+   "duration": 5.0,
+   "emotion": "Thinking"
+  },
+  "Innkeeper_LeanOnCounter": {
+   "loop": true,
+   "duration": 5.0,
+   "emotion": "Happy",
+   "counter": true
+  },
+  "Innkeeper_PickUpMug": {
+   "loop": false,
+   "duration": 1.6,
+   "emotion": "Neutral",
+   "counter": true,
+   "shows": [
+    "Mug"
+   ],
+   "markers": [
+    [
+     0.62,
+     "grab"
+    ]
+   ]
+  },
+  "Innkeeper_PutDownMug": {
+   "loop": false,
+   "duration": 1.6,
+   "emotion": "Neutral",
+   "counter": true,
+   "shows": [
+    "Mug"
+   ],
+   "markers": [
+    [
+     0.85,
+     "mug_down"
+    ]
+   ]
+  },
+  "Innkeeper_RemoveTowel": {
+   "loop": false,
+   "duration": 1.6,
+   "emotion": "Neutral",
+   "end": "towel",
+   "markers": [
+    [
+     0.55,
+     "towel_grab"
+    ]
+   ]
+  },
+  "Innkeeper_ReturnTowel": {
+   "loop": false,
+   "duration": 1.7,
+   "emotion": "Happy",
+   "start": "towel",
+   "markers": [
+    [
+     1.0,
+     "towel_down"
+    ]
+   ]
+  },
+  "Innkeeper_CleanMug": {
+   "loop": true,
+   "duration": 4.0,
+   "emotion": "Happy",
+   "start": "towel",
+   "end": "towel",
+   "shows": [
+    "Mug"
+   ]
+  },
+  "Innkeeper_PourBeer": {
+   "loop": false,
+   "duration": 9.9,
+   "emotion": "Happy",
+   "counter": true,
+   "shows": [
+    "Mug",
+    "Stream",
+    "Drop"
+   ],
+   "markers": [
+    [
+     0.7,
+     "grab"
+    ],
+    [
+     2.35,
+     "mug_under_tap"
+    ],
+    [
+     2.75,
+     "lever_grip"
+    ],
+    [
+     3.05,
+     "tap_open"
+    ],
+    [
+     3.12,
+     "stream_start"
+    ],
+    [
+     3.3,
+     "beer_in_mug"
+    ],
+    [
+     4.2,
+     "foam"
+    ],
+    [
+     6.35,
+     "tap_close"
+    ],
+    [
+     6.72,
+     "stream_stop"
+    ],
+    [
+     7.15,
+     "last_drop"
+    ],
+    [
+     7.75,
+     "mug_lift"
+    ],
+    [
+     9.35,
+     "serve"
+    ]
+   ],
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     1.1,
+     "Curious"
+    ],
+    [
+     2.3,
+     "Neutral"
+    ],
+    [
+     4.2,
+     "Happy"
+    ],
+    [
+     6.3,
+     "Neutral"
+    ],
+    [
+     8.2,
+     "Happy"
+    ],
+    [
+     9.9,
+     "Happy"
+    ]
+   ]
+  },
+  "Innkeeper_PositionMug": {
+   "loop": false,
+   "duration": 1.4,
+   "emotion": "Neutral",
+   "shows": [
+    "Mug"
+   ],
+   "markers": [
+    [
+     1.0,
+     "mug_under_tap"
+    ]
+   ]
+  },
+  "Innkeeper_OpenTap": {
+   "loop": false,
+   "duration": 1.4,
+   "emotion": "Neutral",
+   "shows": [
+    "Mug",
+    "Stream"
+   ],
+   "markers": [
+    [
+     0.55,
+     "lever_grip"
+    ],
+    [
+     0.85,
+     "tap_open"
+    ],
+    [
+     0.95,
+     "stream_start"
+    ]
+   ]
+  },
+  "Innkeeper_CloseTap": {
+   "loop": false,
+   "duration": 1.8,
+   "emotion": "Neutral",
+   "shows": [
+    "Mug",
+    "Stream",
+    "Drop"
+   ],
+   "markers": [
+    [
+     0.35,
+     "tap_close"
+    ],
+    [
+     0.62,
+     "stream_stop"
+    ],
+    [
+     1.15,
+     "last_drop"
+    ]
+   ]
+  },
+  "Innkeeper_ServeBeer": {
+   "loop": false,
+   "duration": 2.6,
+   "emotion": "Happy",
+   "counter": true,
+   "shows": [
+    "Mug"
+   ],
+   "markers": [
+    [
+     1.25,
+     "serve"
+    ]
+   ]
+  },
+  "Innkeeper_CleanCounter": {
+   "loop": true,
+   "duration": 3.6,
+   "emotion": "Neutral",
+   "counter": true,
+   "start": "towel",
+   "end": "towel"
+  },
+  "Innkeeper_CheckTap": {
+   "loop": false,
+   "duration": 3.0,
+   "emotion": "Curious",
+   "markers": [
+    [
+     1.2,
+     "tap_knock"
+    ],
+    [
+     1.45,
+     "tap_knock"
+    ]
+   ]
+  },
+  "Innkeeper_FixLeakingTap": {
+   "loop": false,
+   "duration": 5.0,
+   "emotion": "Annoyed",
+   "shows": [
+    "Drop"
+   ],
+   "markers": [
+    [
+     0.7,
+     "drip"
+    ],
+    [
+     1.5,
+     "drip"
+    ],
+    [
+     2.0,
+     "lever_grip"
+    ],
+    [
+     3.1,
+     "tap_tight"
+    ]
+   ],
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.8,
+     "Surprised"
+    ],
+    [
+     1.5,
+     "Annoyed"
+    ],
+    [
+     3.2,
+     "Annoyed"
+    ],
+    [
+     3.7,
+     "Happy"
+    ],
+    [
+     5.0,
+     "Neutral"
+    ]
+   ]
+  },
+  "Innkeeper_WaveGoodbye": {
+   "loop": false,
+   "duration": 3.4,
+   "emotion": "Happy"
+  }
+ }
+}

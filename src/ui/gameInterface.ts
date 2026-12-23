@@ -32,6 +32,7 @@ export interface InterfaceActions {
   /** Uruchamia grę z zapisu. */
   continueGame: () => void;
   setQuality: (name: QualityName) => void;
+  setDynamic: (isOn: boolean) => void;
 }
 
 /** Pełnoekranowy widok, który zasłania świat, i napisy z projektorami. */
@@ -121,6 +122,7 @@ export class GameInterface implements StoryUi {
         },
         newGame: () => this.actions?.newGame(),
         setQuality: (name) => this.actions?.setQuality(name),
+        setDynamic: (isOn) => this.actions?.setDynamic(isOn),
         setArrow: (isOn) => {
           this.#sideQuest = isOn ? undefined : this.#sideQuest;
           this.#setArrow(isOn);

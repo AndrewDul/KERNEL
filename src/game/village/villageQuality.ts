@@ -17,6 +17,8 @@ export interface VillageQuality {
   fullShadows: boolean;
   shadowSize: number;
   particles: number;
+  /** Rozdzielczość odbić w wodzie względem obrazu i co ile klatek się odświeżają. Zero je wyłącza. */
+  mirror: { ratio: number; every: number };
 }
 
 export const VILLAGE_QUALITY: Readonly<Record<QualityName, VillageQuality>> = {
@@ -26,8 +28,9 @@ export const VILLAGE_QUALITY: Readonly<Record<QualityName, VillageQuality>> = {
     flora: 1,
     detiling: true,
     fullShadows: true,
-    shadowSize: 4096,
+    shadowSize: 3072,
     particles: 1,
+    mirror: { ratio: 0.5, every: 2 },
   },
   medium: {
     textures: 1024,
@@ -37,6 +40,7 @@ export const VILLAGE_QUALITY: Readonly<Record<QualityName, VillageQuality>> = {
     fullShadows: true,
     shadowSize: 2048,
     particles: 0.6,
+    mirror: { ratio: 0.35, every: 3 },
   },
   low: {
     textures: 512,
@@ -46,5 +50,6 @@ export const VILLAGE_QUALITY: Readonly<Record<QualityName, VillageQuality>> = {
     fullShadows: false,
     shadowSize: 1024,
     particles: 0.3,
+    mirror: { ratio: 0, every: 1 },
   },
 };

@@ -1,8 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shakeAt } from '../src/game/cameraRig.js';
-import { clearChapter, enterVillage, loadChapter, parseChapter } from '../src/game/chapter.js';
+import {
+  clearChapter,
+  enterVillage,
+  loadChapter,
+  parseChapter,
+} from '../src/game/chapter.js';
 import { loadStory, newStory, parseStory } from '../src/game/story/state.js';
-import { loadGates, loadVillage, saveVillage, START } from '../src/game/village/save.js';
+import {
+  arriveInVillage,
+  clearVillage,
+  loadDawn,
+  loadGates,
+  loadVillage,
+  saveVillage,
+  START,
+  VILLAGE_SAVE,
+} from '../src/game/village/save.js';
 import { chooseWorld } from '../src/game/worlds.js';
 
 const saved = new Map<string, string>();
@@ -42,7 +56,12 @@ describe('przejście do rozdziału 2', () => {
   });
 
   it('Pix staje przy szafie ze swoimi rzeczami, a furtki i zapis rozdziału 1 zostają', () => {
-    const story = JSON.stringify({ ...newStory(), returned: true, bits: 77, batteries: 2 });
+    const story = JSON.stringify({
+      ...newStory(),
+      returned: true,
+      bits: 77,
+      batteries: 2,
+    });
     saved.set('kernel-3d-save', story);
     saveVillage({ pix: { x: 1, z: 2, yaw: 3 }, furtki: { brama: true } });
     enterVillage();
@@ -55,7 +74,37 @@ describe('przejście do rozdziału 2', () => {
   it('starszy zapis bez pola escaped wczytuje się i czeka na przejście', () => {
     const old: Record<string, unknown> = { ...newStory(), returned: true };
     delete old['escaped'];
-    expect(parseStory(JSON.stringify(old))).toMatchObject({ returned: true, escaped: false });
+    expect(parseStory(JSON.stringify(old))).toMatchObject({
+      returned: true,
+      escaped: false,
+    });
+  });
+
+  it('pierwsze wejście do wsi zaczyna wschód, a powrót z Kosza go nie powtarza', () => {
+    expect(loadDawn()).toMatchObject({ isStarted: false, isCompleted: true });
+    arriveInVillage();
+    expect(loadDawn()).toEqual({ isStarted: true, isCompleted: false, elapsed: 0 });
+    const place = { pix: { x: 1, z: 2, yaw: 3 }, furtki: {} };
+    saveVillage(place, { isStarted: true, isCompleted: false, elapsed: 41.2 });
+    // Zwykły zapis i ponowne wejście zostawiają zapamiętaną chwilę.
+    saveVillage(place);
+    arriveInVillage();
+    expect(loadDawn()).toEqual({ isStarted: true, isCompleted: false, elapsed: 41.2 });
+    saveVillage(place, { isStarted: true, isCompleted: true, elapsed: 120 });
+    arriveInVillage();
+    expect(loadDawn().isCompleted).toBe(true);
+    clearVillage();
+    arriveInVillage();
+    expect(loadDawn()).toEqual({ isStarted: true, isCompleted: false, elapsed: 0 });
+  });
+
+  it('stary zapis wsi ma od razu zwykły czas i nie traci swoich pól', () => {
+    const old = { pix: { x: 4, z: 5, yaw: 0 }, furtki: { brama: true } };
+    saved.set(VILLAGE_SAVE, JSON.stringify(old));
+    expect(loadDawn().isCompleted).toBe(true);
+    arriveInVillage();
+    expect(loadDawn().isCompleted).toBe(true);
+    expect(loadGates()).toEqual(old.furtki);
   });
 
   it('wstrząs mieści się w zakresie od −1 do 1', () => {

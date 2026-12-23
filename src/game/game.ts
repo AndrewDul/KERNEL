@@ -47,9 +47,9 @@ import { Navigator } from './navigator.js';
 import { Pathfinder } from './pathfinder.js';
 import { CONTAINER, MOL } from './population.config.js';
 import { Population, resolvePlacement } from './population.js';
-import { createPostProcessing } from './postprocess.js';
+import { createPostProcessing, type PostProcessing } from './postprocess.js';
 import { RestoreContainer } from './props/restoreContainer.js';
-import type { Quality } from './quality.js';
+import type { Detail, Quality } from './quality.js';
 import { Rain } from './rain.js';
 import { Reflections } from './reflections.js';
 import { Rebirth } from './rebirth/rebirth.js';
@@ -101,12 +101,21 @@ const EDGE_CELLS = 2;
 /** Przejście do wsi w sekundach: kiedy ekran gaśnie i kiedy wczytuje się wieś. */
 const DEPARTURE = { dark: 3, end: 3.7 } as const;
 
+/** Stan obrazu dla panelu diagnostycznego. */
+export interface Inspection {
+  scene: Scene;
+  postProcessing: PostProcessing;
+  /** Używane warianty modeli. */
+  lod: () => string;
+}
+
 export interface Game {
+  readonly inspect: () => Inspection;
   update: (elapsed: number) => void;
   /** Wstrzymuje świat pod pełnoekranowym interfejsem. Wznawia go następne `update`. */
   pause: () => void;
   /** Wyłącza najdroższe efekty, gdy karta graficzna nie nadąża. */
-  setLight: (isLight: boolean) => void;
+  setDetail: (detail: Detail) => void;
   toggleRun: () => void;
   dash: () => void;
   /** Leczy Pixa baterią z ekwipunku. */
@@ -956,9 +965,10 @@ export async function createGame(
           health.useBattery();
         }
       },
-      setLight: (isLight) => {
-        postProcessing.setLight(isLight);
-        reflections.isLight = isLight;
+      inspect: () => ({ scene, postProcessing, lod: () => 'sterty wg odległości' }),
+      setDetail: (detail) => {
+        postProcessing.setDetail(detail);
+        reflections.isLight = detail === 'light';
       },
       resetCamera,
       save: () => {

@@ -265,16 +265,16 @@ def paint(name):
     elif name == 'elder':
         def dress(c, r, items):
             for o in on_lines(items, r, 9):
-                for _ in range(46):
+                for _ in range(24):
                     p = o + r.normal(0, 34, 2) * [1, .7]
                     if p.min() > 20 and p.max() < N - 20:
-                        c.disc(p, r.uniform(7, 11), (.88, .86, .7), .4, .7)
+                        c.disc(p, r.uniform(7, 11), (.7, .7, .52), .4, .7)
         spray(c, r, serrated(oval(.24, .42), 10, .08), [(.2, .37, .1), (.3, .47, .13)], 94, (.34, .3, .2), 6, 0, 1., dress)
     elif name == 'vine':
         spray(c, r, lambda t: heart(.5)(t) * (.72 + .3 * np.abs(np.cos(t * 7.5))), [(.24, .42, .1), (.31, .5, .13), (.38, .55, .16)], 150, (.34, .24, .14), 5, .1)
     elif name == 'blossom':
         spray(c, r, serrated(heart(.44), 11, .1), [(.3, .48, .11), (.36, .54, .13), (.42, .6, .16)], 102, brown, 6, .05, .95,
-              flowers((.92, .86, .52), (.86, .66, .2), 30, 26))
+              flowers((.76, .74, .42), (.72, .58, .2), 16, 24))
     elif name == 'nettle':
         line = curve((N * .5, N * .99), (N * .5, N * .06), .02, 20)
         c.stick(line, 12, 5, (.3, .36, .14))

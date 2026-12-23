@@ -6,6 +6,7 @@ import type { Scene } from '@babylonjs/core/scene.js';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { shapeOnly } from './glb.js';
 import type { BinLayout } from './layout.js';
+import type { ClipInfo } from './npc/characters/storyCharacter.js';
 import type { ScrapZone } from './scrap/zones.js';
 import THE_BIN_FILES from './theBinFiles.json';
 
@@ -49,6 +50,18 @@ const FILE_SIZES = {
   'Medusa_LOD1.glb': 8.9,
   'Medusa_LOD2.glb': 3.1,
   'ui/HoloEmitter.glb': 0.77,
+  'characters/Echo.glb': 4,
+  'characters/Echo_LOD1.glb': 1.6,
+  'characters/Echo_LOD2.glb': 0.4,
+  'characters/Echo_Clips.glb': 0.7,
+  'characters/Merchant.glb': 4,
+  'characters/Merchant_LOD1.glb': 1.6,
+  'characters/Merchant_LOD2.glb': 0.4,
+  'characters/Merchant_Clips.glb': 0.7,
+  'characters/Innkeeper.glb': 3.8,
+  'characters/Innkeeper_LOD1.glb': 1.7,
+  'characters/Innkeeper_LOD2.glb': 0.45,
+  'characters/Innkeeper_Clips.glb': 0.75,
   ...THE_BIN_FILES,
 } as const;
 
@@ -219,6 +232,16 @@ export async function loadLayout(): Promise<BinLayout> {
 /** Strefy Z01–Z17: ułożenie elementów stert i ich bryły kolizji. */
 export async function loadZones(): Promise<ScrapZone[]> {
   return (await loadJson('the-bin/zones.json')) as ScrapZone[];
+}
+
+/** Opis ruchów postaci: pętle, znaczniki, emocje i rekwizyty. */
+export async function loadCharacterClips(
+  model: string,
+): Promise<Readonly<Record<string, ClipInfo>>> {
+  const file = (await loadJson(`characters/${model}.json`)) as {
+    clips: Record<string, ClipInfo>;
+  };
+  return file.clips;
 }
 
 async function loadJson(file: string): Promise<unknown> {

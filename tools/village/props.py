@@ -398,13 +398,15 @@ def paving(kind):
     """Kamień ścieżki w kształcie układu scalonego: miedziane nóżki, a czasem świecąca kropka."""
     def build(level):
         m = Model(f'godnik_{kind}', level)
-        w, d = ((.62, .46), (.5, .46), (.7, .46))[kind]
-        plates(m, [(0, -.05, 0)], (1, 0, 0), (0, 0, -1), (0, 1, 0), w, d, .1, 'chip', edge=lin(.1, .105, .115), tint=2.35 + .15 * kind, taper=.96, flat=level == 2)
-        n = (6, 5, 7)[kind] if level == 0 else 1
+        w, d = ((.62, .46), (.5, .46), (.7, .46), (.56, .46), (.66, .45))[kind]
+        # Dwa ostatnie rodzaje są starsze: wytarte i brunatne od ziemi.
+        tone = ((2.2, 2.2, 2.2), (2.3, 2.3, 2.35), (2.5, 2.5, 2.5), (2.35, 2.15, 1.85), (1.95, 1.9, 1.75))[kind]
+        plates(m, [(0, -.05, 0)], (1, 0, 0), (0, 0, -1), (0, 1, 0), w, d, .1, 'chip', edge=lin(.1, .105, .115), tint=np.array(tone), taper=.93, flat=level == 2)
+        n = (6, 5, 7, 5, 6)[kind] if level == 0 else 1
         if level < 2:
             for s in (-1, 1):
                 o = [((k + .5) / n * w * .9 - w * .45, .022, s * (d / 2 + .03)) for k in range(n)]
-                slabs(m, np.array(o), np.array([1., 0, 0]), unit(np.array([0, .35 * s, -1.])), .045 if n > 1 else w * .8, .09, CHROME, CU)
+                slabs(m, np.array(o), np.array([1., 0, 0]), unit(np.array([0, .35 * s, -1.])), .045 if n > 1 else w * .8, .09, CHROME, np.array(CU) * (.72 if level == 0 else .5))
         if kind == 1 and level < 2:
             m.box((w * .28, .05, -d * .26), (.05, .02, .05), GLOW, 0, tint=np.array(TEAL) * .7)
         m.data.update(radius=.5, height=.1, small=True)
@@ -413,7 +415,7 @@ def paving(kind):
 
 
 MODELS = dict(plot_zerdzie=rails, plot_sztachety=pickets, plot_niski=lambda level: pickets(level, True), murek=wall_stones, furtka=gate, ul=hive, donica=pot, beczka=barrel,
-              drewno=firewood, kosz=basket, latarnia=lamp_post, slup=pole, gniazdo=nest, tyczki=tripod, pompa=pump, deski=oar_rack, pranie=laundry, kursor=cursor, bela=bale, godnik_0=paving(0), godnik_1=paving(1), godnik_2=paving(2))
+              drewno=firewood, kosz=basket, latarnia=lamp_post, slup=pole, gniazdo=nest, tyczki=tripod, pompa=pump, deski=oar_rack, pranie=laundry, kursor=cursor, bela=bale, godnik_0=paving(0), godnik_1=paving(1), godnik_2=paving(2), godnik_3=paving(3), godnik_4=paving(4))
 
 if __name__ == '__main__':
     from structures import export

@@ -10,17 +10,17 @@ import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import type { SubMesh } from '@babylonjs/core/Meshes/subMesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import type { Climate } from './climate.js';
+import { bindClimate, bindMaps, CLIMATE_SAMPLERS, CLIMATE_UNIFORMS } from './climateUniforms.js';
 import {
   COMMON,
   FINISH,
   FRAGMENT_COMMON,
   FRAGMENTS,
+  LAMPLIGHT,
   SUNLIGHT,
   VERTICES,
   type VillageKind,
 } from './villageShader.js';
-
-const UNIFORMS = ['vScene', 'vFocus', 'vHero', 'vHouseArea', 'vHouseLevel'];
 
 /** Tekstury materiału według nazwy w shaderze. */
 export type Samplers = Readonly<Record<string, BaseTexture>>;
@@ -86,11 +86,11 @@ class VillagePlugin extends MaterialPluginBase {
   }
 
   override getSamplers(samplers: string[]): void {
-    samplers.push(...Object.keys(this.#look.samplers));
+    samplers.push(...Object.keys(this.#look.samplers), ...CLIMATE_SAMPLERS);
   }
 
   override getUniforms(): { externalUniforms: string[] } {
-    return { externalUniforms: UNIFORMS };
+    return { externalUniforms: [...CLIMATE_UNIFORMS] };
   }
 
   override bindForSubMesh(
@@ -106,6 +106,7 @@ class VillagePlugin extends MaterialPluginBase {
     for (const [name, texture] of Object.entries(this.#look.samplers)) {
       effect.setTexture(name, texture);
     }
+    bindMaps(effect, this.#climate);
     const frame = scene.getFrameId();
     if (SENT.get(effect) === frame) {
       return;
@@ -133,19 +134,10 @@ class VillagePlugin extends MaterialPluginBase {
       '!vec3 baseColor=surfaceAlbedo;reflectivityOutParams':
         'vec3 baseColor=surfaceAlbedo;aoOut.ambientOcclusionColor=vec3(vAo);vec4 vOwnReflectivity=vec4(vMetal,vRough,vReflectivityColor.ba);reflectivityOutParams',
       '!reflectivityBlock\\(\\s*vReflectivityColor': 'reflectivityBlock(vOwnReflectivity',
-      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: light + SUNLIGHT,
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: light + SUNLIGHT + LAMPLIGHT,
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: FINISH,
     };
   }
-}
-
-export function bindClimate(effect: Effect, climate: Climate): void {
-  const { focus, hero } = climate;
-  effect.setFloat4('vScene', climate.time, climate.wind, climate.viewWidth, climate.heroFloor);
-  effect.setVector3('vFocus', focus);
-  effect.setFloat4('vHero', hero.x, hero.y, hero.z, climate.heroRadius);
-  effect.setFloatArray4('vHouseArea', climate.houseAreas);
-  effect.setFloatArray4('vHouseLevel', climate.houseLevels);
 }
 
 export function createVillageMaterial(
@@ -163,6 +155,8 @@ export function createVillageMaterial(
   material.backFaceCulling = look.kind === 'terrain' || look.kind === 'solid';
   // Rozproszone światło nieba liczy się w pikselach, bo normalne zmieniają się dopiero tam.
   material.forceIrradianceInFragment = true;
+  // Połysk na drobnych krawędziach nie iskrzy, bo szorstkość rośnie z krzywizną.
+  material.enableSpecularAntiAliasing = true;
   new VillagePlugin(material, look, climate);
   return material;
 }

@@ -249,7 +249,7 @@ export const en = {
   'map.cabinet': 'Connection cabinet',
   'map.linden': 'Linden tree',
   'map.well': 'Well',
-  'map.inn': 'Inn',
+  'map.inn': 'The Hub Inn',
   'map.shop': 'Szóstka’s shop',
   'map.bakery': 'Bakery',
   'map.mill': 'Water mill',
@@ -294,6 +294,9 @@ export const en = {
   'quest.fileDesc': 'Recover the data on the old computer.',
   'inv.bitsCount': '{n} Bits',
   'settings.motion': 'Reduce motion',
+  'settings.dynamic': 'Dynamic resolution',
+  'settings.dynamicNote':
+    'When frames run slow, the game lowers image sharpness. Turn off to always keep the full image.',
   'credits.ceo': 'Founder & CEO',
   'credits.gameDirector': 'Game Director',
   'credits.creativeDirector': 'Creative Director',

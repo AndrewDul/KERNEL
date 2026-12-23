@@ -192,20 +192,40 @@ it('rozdzielczość spada przy niskiej płynności i wraca, gdy jest zapas', () 
       governor.update(1 / fps);
     }
   };
-  run(30, 3.2);
+  run(30, 7);
   expect(governor.scale).toBeLessThan(1);
-  run(60, 60);
+  run(60, 90);
   expect(governor.scale).toBe(1);
 });
 
 it('najdroższe efekty wyłączają się dopiero, gdy brakuje płynności', () => {
   const governor = new ResolutionGovernor(60);
-  expect(governor.isLight).toBe(false);
-  for (let i = 0; i < 30 * 4; i++) {
-    governor.update(1 / 30);
+  expect(governor.detail).toBe('full');
+  const slow = (seconds: number): void => {
+    for (let i = 0; i < 45 * seconds; i++) {
+      governor.update(1 / 45);
+    }
+  };
+  // Wczytywanie okolicy po starcie się nie liczy.
+  slow(2.9);
+  expect(governor.detail).toBe('full');
+  slow(3.6);
+  // Najpierw znika okluzja, a obraz zostaje w pełnej rozdzielczości.
+  expect(governor.detail).toBe('clean');
+  expect(governor.scale).toBe(1);
+  slow(20);
+  expect(governor.detail).toBe('light');
+  expect(new ResolutionGovernor(60, governor.step).detail).toBe('light');
+});
+
+it('wyłączona dynamiczna rozdzielczość zostawia pełny obraz', () => {
+  const governor = new ResolutionGovernor(60, 4);
+  governor.isOn = false;
+  for (let i = 0; i < 20 * 15; i++) {
+    expect(governor.update(1 / 20)).toBe(false);
   }
-  expect(governor.isLight).toBe(true);
-  expect(new ResolutionGovernor(60, governor.step).isLight).toBe(true);
+  expect(governor.scale).toBe(1);
+  expect(governor.detail).toBe('full');
 });
 
 it('kliknięcie w pobliżu wybiera najbliższy obiekt interaktywny', () => {

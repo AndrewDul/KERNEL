@@ -1,4 +1,5 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
 import { GAME_SCALE } from '../gameScale.js';
@@ -38,6 +39,12 @@ const LOOK = { angle: 0.7, rate: 1.6 } as const;
 /** Mól we wsi. Trzyma się blisko Pixa i nie zastawia mu drogi. */
 export class Companion {
   readonly casters: AbstractMesh[] = [];
+
+  /** Położenie stóp Móla. */
+  get position(): Vector3 {
+    return this.#model.node.position;
+  }
+
   readonly stroller: Stroller;
   readonly #model: Model;
   readonly #gait: MolGait;

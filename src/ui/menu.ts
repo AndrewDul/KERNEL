@@ -1,4 +1,4 @@
-import type { QualityName } from '../game/quality.js';
+import { loadDynamic, type QualityName } from '../game/quality.js';
 import { language, onLanguageChange, setLanguage, t, type TextKey } from '../i18n/index.js';
 import { button, create, moveFocus, setText } from './dom.js';
 import { addArrowKeys, holoButton, INK, setHoloText } from './holo.js';
@@ -10,6 +10,7 @@ export interface MenuActions {
   play: () => void;
   newGame: () => void;
   setQuality: (name: QualityName) => void;
+  setDynamic: (isOn: boolean) => void;
   setArrow: (isOn: boolean) => void;
   /** Widok albo zestaw napisów się zmienił. */
   onChange: () => void;
@@ -225,6 +226,14 @@ export class Menu {
         ),
       ),
       setText(create('p', 'pane-note'), 'settings.qualityNote'),
+      setting(
+        'settings.dynamic',
+        onOff(loadDynamic(), (isOn) => {
+          this.#actions.setDynamic(isOn);
+          redraw();
+        }),
+      ),
+      setText(create('p', 'pane-note'), 'settings.dynamicNote'),
       setting(
         'settings.motion',
         onOff(motion.isReduced, (isOn) => {

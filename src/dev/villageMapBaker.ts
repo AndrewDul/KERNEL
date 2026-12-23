@@ -17,6 +17,7 @@ import type { DayLight } from '../game/village/dayLight.js';
 import type { Flora } from '../game/village/flora.js';
 import type { Gates } from '../game/village/gates.js';
 import type { Instances } from '../game/village/instances.js';
+import type { Lamps } from '../game/village/lamps.js';
 import type { SectorManager } from '../game/village/sectors.js';
 import type { VillageGrid } from '../game/village/villageGrid.js';
 import { ELEVATION_SIN } from '../game/view.js';
@@ -40,6 +41,7 @@ export interface BakeVillage {
   gates: Gates;
   boat: Boat;
   grid: VillageGrid;
+  lamps: Lamps;
 }
 
 const SHEET = MAP_SHEETS['pierwszy-oddech'];
@@ -48,6 +50,7 @@ const DENSITY = 12;
 const CAMERA_DISTANCE = 220;
 const SUN = { half: 150, distance: 200 } as const;
 const NOWHERE = 900;
+const MAP_HOUR = 15;
 
 export async function bakeVillageMap(parts: BakeVillage): Promise<Record<string, Blob>> {
   const { scene, grid, climate } = parts;
@@ -58,6 +61,9 @@ export async function bakeVillageMap(parts: BakeVillage): Promise<Record<string,
   }
   // Pętla gry przestawiałaby kamerę między klatkami. Po zapisie trzeba odświeżyć stronę.
   engine.stopRenderLoop();
+  // Mapa pokazuje wieś zawsze w tym samym świetle letniego popołudnia.
+  climate.setHour(MAP_HOUR);
+  parts.lamps.update(climate.sky);
   scene.clearColor = new Color4(0, 0, 0, 1);
   for (const pipeline of scene.postProcessRenderPipelineManager.supportedPipelines) {
     if (pipeline instanceof DefaultRenderingPipeline) {
@@ -256,16 +262,18 @@ async function aim(parts: BakeVillage): Promise<void> {
   });
   climate.focus.copyFrom(center);
   climate.hero.set(NOWHERE, 0, NOWHERE);
+  climate.friend.set(NOWHERE, 0, NOWHERE);
   climate.viewWidth = width;
+  climate.setPixelSize(MAP_PIXEL);
   await sectors.update(view);
-  buildings.update(1, climate.hero, view);
-  instances.update(view);
+  buildings.update(1, climate.hero, view, climate.shade);
+  instances.update(1, view, climate.pixelSize, climate.shade);
   gates.update(0, view);
   boat.update(climate, view);
-  flora.update(view);
-  light.update(view);
+  flora.update(view, climate);
+  light.update(view, climate.sky);
   await pause(400);
-  instances.update(view);
+  instances.update(1, view, climate.pixelSize, climate.shade);
   const sun = scene.getLightByName('słońce');
   if (sun instanceof DirectionalLight) {
     sun.orthoLeft = sun.orthoBottom = -SUN.half;
@@ -275,6 +283,9 @@ async function aim(parts: BakeVillage): Promise<void> {
     sun.getShadowGenerator()?.getShadowMap()?.resetRefreshCounter();
   }
 }
+
+/** Mapa pokazuje spokojne, dalekie warianty. */
+const MAP_PIXEL = 0.03;
 
 function pause(milliseconds: number): Promise<void> {
   return new Promise((resolve) => {

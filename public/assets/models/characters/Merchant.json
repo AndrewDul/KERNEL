@@ -1,0 +1,433 @@
+{
+ "height": 0.995,
+ "clips": {
+  "Merchant_Idle": {
+   "loop": true,
+   "duration": 6.0,
+   "emotion": "Neutral"
+  },
+  "Merchant_Idle_TailSwing": {
+   "loop": false,
+   "duration": 5.0,
+   "emotion": "Neutral"
+  },
+  "Merchant_Idle_EarTwitch": {
+   "loop": false,
+   "duration": 3.4,
+   "emotion": "Curious"
+  },
+  "Merchant_Idle_LookAround": {
+   "loop": false,
+   "duration": 5.6,
+   "emotion": "Curious"
+  },
+  "Merchant_Walk": {
+   "loop": true,
+   "duration": 0.8333,
+   "emotion": "Neutral",
+   "speed": 0.504
+  },
+  "Merchant_TurnLeft": {
+   "loop": false,
+   "duration": 1.2,
+   "emotion": "Neutral",
+   "turn": 90
+  },
+  "Merchant_TurnRight": {
+   "loop": false,
+   "duration": 1.2,
+   "emotion": "Neutral",
+   "turn": -90
+  },
+  "Merchant_Greet": {
+   "loop": false,
+   "duration": 2.8,
+   "emotion": "Excited",
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.35,
+     "Happy"
+    ],
+    [
+     1.25,
+     "Wink"
+    ],
+    [
+     1.75,
+     "Happy"
+    ],
+    [
+     2.8,
+     "Neutral"
+    ]
+   ]
+  },
+  "Merchant_Talk": {
+   "loop": true,
+   "duration": 4.8,
+   "emotion": "Talking"
+  },
+  "Merchant_Listen": {
+   "loop": true,
+   "duration": 4.0,
+   "emotion": "Listening"
+  },
+  "Merchant_Smile": {
+   "loop": false,
+   "duration": 2.4,
+   "emotion": "Happy",
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.4,
+     "Happy"
+    ],
+    [
+     1.9,
+     "Happy"
+    ],
+    [
+     2.4,
+     "Neutral"
+    ]
+   ]
+  },
+  "Merchant_Wink": {
+   "loop": false,
+   "duration": 1.6,
+   "emotion": "Happy",
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.28,
+     "Happy"
+    ],
+    [
+     0.45,
+     "Wink"
+    ],
+    [
+     0.85,
+     "Wink"
+    ],
+    [
+     1.1,
+     "Happy"
+    ],
+    [
+     1.6,
+     "Neutral"
+    ]
+   ]
+  },
+  "Merchant_Laugh": {
+   "loop": false,
+   "duration": 3.2,
+   "emotion": "Excited",
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.3,
+     "Laughing"
+    ],
+    [
+     2.4,
+     "Laughing"
+    ],
+    [
+     2.8,
+     "Happy"
+    ],
+    [
+     3.2,
+     "Neutral"
+    ]
+   ]
+  },
+  "Merchant_Think": {
+   "loop": true,
+   "duration": 4.8,
+   "emotion": "Thinking"
+  },
+  "Merchant_Suspicious": {
+   "loop": true,
+   "duration": 3.6,
+   "emotion": "Suspicious"
+  },
+  "Merchant_Annoyed": {
+   "loop": true,
+   "duration": 3.2,
+   "emotion": "Annoyed"
+  },
+  "Merchant_Surprised": {
+   "loop": false,
+   "duration": 2.0,
+   "emotion": "Surprised"
+  },
+  "Merchant_HandsOnHips": {
+   "loop": true,
+   "duration": 4.0,
+   "emotion": "Neutral"
+  },
+  "Merchant_ShowItem": {
+   "loop": false,
+   "duration": 3.4,
+   "emotion": "Happy",
+   "hand": "R",
+   "markers": [
+    [
+     0.55,
+     "item_show"
+    ],
+    [
+     2.75,
+     "item_hide"
+    ]
+   ],
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.5,
+     "Happy"
+    ],
+    [
+     1.5,
+     "Wink"
+    ],
+    [
+     1.95,
+     "Happy"
+    ],
+    [
+     3.4,
+     "Neutral"
+    ]
+   ]
+  },
+  "Merchant_OfferItem": {
+   "loop": false,
+   "duration": 2.8,
+   "emotion": "Happy",
+   "hand": "R",
+   "markers": [
+    [
+     0.05,
+     "item_show"
+    ],
+    [
+     1.5,
+     "item_give"
+    ]
+   ]
+  },
+  "Merchant_ReceiveItem": {
+   "loop": false,
+   "duration": 2.8,
+   "emotion": "Curious",
+   "hand": "R",
+   "markers": [
+    [
+     1.0,
+     "item_take"
+    ],
+    [
+     2.3,
+     "item_hide"
+    ]
+   ]
+  },
+  "Merchant_InspectItem": {
+   "loop": false,
+   "duration": 4.0,
+   "emotion": "Thinking",
+   "hand": "R",
+   "markers": [
+    [
+     0.05,
+     "item_show"
+    ],
+    [
+     3.7,
+     "item_hide"
+    ]
+   ],
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.6,
+     "Suspicious"
+    ],
+    [
+     2.6,
+     "Suspicious"
+    ],
+    [
+     3.0,
+     "Happy"
+    ],
+    [
+     4.0,
+     "Neutral"
+    ]
+   ]
+  },
+  "Merchant_CountBits": {
+   "loop": true,
+   "duration": 3.6,
+   "emotion": "Thinking",
+   "hand": "L",
+   "markers": [
+    [
+     0.0,
+     "item_show"
+    ],
+    [
+     0.45,
+     "count"
+    ],
+    [
+     1.05,
+     "count"
+    ],
+    [
+     1.65,
+     "count"
+    ],
+    [
+     2.25,
+     "count"
+    ],
+    [
+     2.85,
+     "count"
+    ]
+   ]
+  },
+  "Merchant_ReceiveBits": {
+   "loop": false,
+   "duration": 2.6,
+   "emotion": "Excited",
+   "hand": "R",
+   "markers": [
+    [
+     0.8,
+     "bits_take"
+    ],
+    [
+     1.9,
+     "bits_hide"
+    ]
+   ],
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.7,
+     "Excited"
+    ],
+    [
+     2.0,
+     "Happy"
+    ],
+    [
+     2.6,
+     "Neutral"
+    ]
+   ]
+  },
+  "Merchant_RejectOffer": {
+   "loop": false,
+   "duration": 2.6,
+   "emotion": "Annoyed",
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.3,
+     "Annoyed"
+    ],
+    [
+     2.0,
+     "Annoyed"
+    ],
+    [
+     2.6,
+     "Neutral"
+    ]
+   ]
+  },
+  "Merchant_AcceptOffer": {
+   "loop": false,
+   "duration": 2.4,
+   "emotion": "Happy",
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.3,
+     "Happy"
+    ],
+    [
+     0.95,
+     "Wink"
+    ],
+    [
+     1.35,
+     "Happy"
+    ],
+    [
+     2.4,
+     "Neutral"
+    ]
+   ]
+  },
+  "Merchant_WaveGoodbye": {
+   "loop": false,
+   "duration": 2.8,
+   "emotion": "Happy",
+   "face": [
+    [
+     0,
+     "Neutral"
+    ],
+    [
+     0.4,
+     "Happy"
+    ],
+    [
+     2.3,
+     "Happy"
+    ],
+    [
+     2.8,
+     "Neutral"
+    ]
+   ]
+  }
+ }
+}

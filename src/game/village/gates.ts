@@ -21,7 +21,7 @@ const SWING_TIME = 0.9;
 const REACH = 2.2;
 /** Odstęp, przy którym zamykające się skrzydło nie uderzy Pixa. */
 const SAFE = 0.72;
-const FAR_ZOOM = 21;
+const FAR_ZOOM = 26;
 
 /** Miejsce skrzydła na mapie ruchu przy otwarciu od 0 do 1. */
 export function leafBox(plan: Pick<GatePlan, 'x' | 'z' | 'yaw'>, open: number): BoxFootprint {
