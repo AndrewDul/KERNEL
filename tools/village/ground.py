@@ -11,7 +11,7 @@ import pack
 from plan import SECTOR, STREAM, WATER, WORLD
 from terrain import CELL, FINE, axis, noise
 
-FIRST, LAST = -1, 3
+FIRST, LAST = -1, 4
 
 
 def flow_field():
@@ -35,9 +35,12 @@ def flow_field():
 
 def sector_arrays(t, c, r, flow):
     n = int(SECTOR / CELL)
+    # Sektory za krawędzią świata powtarzają jego ostatni wiersz: to tylko dalsza woda na horyzoncie.
+    f, grow = int(CELL / FINE), n + 1
+    t = {k: np.pad(t[k], [(0, grow * q)] * 2 + [(0, 0)] * (t[k].ndim - 2), 'edge') if grow else t[k] for k, q in (('height', 1), ('splat', f))}
+    flow = [np.pad(a, (0, grow), 'edge') for a in flow]
     x0, z0 = int((c * SECTOR - 96 + WORLD) / CELL), int((r * SECTOR - 96 + WORLD) / CELL)
     h = np.pad(t['height'], 1, 'edge')[z0:z0 + n + 3, x0:x0 + n + 3]
-    f = int(CELL / FINE)
     s = t['splat'][z0 * f:(z0 + n) * f + 1, x0 * f:(x0 + n) * f + 1][::f, ::f]
     fx, fz, foam = (a[z0:z0 + n + 1, x0:x0 + n + 1] for a in flow)
     w = np.stack([fx * 127 + 128, fz * 127 + 128, foam * 255], -1).clip(0, 255).astype('u1')

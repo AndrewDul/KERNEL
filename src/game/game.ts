@@ -1,9 +1,14 @@
+import type { PadActions, PanelActions, PanelView, StagePad } from '../ui/villagePanel.js';
+import { PixBody } from './pixBody.js';
+import { loadLife } from './village/save.js';
+import type { FreeArea } from './framing.js';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { Vector3, type Quaternion } from '@babylonjs/core/Maths/math.vector.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { Atmosphere } from './atmosphere.js';
+import { Reflexes } from './animation/reflexes.js';
 import { Director } from './animation/director.js';
 import { stepTo, type Puppet } from './animation/script.js';
 import { BitField } from './bits/bitField.js';
@@ -30,6 +35,11 @@ import { Interactions, type Interactable } from './interactions.js';
 import { isInsideCave, readCaves, readLocalLights } from './layout.js';
 import { Lighting } from './lighting.js';
 import { warmUp } from './warmUp.js';
+import { intoHall, WING_CAVES, WING_LIGHTS } from './office/wing.js';
+import { OfficeWing } from './office/officeWing.js';
+import { chargerStructure } from './story/chargeStation.js';
+import { hallStructure, officeStructure } from './office/officeRoom.js';
+import { OfficeQuest, type ScanScreen } from './story/officeQuest.js';
 import {
   createWalker,
   PIX_GAIT,
@@ -40,6 +50,7 @@ import {
   shortestAngle,
   stepWalker,
   WALK_SPEED,
+  type Obstacle,
   type Vec2,
 } from './movement.js';
 import type { NavGrid } from './navGrid.js';
@@ -59,19 +70,29 @@ import { PrinterQuest } from './story/printerQuest.js';
 import { addCaseCollision, QuestProps } from './story/questProps.js';
 import { launch } from '../launch.js';
 import { isMotionReduced } from '../ui/motion.js';
-import { flat } from './home/gestures.js';
+import { flat, PIX_BODY } from './home/gestures.js';
 import { enterVillage } from './chapter.js';
 import type { StoryState } from './story/state.js';
 import { Story } from './story/story.js';
 import { StoryProps } from './story/storyProps.js';
-import type { StoryUi } from './story/storyUi.js';
+import type { CardScreen, StoryUi } from './story/storyUi.js';
 import type { SurfaceMap } from './surfaceMap.js';
 import { TargetMarker } from './targetMarker.js';
 import { InteractionTiles, NO_TILES, type TileView } from './tiles.js';
 import { floorHalfDepth, planeOffset } from './view.js';
 import { BinWorld, createNavGrid } from './world.js';
 import type { PixActivity } from '../ui/avatarClips.js';
-import type { GoalMark } from '../ui/hud.js';
+import type { BagActions } from '../ui/inventoryView.js';
+import { BinLife } from './bin/binLife.js';
+import { handsBusy } from './items/bag.js';
+import type { ArcadeScreen } from './arcade/arcade.js';
+import { arcadeStructure } from './arcade/cabinet.js';
+import { carryGait } from './salvage/carry.js';
+import type { WorkScreen } from './salvage/bench.js';
+import type { SalvageLibrary } from './salvage/library.js';
+import type { DocId } from './story/arc.js';
+import type { AlertState, GoalMark, ToolState } from '../ui/hud.js';
+import type { SpotQuest } from './story/quests.js';
 import type { MapPlaces, MapState } from '../ui/map/mapState.js';
 
 /** Punkt, na który patrzy kamera, jest na wysokości tułowia. */
@@ -120,6 +141,10 @@ export interface Game {
   dash: () => void;
   /** Leczy Pixa baterią z ekwipunku. */
   useBattery: () => void;
+  /** EMP w dłoni Pixa i sowa. We wsi ich nie ma. */
+  useEmp?: () => void;
+  switchEmp?: () => void;
+  toggleOwl?: () => void;
   resetCamera: () => void;
   save: () => void;
   /** Wywoływane raz, gdy Pix właśnie przeszedł tu z poprzedniego rozdziału. */
@@ -128,7 +153,29 @@ export interface Game {
 }
 
 /** Część interfejsu, którą gra odświeża w każdej klatce. */
-export interface GameScreen extends StoryUi, HealthScreen {
+export interface GameScreen extends StoryUi, HealthScreen, WorkScreen, ArcadeScreen {
+  /** Czynności z plecaka wykonuje świat, bo zna miejsce Pixa. */
+  bag: BagActions;
+  openStash(): void;
+  /** Raport skanera w gabinecie. */
+  readonly scan: ScanScreen;
+  /** Ładowarka i modyfikacja Móla. */
+  readonly card: CardScreen;
+  /** Listy i minigry rozdziału 2. */
+  showPanel: (view: PanelView, actions: PanelActions) => void;
+  hidePanel: () => void;
+  /** Chowa zwykły HUD na czas scenki. */
+  setStage: (isOn: boolean) => void;
+  panelArea: () => FreeArea;
+  openPad: (actions: PadActions) => void;
+  closePad: () => void;
+  readonly pad: StagePad;
+  /** Wydruk w powiększeniu. */
+  showDoc(doc: DocId): Promise<void>;
+  /** Otwiera plecak, na przykład przy ladzie handlarki. */
+  openBag(): void;
+  useBattery(): void;
+  closePanels(): void;
   /** Komunikat i odświeżenie są wspólne dla fabuły i życia Pixa. */
   toast: StoryUi['toast'];
   refresh: StoryUi['refresh'];
@@ -136,13 +183,16 @@ export interface GameScreen extends StoryUi, HealthScreen {
   readonly isPlaying: boolean;
   readonly hasStarted: boolean;
   setRunning(isOn: boolean): void;
+  /** Ostrzeżenie o Medusach. */
+  setAlert(state: AlertState): void;
+  setTools(tools: ToolState): void;
   /** Sekundy do następnego zrywu. Zero oznacza, że można skoczyć. */
   setDashWait(seconds: number): void;
   setTiles(tiles: TileView): void;
   /** Podaje hologramowi w rogu ekranu, co Pix teraz robi. */
   setActivity(activity: PixActivity, elapsed: number): void;
   /** Cel misji głównej i osobno cel misji drukarki. Strzałka pokazuje ten śledzony. */
-  setGoal(goal: GoalMark | undefined, quest: GoalMark | undefined): void;
+  setGoal(goal: GoalMark | undefined, spots: Readonly<Partial<Record<SpotQuest, GoalMark>>>): void;
   /** Podaje raz stałe miejsca, które podpisuje duża mapa. */
   setPlaces(places: MapPlaces): void;
   setMap(state: MapState): void;
@@ -177,9 +227,10 @@ export async function createGame(
     collision.dispose();
     const models = await loading.all;
     const floorAt = (x: number, z: number): number => grid.floorHeight(x, z) ?? 0;
-    const caves = readCaves(layout);
+    const caves = [...readCaves(layout), ...WING_CAVES];
     const world = new BinWorld(models.map, models.mapCopies, caves);
     const surfaceHeight = (x: number, z: number): number => world.surface.height(x, z);
+    OfficeWing.shade(world, scene);
     const reflections = new Reflections(scene, quality);
     reflections.addMap(world.inView);
 
@@ -200,6 +251,8 @@ export async function createGame(
       {
         onCollisionChange: () => {
           pathfinder.refresh(container.shape.structure, CONTAINER_REFRESH);
+          // Mól też musi wiedzieć, że wejście jest już wolne.
+          population.refreshPaths(container.shape.structure, CONTAINER_REFRESH);
         },
         onLampsOn: (light) => {
           lighting.addSource(light);
@@ -220,6 +273,10 @@ export async function createGame(
       world.addSurface(mesh);
     }
     addCaseCollision(grid);
+    grid.addStructure(arcadeStructure());
+    grid.addStructure(officeStructure());
+    grid.addStructure(hallStructure());
+    grid.addStructure(chargerStructure());
     const questProps = new QuestProps(
       models.theBin,
       scene,
@@ -255,6 +312,8 @@ export async function createGame(
     const pathfinder = new Pathfinder(grid, mapSize);
     pathfinder.setObstacles(population.fixed);
     let moving = population.moving;
+    /** Sprzęt odłożony na ziemię, który trzeba obejść. */
+    let loose: readonly Obstacle[] = [];
     pathfinder.setMoving(moving);
     const navigator = new Navigator(pathfinder);
     const interactions = new Interactions();
@@ -273,6 +332,8 @@ export async function createGame(
     ]);
 
     const pix = new Character('Pix', models.pix, scene, () => atmosphere, GAME_SCALE.pix);
+    // Ciało zmienione w pracowni we wsi. Bez zmian niczego nie pobiera.
+    await new PixBody(pix, scene, () => atmosphere).apply(loadLife().body);
     const actors = [pix, population, container, desk, homeRoom, props, questProps, devices, bits];
     for (const { meshes } of actors) {
       lighting.addCharacter(meshes);
@@ -285,6 +346,9 @@ export async function createGame(
     const walker = createWalker(grid, start.x, start.z, start.yaw);
     const puppet: Puppet = { walker, lift: 0, pose: pix.pose };
     const director = new Director(puppet);
+    /** Dłoń nad głową w deszczu. Nie przerywa ruchu, a powtarza się rzadko. */
+    const reflexes = new Reflexes({ who: 'pix', puppet, body: PIX_BODY }, () => pix.parts);
+    let rainWait = 6;
     let previous = { ...walker };
     const focus = new Vector3(walker.x, walker.y + FOCUS_HEIGHT, walker.z);
     const aspect = (): number => engine.getRenderWidth() / engine.getRenderHeight();
@@ -309,6 +373,14 @@ export async function createGame(
     if (home === undefined) {
       throw new Error(`Mapa nie ma jaskini ${MOL.cave}.`);
     }
+    /** Kości szukane co klatkę przez rzeczy w dłoni i na plecach. */
+    const bones = new Map<string, ReturnType<typeof pix.find>>();
+    const findBone = (name: string): ReturnType<typeof pix.find> => {
+      if (!bones.has(name)) {
+        bones.set(name, pix.find(name));
+      }
+      return bones.get(name);
+    };
     const plug = pix.find('Socket_Plug_Tip');
     const plugBone = pix.find('Plug');
     if (plugBone === undefined) {
@@ -320,6 +392,21 @@ export async function createGame(
       rotation: plugBone.absoluteRotationQuaternion.clone(),
     });
     let plugPose = readPlug();
+    /** Moduł Przywróć w dłoniach postaci. */
+    const moduleProp = {
+      place: (point: Vector3, yaw: number, size: number): void => {
+        const { module } = container;
+        module.setParent(null);
+        module.rotationQuaternion = null;
+        module.rotation.set(0, yaw, 0);
+        module.position.copyFrom(point);
+        module.scaling.setAll(GAME_SCALE.restoreModule * Math.max(0.01, size));
+        module.setEnabled(size > 0);
+      },
+      hide: (): void => {
+        container.module.setEnabled(false);
+      },
+    };
     const homeLife = new HomeLife({
       scene,
       room: homeRoom,
@@ -336,20 +423,7 @@ export async function createGame(
       save: () => {
         story.save();
       },
-      module: {
-        place: (point, yaw, size) => {
-          const { module } = container;
-          module.setParent(null);
-          module.rotationQuaternion = null;
-          module.rotation.set(0, yaw, 0);
-          module.position.copyFrom(point);
-          module.scaling.setAll(GAME_SCALE.restoreModule * Math.max(0.01, size));
-          module.setEnabled(size > 0);
-        },
-        hide: () => {
-          container.module.setEnabled(false);
-        },
-      },
+      module: moduleProp,
       depart: () =>
         new Promise(() => {
           // Obietnica zostaje otwarta: wieś wczytuje się razem ze stroną.
@@ -359,6 +433,7 @@ export async function createGame(
       frame: (shot) => {
         rig.frame(shot);
       },
+      workshop: () => bin.openWorkshop(),
       refreshPaths: (center, radius) => {
         pathfinder.refresh(center, radius);
         population.refreshPaths(center, radius);
@@ -376,6 +451,8 @@ export async function createGame(
         home,
         plug: () => plug?.getAbsolutePosition().clone() ?? focus.clone(),
         panel: flat(homeRoom.get('panel').at(0, 0, 1.4)),
+        bench: flat(homeRoom.get('bench').at(0, 0, 1.4)),
+        arc: () => bin.arc,
         setLight: (light, isOn) => {
           if (isOn) {
             lighting.addSource(light);
@@ -389,6 +466,7 @@ export async function createGame(
         frame: (shot) => {
           rig.frame(shot);
         },
+        station: () => bin.station,
       },
       ui,
     );
@@ -412,7 +490,7 @@ export async function createGame(
       move: (place) => {
         Object.assign(walker, place, { y: floorAt(place.x, place.z) });
         story.arrive();
-        story.hideBlock();
+        bin.bringMolHome();
       },
       freeMol: () => {
         // Mól wstaje od mebla w przyspieszonym tempie, a na ciemnym ekranie tego nie widać.
@@ -436,7 +514,7 @@ export async function createGame(
         story.save();
       },
       fall: () => {
-        story.dropBlock();
+        bin.interrupt();
         return rebirth.fall();
       },
       rise: async (onWhole) => {
@@ -459,7 +537,7 @@ export async function createGame(
       }
     };
 
-    const printerQuest = new PrinterQuest({
+    const createPrinterQuest = (library: SalvageLibrary): PrinterQuest => new PrinterQuest({
       state,
       props: questProps,
       devices,
@@ -473,9 +551,22 @@ export async function createGame(
       frame: (shot) => {
         rig.frame(shot);
       },
+      look: (orbit) => {
+        rig.orbit = orbit;
+      },
       floorAt,
       learn: () => {
         story.learn();
+      },
+      actor: () => homeLife.actor,
+      library,
+      register: (meshes) => {
+        lighting.addCharacter(meshes);
+        reflections.addCharacter(meshes);
+      },
+      inkSpot: caves.find(({ id }) => id === 'C03')?.threshold ?? PLACES.suitcase,
+      save: () => {
+        story.save();
       },
     });
     addDeviceInteractions({
@@ -494,9 +585,91 @@ export async function createGame(
         state.bits += amount;
         showBits(amount);
       },
+      onBatteries: (count) => {
+        state.batteries += count;
+        ui.toast('calc.reward', 'reward', { n: count });
+      },
       onPrint: (print) => printerQuest.receive(print),
       talkToPrinter: () => printerQuest.talk(),
     });
+    const bin: BinLife = new BinLife({
+      scene,
+      state,
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
+      material: models.theBin.shells['quality-lab'],
+      director,
+      interactions,
+      ui,
+      rig,
+      home: homeLife,
+      story,
+      floorAt,
+      surfaceAt: surfaceHeight,
+      clearance: (x, z) => grid.clearance(x, z),
+      register: (meshes) => {
+        lighting.addCharacter(meshes);
+        reflections.addCharacter(meshes);
+      },
+      aspect,
+      medusas: population.medusas,
+      population,
+      props,
+      plugTip: () => plug?.getAbsolutePosition().clone() ?? focus.clone(),
+      caves,
+      exits: [...caves.map(({ threshold }) => threshold), container.lockSpot, PLACES.note],
+      canWalkTo: (at) => pathfinder.find(walker, at)?.exact === true,
+      pix: { node: pix.node, meshes: pix.meshes, find: findBone },
+      atmosphere: () => atmosphere,
+      isSmall: quality.name === 'low',
+      desk,
+      grid,
+      onWardenFree: () => {
+        pathfinder.setObstacles(population.fixed);
+      },
+      cave: home,
+      container,
+      containerPlace: resolvePlacement(layout, grid, CONTAINER),
+      module: moduleProp,
+      plug: () => plugPose,
+    });
+    const printerQuest = createPrinterQuest(bin.library);
+    for (const light of WING_LIGHTS) {
+      lighting.addSource(light);
+    }
+    const office = new OfficeQuest({
+      scene,
+      state,
+      world,
+      library: bin.library,
+      bench: bin.bench,
+      director,
+      interactions,
+      rig,
+      actor: () => homeLife.actor,
+      ui,
+      run: (action) => {
+        void story.run(action);
+      },
+      register: (meshes) => {
+        lighting.addCharacter(meshes);
+        reflections.addCharacter(meshes);
+      },
+      setLight: (light, isOn) => {
+        if (isOn) {
+          lighting.addSource(light);
+        } else {
+          lighting.removeSource(light);
+        }
+      },
+      aspect,
+      learn: () => {
+        story.learn();
+      },
+      save: () => {
+        story.save();
+      },
+    });
+    ui.bag = bin.bag;
     if (import.meta.env.DEV || import.meta.env.MODE === 'bench') {
       // Narzędzia z konsoli przeglądarki: podgląd urządzeń, zanim wydawanie podłączy misja,
       // i zapis obrazów mapy z bieżących modeli.
@@ -511,6 +684,11 @@ export async function createGame(
           homeLife,
           story,
           population,
+          bin,
+          grid,
+          printer: printerQuest,
+          office,
+          interactions,
         },
         kernelDevices: {
           dispense: (machine: VendingId, id: string, amount = 1) =>
@@ -668,7 +846,29 @@ export async function createGame(
     /** Wysyła Pixa we wskazane miejsce. `isNew` odróżnia kliknięcie od ciągłego prowadzenia. */
     const aim = (point: Point, isNew: boolean): void => {
       steeringAge = 0;
-      const hit = pointAt(point);
+      // Z modułem skupiającym jedno dotknięcie Medusy strzela i nie rusza Pixa z miejsca.
+      if (isNew && bin.emp.mode === 'beam' && !handsBusy(state)) {
+        const target = bin.emp.unitAt(
+          {
+            x: (point.x / canvas.clientWidth) * 2 - 1,
+            y: 1 - (point.y / canvas.clientHeight) * 2,
+          },
+          aspect(),
+          window.matchMedia('(pointer: coarse)').matches,
+          (at) => rig.project(at),
+        );
+        if (target !== undefined) {
+          isPressUsed = true;
+          stop();
+          bin.emp.shoot(target);
+          return;
+        }
+      }
+      const hit = intoHall(pointAt(point));
+      if (isNew && (bin.radios.point(hit) || bin.orders.point(hit))) {
+        isPressUsed = true;
+        return;
+      }
       if (!isNew && Math.hypot(hit.x - walker.x, hit.z - walker.z) < STEERING_DEAD_ZONE) {
         stop();
         return;
@@ -722,6 +922,10 @@ export async function createGame(
       if (!input.isActive) {
         return;
       }
+      if (handsBusy(state)) {
+        ui.toast('toast.tooHeavy');
+        return;
+      }
       const { x, y } = input.direction;
       if (x !== 0 || y !== 0) {
         dash.start(screenToWorld(x, y));
@@ -747,12 +951,21 @@ export async function createGame(
       onDash: startDash,
     });
 
+    // Podgląd miejsca na radio chodzi za kursorem. Na telefonie pojawia się pod palcem.
+    canvas.addEventListener('pointermove', (event) => {
+      if (bin.radios.isPlacing) {
+        const { left, top } = canvas.getBoundingClientRect();
+        bin.radios.hover(pointAt({ x: event.clientX - left, y: event.clientY - top }));
+      }
+    });
+
     // Stopy trzeba ustawić po obliczeniu animacji, a przed przygotowaniem szkieletu.
     scene.onAfterAnimationsObservable.add(() => {
       // W skoku stopy unoszą się razem z ciałem.
       const { lift } = dash;
       pix.placeFeet(walker.velocityX, walker.velocityZ, (x, z) => floorAt(x, z) + lift);
       plugPose = readPlug();
+      bin.fitWorn();
     });
 
     const onFloor = ({ x, z }: Vec2): Vec2 & { y: number } => ({ x, y: floorAt(x, z), z });
@@ -762,13 +975,18 @@ export async function createGame(
       corner: onFloor(population.guardian.model.node.position),
       container: onFloor(container.lockSpot),
     });
+    const owlSpot = (): (Vec2 & { y: number; name: 'map.goal.owl' }) | undefined => {
+      const { spot } = bin.owl;
+      return spot === undefined ? undefined : { ...spot, y: floorAt(spot.x, spot.z) };
+    };
     const updateMap = (): void => {
       const { goal } = story;
       ui.setMap({
         pix: { x: walker.x, y: walker.y, z: walker.z, yaw: walker.yaw },
         goal: goal === undefined ? undefined : onFloor(goal),
-        quest: printerQuest.spot,
-        medusas: population.medusas.units.map(({ node }) => node.position),
+        quest: printerQuest.spot ?? office.spot ?? owlSpot(),
+        // Medusy pokazuje tylko czynna sowa, a znaczniki bez sygnału bledną.
+        medusas: bin.owl.watch.spotted,
       });
     };
 
@@ -784,20 +1002,43 @@ export async function createGame(
       };
     };
 
+    /** Zakłócenie obrazu tam, gdzie ma spaść złom. Interfejs jest nad płótnem, więc go nie rusza. */
+    const glitchAt = new Vector3();
+    const showGlitch = (): void => {
+      const { at, radius, strength } = bin.drops.glitch;
+      glitchAt.set(at.x, at.y + 2, at.z);
+      const isCalm = isMotionReduced();
+      postProcessing.setGlitch({
+        ...rig.project(glitchAt),
+        radius: radius / (2 * rig.view.halfHeight),
+        strength: strength * (isCalm ? 0.5 : 1),
+        time: isCalm ? 0 : atmosphere.time,
+        motion: isCalm ? 0 : 1,
+      });
+    };
+
     /** Kafelki akcji, zryw i strzałka celu. Znikają, gdy gracz nie steruje Pixem. */
     const updateScreen = (isFree: boolean, elapsed: number): void => {
       const speed = Math.hypot(walker.velocityX, walker.velocityZ);
       const isRunning = dash.isActive || speed > (WALK_SPEED + RUN_SPEED) / 2;
+      // Ta sama mapa wysokości zatrzymuje krople na dachach.
+      const isInRain = atmosphere.rain > 0 && surfaceHeight(walker.x, walker.z) < walker.y + ROOF_HEIGHT;
       ui.setActivity(
         {
           motion: isRunning ? 'run' : speed > STANDING_SPEED ? 'walk' : 'stand',
           isBusy: !isFree,
-          // Ta sama mapa wysokości zatrzymuje krople na dachach.
-          isInRain:
-            atmosphere.rain > 0 && surfaceHeight(walker.x, walker.z) < walker.y + ROOF_HEIGHT,
+          isInRain,
         },
         elapsed,
       );
+      // Ręce zajęte rzeczą albo narzędziem zostają na swoim miejscu.
+      const areHandsFree = puppet.pose.right.weight === 0 && puppet.pose.left.weight === 0 && Object.values(state.bin.store.all).every(({ at }) => at.in !== 'hands');
+      rainWait = Math.max(0, rainWait - elapsed);
+      if (isInRain && isFree && speed < STANDING_SPEED && rainWait === 0 && areHandsFree && !reflexes.isActive) {
+        rainWait = 45;
+        reflexes.react('rain');
+      }
+      reflexes.update(elapsed, speed > STANDING_SPEED, !isFree);
       ui.setRunning(input.isRunning);
       ui.setDashWait(dash.wait);
       if (!isFree) {
@@ -805,14 +1046,21 @@ export async function createGame(
       }
       ui.setTiles(isFree ? tiles.update(walker) : NO_TILES);
       const { spot } = printerQuest;
-      ui.setGoal(
-        isFree ? markOf(story.goal) : undefined,
-        isFree && spot !== undefined ? markOf({ ...spot, y: spot.y + 1 }) : undefined,
-      );
+      const mark = (at: ReturnType<typeof owlSpot> | typeof spot): GoalMark | undefined =>
+        isFree && at !== undefined ? markOf({ ...at, y: at.y + 1 }) : undefined;
+      const [printer, owl, room] = [mark(spot), mark(owlSpot()), mark(office.spot)];
+      ui.setGoal(isFree ? markOf(story.goal) : undefined, {
+        ...(printer === undefined ? {} : { printer }),
+        ...(owl === undefined ? {} : { owl }),
+        ...(room === undefined ? {} : { office: room }),
+      });
+      ui.setTools(bin.tools);
     };
 
     const update = (elapsed: number): void => {
-      const isFree = ui.isPlaying && !story.isBusy && !director.isActive;
+      const isAwake = ui.isPlaying && !story.isBusy && !director.isActive;
+      // Porażony Pix niczym nie steruje, ale Medusy mogą go trafić.
+      const isFree = isAwake && !bin.emp.isShocked;
       input.isActive = isFree;
       if (!isFree && navigator.isActive) {
         stop();
@@ -829,11 +1077,18 @@ export async function createGame(
         aim(input.held, false);
       }
       const manual = screenToWorld(keys.x, keys.y);
-      if (moving !== population.moving) {
+      if (moving !== population.moving || loose !== bin.obstacles) {
         ({ moving } = population);
-        pathfinder.setMoving(moving);
+        loose = bin.obstacles;
+        pathfinder.setMoving([...moving, ...loose]);
       }
-      const gait = input.isRunning ? PIX_RUN_GAIT : PIX_GAIT;
+      const { carried } = bin;
+      const gait =
+        carried !== undefined
+          ? carryGait(PIX_GAIT, carried)
+          : input.isRunning
+            ? PIX_RUN_GAIT
+            : PIX_GAIT;
       if (!isFree) {
         dash.stop();
       }
@@ -881,16 +1136,19 @@ export async function createGame(
       const velocity = director.isActive
         ? { x: 0, z: 0 }
         : { x: walker.velocityX, z: walker.velocityZ };
+      rig.shake = bin.drops.shakeFor(walker) * (isMotionReduced() ? 0 : 1);
       depart(elapsed);
       rig.update(focus, elapsed, aspect(), velocity);
       atmosphere.time += elapsed;
       atmosphere.focus.copyFrom(rig.focus);
+      atmosphere.look.copyFrom(rig.look);
       atmosphere.hero.copyFrom(focus);
       atmosphere.heroRadius = Math.max(2.2, Math.min(6, rig.view.halfHeight * 0.75));
       atmosphere.viewWidth = rig.view.halfWidth * 2;
       world.update(walker.x, walker.z, elapsed, rig.view);
       scrap.update(atmosphere.time, rig.view, engine.getRenderHeight(), walker);
       container.cull(rig.view);
+      office.update(elapsed, rig.view);
       devices.update(atmosphere.time, rig.view, engine.getRenderHeight(), walker);
       container.update(elapsed, walker);
       desk.update(elapsed, rig.view);
@@ -898,16 +1156,17 @@ export async function createGame(
       homeRoom.update(elapsed, rig.view, engine.getRenderHeight());
       shineHome(atmosphere, homeRoom.lights);
       pix.hasSilhouette =
-        desk.user !== 'pix' && !homeLife.isPixSeated && !rebirth.isWorking;
+        desk.user !== 'pix' && !homeLife.isPixSeated && !rebirth.isWorking && rig.orbit === undefined;
       rebirth.update(elapsed);
       health.update(elapsed, ui.isPlaying);
       chest.set(walker.x, walker.y + FOCUS_HEIGHT, walker.z);
+      Object.assign(population.medusas.preySpeed, velocity);
       const hits = population.update(
         elapsed,
         atmosphere.time,
         walker,
         // Podczas rozmów i scenek gracz nie może uciec, więc MEDUSY wtedy nie strzelają.
-        isFree ? chest : undefined,
+        isAwake ? chest : undefined,
         rig.view,
         engine.getRenderHeight(),
       );
@@ -915,6 +1174,15 @@ export async function createGame(
         health.hit(HEALTH.laser);
         story.learn('laser');
       }
+      ui.setAlert(bin.emp.isShocked && isAwake ? 'shock' : isFree ? population.medusas.alert : 'none');
+      bin.update(elapsed, rig.view, {
+        speed,
+        pace: dash.isActive ? 'dash' : speed > (WALK_SPEED + RUN_SPEED) / 2 ? 'run' : 'quiet',
+        isFree,
+        hasStarted: ui.hasStarted,
+        pixelsHigh: engine.getRenderHeight(),
+      });
+      showGlitch();
       story.update(elapsed, rig.view, ui.hasStarted);
       questProps.update(elapsed, rig.view, engine.getRenderHeight());
       bits.update(elapsed, atmosphere.time, rig.view, walker, isFree ? collectBits : undefined);
@@ -964,6 +1232,21 @@ export async function createGame(
       useBattery: () => {
         if (!story.isBusy) {
           health.useBattery();
+        }
+      },
+      useEmp: () => {
+        if (ui.isPlaying && !story.isBusy && !director.isActive && !bin.emp.isShocked) {
+          bin.useEmp();
+        }
+      },
+      switchEmp: () => {
+        if (ui.isPlaying && !story.isBusy) {
+          bin.switchEmp();
+        }
+      },
+      toggleOwl: () => {
+        if (!story.isBusy) {
+          bin.toggleOwl();
         }
       },
       inspect: () => ({ scene, postProcessing, lod: () => 'sterty wg odległości' }),

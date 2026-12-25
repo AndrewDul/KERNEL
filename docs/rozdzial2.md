@@ -1,6 +1,9 @@
 # Rozdział 2: Pierwszy oddech
 
-Stan na 23 grudnia 2026. Do wsi prowadzi szafa połączeniowa w domu Móla.
+Stan na 24 grudnia 2026. Do wsi prowadzi szafa połączeniowa w domu Móla.
+
+Rozbudowa z 24 grudnia (gospoda, sklep, pracownia, łódka, zwierzęta, animacje) ma osobny opis:
+[PIERWSZY_ODDECH_PROGRESS.md](engineering/PIERWSZY_ODDECH_PROGRESS.md).
 
 ## Uruchomienie
 
@@ -12,7 +15,7 @@ komputerze dewelopera (localhost). Bez parametru gra otwiera rozdział zapisany 
 Gdy Mól ma już moduł Przywróć, Pix podłącza się do szafy, Mól wkłada moduł i pociąga za dźwignię.
 Obraz drży, ekran gaśnie i gra wczytuje wieś (`homeLife.ts`, `panelScripts.ts`, `chapter.ts`).
 Pix zabiera ekwipunek, bity i dziennik z zapisu rozdziału 1. Położenie we wsi i furtki mają osobny
-klucz `kernel-3d-chapter2`. Droga powrotna nie istnieje, a nowa gra zaczyna się od The Bin.
+klucz `kernel-3d-chapter2`. Wraca się tą samą szafą, a nowa gra zaczyna się od The Bin.
 Mól chodzi za Pixem (`companion.ts`) i na razie nic nie mówi.
 
 ## Mapa i minimapa
@@ -139,7 +142,7 @@ Na prawdziwym telefonie nikt jeszcze nie mierzył.
 
 ## Co zostało
 
-- pomiar na telefonie i dłuższy spacer z ciągłym doczytywaniem sektorów,
+- pomiar na telefonie,
 - dźwięki otoczenia (są tylko strefy),
 - meble, postacie, rozmowy i zadania, po decyzji Andrzeja.
 

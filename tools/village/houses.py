@@ -15,7 +15,10 @@ from kit import *
 from kit import FLOOR, TOP, WALL
 from mesh import *
 from mesh import build_ambient
-from plan import BUILDINGS, FRONT_YAW
+from plan import EXTRA, BUILDINGS as PLANNED, FRONT_YAW
+
+#: Domy z planu i dobudowana pracownia.
+BUILDINGS = {**PLANNED, **EXTRA}
 
 SIDES = dict(front=0, right=90, back=180, left=-90)
 GREEN, BLUE, RED, OCHRE, TEALP, PLUM = (.36, .56, .34), (.36, .6, .8), (.72, .26, .2), (.86, .62, .28), (.3, .58, .56), (.5, .36, .5)
@@ -41,6 +44,7 @@ LOOKS = {
     'A': dict(look='digits', stone='honey', roof='ram', board='green'),
     'B': dict(look='board', board='green', roof='ram2'),
     'C': dict(look='board', board='teal', roof='keys', keys='dark'),
+    'W': dict(look='board', board='blue', roof='ram'),
 }
 
 
@@ -257,31 +261,32 @@ def dormer(h, x, w=2.0, d=2.4, front=True, spec=None):
 
 # --- poszczególne domy ---
 def inn(level, yaw):
-    h = House('G', level, 19.2, 10.0, z=-1.9, yaw=yaw, wear=.34, shutter=None, frame=(.52, .37, .26), door=(.62, .4, .26), gable='timber',
+    # Lico frontu (Z = 3,1) i drzwi zostały na miejscu. Bryła urosła w głąb i w prawo, bo Pix potrzebuje
+    # przejść szerokich na 1,7 m, a karczmarz z tacą mija go za odsuniętymi krzesłami.
+    h = House('G', level, 22.2, 15.4, z=-4.6, x=1.5, yaw=yaw, wear=.34, shutter=None, frame=(.52, .37, .26), door=(.62, .4, .26), gable='timber',
               chimney='brick', moss=.1, timber=(.74, .62, .52), boards=(.78, .68, .58))
     m = h.m
-    h.wall('front', [-7.6, -5.0, 5.0, 7.6], [0], box=True, shutters=False)
-    h.wall('back', [-7.2, -3.6, 0, 3.6, 7.2], shutters=False)
-    h.wall('left', [-2.6, 1.0], [], shutters=False)
-    h.wall('right', [-2.6, .2, 2.9], shutters=False)
-    for n, L in (('front', 19.2), ('back', 19.2), ('left', 10.), ('right', 10.)):
+    h.wall('front', [-9.1, -6.5, 3.5, 6.1, 8.9], [-1.5], box=True, shutters=False)
+    h.wall('back', [-9.4, -6.2, -3.0, 2.3, 5.9, 9.2], shutters=False)
+    h.wall('left', [-5.3, -1.7, 1.9, 5.5], [], shutters=False)
+    h.wall('right', [-5.2, -1.4, 2.0, 5.4], shutters=False)
+    for n, L in (('front', 22.2), ('back', 22.2), ('left', 15.4), ('right', 15.4)):
         a, b = h.frame(n)
         with a, b:
-            xs = [-L / 2 + .09, L / 2 - .09] + ([-6.3, -3.4, -1.5, 1.5, 3.4, 6.3] if L > 12 else [-1., 1.8] if n == 'left' else [-1.2, 1.5])
+            xs = [-L / 2 + .09, L / 2 - .09] + dict(front=[-7.8, -4.9, -3.0, 0, 1.9, 4.8, 7.5], back=[-7.8, -4.6, -.4, 4.1, 7.5], left=[-3.5, .1, 3.7], right=[-3.3, .3, 3.7])[n]
             timbers(m, L, .5, TOP, sorted(xs), h.spec['timber'])
     x0, x1, z0, z1 = h.x0, h.x1, h.z0, h.z1
-    cut = 3.9
-    back = z0 + 3.7
-    h.rooms([(x0, cut, z0, z1, 'boards'), (cut, x1, back, z1, 'tiles', (.92, .88, .82)), (cut, x1, z0, back, 'boards', (.92, .78, .64))],
-            [((cut, z0), (cut, z1), [z1 - z0 - 2.7, 1.9]), ((cut, back), (x1, back), [3.7])], ['sala główna', 'kuchnia', 'zaplecze'])
-    m.anchor('counter', (1.4, FLOOR, z0 + 1.7), width=3.6, depth=.9)
-    m.anchor('kitchen', ((cut + x1) / 2, FLOOR, (back + z1) / 2))
-    h.roof('x', pitch=42, eave=.6, verge=.55)
-    for x in (-4.6, 4.6):
+    cut, mid, cellar = 3.9, -4.9, 9.1
+    h.rooms([(x0, cut, z0, z1, 'boards'), (cut, cellar, z0, mid, 'tiles', (.92, .88, .82)), (cellar, x1, z0, mid, 'boards', (.92, .78, .64)), (cut, x1, mid, z1, 'boards', (.8, .62, .5))],
+            [((cut, z0), (cut, z1), [1.95, z1 - z0 - 3.6]), ((cut, mid), (x1, mid), []), ((cellar, z0), (cellar, mid), [2.2])], ['sala główna', 'kuchnia', 'zaplecze', 'sala gier'])
+    m.anchor('counter', (1.15, FLOOR, -8.9), width=5.3, depth=.8)
+    m.anchor('kitchen', ((cut + cellar) / 2, FLOOR, (z0 + mid) / 2))
+    h.roof('x', pitch=31, eave=.6, verge=.55)
+    for x in (-6.1, 3.1):
         dormer(h, x)
-    h.chimney(-6.4, -2.6, .9, w=.95, d=.75)
-    h.chimney(6.6, -3.0, .7)
-    h.stack(-6.4, z0 + .4)
+    h.chimney(-6.4, -6.6, .9, w=.95, d=.75)
+    h.chimney(7.2, -7.2, .7)
+    h.stack(-6.4, z0 + .4, 1.5)
     # Weranda na całej długości.
     w, d = 18.6, 2.9
     tim = h.spec['timber']
@@ -313,13 +318,14 @@ def inn(level, yaw):
         with m.on('roof'):
             shed_roof(m, w, d + .3, 3.92, 3.02, 0, dict(h.spec), 4, 'boards', .3)
     h.pipes('right', 4.2)
-    h.pipes('front', -8.9)
-    h.lamps('front', [-1.75, 1.75], 2.6)
+    h.pipes('front', -10.4)
+    h.lamps('front', [-3.25, .25], 2.6)
     return h
 
 
 def shop(level, yaw):
-    h = House('S', level, 12.4, 7.6, z=-.7, yaw=yaw, wear=.24, shutter=None, frame=(.5, .34, .23), door=(.56, .36, .24), gable='boards',
+    # Front zostaje na miejscu, a w głąb przybyło 3,8 m na ladę, ogon Szóstki i zaplecze.
+    h = House('S', level, 12.4, 11.4, z=-2.6, yaw=yaw, wear=.24, shutter=None, frame=(.5, .34, .23), door=(.56, .36, .24), gable='boards',
               boards=(.7, .56, .45), timber=(.68, .54, .43), moss=.05, plinth=BRICK)
     m = h.m
     h.wall('front', [(-3.7, 2.7, 1.75), (3.7, 2.7, 1.75)], [0], sill=.72, box=False, shutters=False)
@@ -353,10 +359,11 @@ def shop(level, yaw):
                     m.tube([(k, s * .3, .02), (k, s * .3, .045)], .03, METAL, 8, tint=BRASS)
             m.anchor('sign', (0, 0, .06), width=3.1, height=.8)
     x0, x1, z0, z1 = h.x0, h.x1, h.z0, h.z1
-    k = z0 + 2.45
-    h.rooms([(x0, x1, k, z1, 'boards'), (x0, x1, z0, k, 'clay', (.95, .88, .82))], [((x0, k), (x1, k), [2.4])], ['sala sprzedaży', 'zaplecze'])
-    m.anchor('counter', (-1.6, FLOOR, k + 1.0), width=3.4, depth=.8)
-    h.roof('x', pitch=44)
+    k = z0 + 2.75
+    # Przejście na zaplecze jest za ladą, po prawej stronie, z dala od półek za plecami Szóstki.
+    h.rooms([(x0, x1, k, z1, 'boards'), (x0, x1, z0, k, 'clay', (.95, .88, .82))], [((x0, k), (x1, k), [10.2])], ['sala sprzedaży', 'zaplecze'])
+    m.anchor('counter', (-2.2, FLOOR, k + 2.35), width=5.4, depth=.8)
+    h.roof('x', pitch=33)
     h.chimney(3.2, -1.9)
     h.drains([-5.9, 5.9], 'back')
     stoop(h, 0, 3.6)
@@ -370,6 +377,41 @@ def shop(level, yaw):
     h.lamps('front', [-1.81], 2.5)
     # Mała antena i sprzęt elektroniczny na dachu.
     antenna(h, -4.6, -1.6)
+    return h
+
+
+def workshop(level, yaw):
+    """Pracownia przy sklepie: szeroka brama wejściowa, płyta drukowana na ścianach i dach z pamięci RAM."""
+    h = House('W', level, 12.0, 10.4, z=-2.1, yaw=yaw, wear=.2, shutter=None, frame=(.4, .42, .44), door=(.42, .36, .32), gable='boards',
+              boards=(.62, .54, .48), timber=(.58, .5, .44), moss=.03, plinth=BRICK)
+    m = h.m
+    h.wall('front', [(-3.8, 2.4, 1.5), (3.8, 2.4, 1.5)], [0], sill=.9, box=False, shutters=False)
+    h.wall('back', [-3.6, 0, 3.6], box=False)
+    h.wall('left', [-2.4, 1.6], box=False)
+    h.wall('right', [-1.8, 2.0], box=False)
+    h.rooms([(h.x0, h.x1, h.z0, h.z1, 'tiles', (.72, .74, .78))], [], ['pracownia'])
+    h.roof('x', pitch=32)
+    h.chimney(-3.4, -4.4, .6)
+    h.drains([-5.7, 5.7], 'back')
+    stoop(h, 0, 3.6)
+    h.pipes('right', 3.2)
+    a, b = h.frame('front')
+    with a, b:
+        t = (.5, .44, .4)
+        for x in (-5.85, -1.42, 1.42, 5.85):
+            m.box((x, 1.72, .05), (.2, 3.4, .1), WOOD, .014, tint=t)
+        m.box((0, 3.44, .07), (12.1, .3, .16), WOOD, .02, tint=t)
+        # Szyld: wielkie koło zębate z kluczem, czytelne z daleka bez napisu.
+        with m.at((0, 3.98, .3)):
+            q = np.linspace(0, 2 * np.pi, 25)[:-1]
+            m.boxes(np.c_[.46 * np.cos(q[::2]), .46 * np.sin(q[::2]), np.zeros(12)], (.16, .13, .1), METAL, .012, np.array([rot(0, 0, np.degrees(v)) for v in q[::2]]), tint=COPPER)
+            m.tube(np.c_[.4 * np.cos(np.r_[q, q[0]]), .4 * np.sin(np.r_[q, q[0]]), np.zeros(25)], .07, METAL, 8, tint=COPPER, cap=False)
+            m.box((0, 0, .06), (.12, .78, .06), CHROME, .014, a=(0, 0, 38), tint=digital.ALU)
+            m.tube([(0, .34, -.32), (0, .34, 0)], .03, METAL, 7, tint=IRON)
+        tech_panel(m, 1.95, 1.75, .02, .34, .46)
+        copper(m, [(1.95, 1.98, .08), (1.95, 3.24, .08), (5.4, 3.24, .18)], .02)
+    h.lamps('front', [-1.85], 2.5)
+    antenna(h, 4.2, -3.2)
     return h
 
 
@@ -719,7 +761,7 @@ def boathouse(level, yaw):
 
 
 BUILDERS = {'G': inn, 'S': shop, 'M': None, 'E': echo, '01': house01, '02': house02, '03': house03, '04': house04, '05': house05, '06': house06,
-            '07': house07, '08': house08, '09': house09, '10': house10, 'A': bakery, 'B': dryer, 'C': boathouse}
+            '07': house07, '08': house08, '09': house09, '10': house10, 'A': bakery, 'B': dryer, 'C': boathouse, 'W': workshop}
 
 
 def make(key, level):

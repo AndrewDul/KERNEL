@@ -122,7 +122,7 @@ export class PixParts {
         setWorldRotation(node, actual.rotation);
       }
     }
-    if (this.eyes < 1) {
+    if (this.eyes !== 1) {
       this.#isChanged = true;
       for (const { node } of this.#eyes) {
         node.scaling.y *= Math.max(SHUT, this.eyes);

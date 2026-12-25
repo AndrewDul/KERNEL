@@ -34,6 +34,8 @@ export interface Lamp {
   day?: Rgb;
   /** Oświetla tylko otoczenie. Postacie dostają to światło inną drogą. */
   isGroundOnly?: boolean;
+  /** Lampa na łódce. Jej miejsce wpisuje się do pól osobno, przy każdym ruchu. */
+  isMobile?: boolean;
 }
 
 const AMBER: Rgb = [1, 0.47, 0.15];
@@ -88,7 +90,7 @@ interface Aimed extends Point {
 }
 
 /** Zbiera światła całej wsi ze spisu świata. */
-export function collectLamps({ budynki, lampy, lodka }: VillageWorld): Lamp[] {
+export function collectLamps({ budynki, lampy }: VillageWorld): Lamp[] {
   const lamps: Lamp[] = [];
   const add = (
     { at, yaw }: Aimed,
@@ -159,11 +161,26 @@ export function collectLamps({ budynki, lampy, lodka }: VillageWorld): Lamp[] {
       addPanel(point);
     }
   }
-  const boat = lodka.points.find(({ kind }) => kind === 'lamp');
-  if (boat !== undefined) {
-    addLamp({ kind: boat.kind, at: boat.at }, 4.5, 3);
-  }
   return lamps.slice(0, MOST_LAMPS);
+}
+
+/** Latarnia łódki i jej reflektor. Oba płyną razem z kadłubem. */
+export function boatLamps({ lodka }: VillageWorld): { lantern: Lamp; beam: Lamp & { power: number } } {
+  const at = lodka.points.find(({ kind }) => kind === 'lamp')?.at ?? [lodka.x, WATER_LEVEL + 1, lodka.z];
+  const seed = seedOf(at);
+  const base = { shape: LampShape.Open, side: [0, 0, 0, 0] as Lamp['side'], isMobile: true };
+  const beam = {
+    ...base,
+    at: [lodka.x, WATER_LEVEL + 1.4, lodka.z] as Spot,
+    range: 8,
+    colour: scaled([1, 0.86, 0.62], 11),
+    power: 0,
+    glow: () => beam.power,
+  };
+  return {
+    lantern: { ...base, at: [...at], range: 4.5, colour: scaled(AMBER, 3), glow: (sky) => lampGlow(seed, sky.artificialLightFactor) },
+    beam,
+  };
 }
 
 /** Jak mocno lampa działa w polu o środku (x, z): światłem albo odbiciem w wodzie. */
@@ -201,7 +218,7 @@ export function sortLamps(lamps: readonly Lamp[]): Uint8Array {
       const x = (column + 0.5) * LAMP_CELL - HALF;
       const z = (row + 0.5) * LAMP_CELL - HALF;
       const near = lamps
-        .map((lamp, index) => ({ index, weight: weightOf(lamp, x, z) }))
+        .map((lamp, index) => ({ index, weight: lamp.isMobile === true ? 0 : weightOf(lamp, x, z) }))
         .filter(({ weight }) => weight > 0.002)
         .sort((a, b) => b.weight - a.weight)
         .slice(0, LAMPS_PER_CELL);
@@ -226,6 +243,11 @@ export class Lamps {
   /** Jasność dnia w pokojach, barwa po barwie. */
   readonly #day: Rgb = [-1, -1, -1];
 
+  /** Pola bez lamp ruchomych i pola, w których lampy ruchome są teraz. */
+  readonly #still: Uint8Array;
+  readonly #shown: Uint8Array;
+  #placed = '';
+
   constructor(scene: Scene, world: VillageWorld, extra: readonly Lamp[] = []) {
     this.lamps = [...extra, ...collectLamps(world)].slice(0, MOST_LAMPS);
     this.#glows = new Float32Array(this.lamps.length).fill(-1);
@@ -235,8 +257,10 @@ export class Lamps {
       this.#values.set([...at, range], (index + 1) * 4);
       this.#values.set(side, (width * 2 + index + 1) * 4);
     }
+    this.#still = sortLamps(this.lamps);
+    this.#shown = this.#still.slice();
     this.cells = RawTexture.CreateRGBATexture(
-      sortLamps(this.lamps),
+      this.#shown,
       (CELLS * LAMPS_PER_CELL) / 4,
       CELLS,
       scene,
@@ -254,6 +278,31 @@ export class Lamps {
       Constants.TEXTURE_NEAREST_SAMPLINGMODE,
       Constants.TEXTURETYPE_FLOAT,
     );
+  }
+
+  /** Wpisuje lampy ruchome do pól wokół ich nowych miejsc. Drobne ruchy pomija. */
+  follow(): void {
+    const mobile = [...this.lamps.entries()].filter(([, { isMobile }]) => isMobile === true);
+    const placed = mobile.map(([, { at }]) => `${(at[0] * 4).toFixed(0)},${(at[2] * 4).toFixed(0)}`).join(';');
+    if (placed === this.#placed) {
+      return;
+    }
+    this.#placed = placed;
+    this.#shown.set(this.#still);
+    for (const [index, lamp] of mobile) {
+      const { at, range } = lamp;
+      const cell = (value: number): number => Math.max(0, Math.min(CELLS - 1, Math.floor((value + HALF) / LAMP_CELL)));
+      for (let row = cell(at[2] - range); row <= cell(at[2] + range); row++) {
+        for (let column = cell(at[0] - range); column <= cell(at[0] + range); column++) {
+          const from = (row * CELLS + column) * LAMPS_PER_CELL;
+          const free = this.#shown.subarray(from, from + LAMPS_PER_CELL).indexOf(0);
+          this.#shown[from + (free < 0 ? LAMPS_PER_CELL - 1 : free)] = index + 1;
+        }
+      }
+      this.#values.set([...at, range], (index + 1) * 4);
+    }
+    this.cells.update(this.#shown);
+    this.data.update(this.#values);
   }
 
   /** Liczba lamp, które teraz świecą. */

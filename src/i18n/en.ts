@@ -1,3 +1,5 @@
+import { binEn } from './bin.js';
+
 /** Teksty angielskie. Ten plik wyznacza listę kluczy dla wszystkich języków. */
 export const en = {
   'app.loading': 'Loading…',
@@ -254,6 +256,10 @@ export const en = {
   'map.inn': 'The Hub Inn',
   'map.shop': 'Szóstka’s shop',
   'map.bakery': 'Bakery',
+  'map.workshop': 'Workshop',
+  'map.farm': 'Paddock',
+  'map.island': 'Island',
+  'map.boat': 'Mol’s boat',
   'map.mill': 'Water mill',
   'map.bridge': 'Bridge',
   'map.echo': 'Echo’s house',
@@ -651,4 +657,5 @@ export const en = {
   'case.pix': 'Four dashes mean four digits. I need a PIN.',
   'case.open': 'The PIN fits. It is open!',
   'case.ssd': 'An SSD drive labelled K-7. I wonder what is on it.',
+  ...binEn,
 } as const;

@@ -51,9 +51,9 @@ const SHEET = MAP_SHEETS['pierwszy-oddech'];
 const ACTORS = new Set(['Pix', 'Mol', 'Echo', 'Merchant', 'Innkeeper']);
 
 /** Piksele obrazu na metr. */
-const DENSITY = 12;
+const DENSITY = 10;
 const CAMERA_DISTANCE = 220;
-const SUN = { half: 150, distance: 200 } as const;
+const SUN = { half: 185, distance: 200 } as const;
 const NOWHERE = 900;
 const MAP_HOUR = 15;
 
@@ -104,7 +104,8 @@ export async function bakeVillageMap(parts: BakeVillage): Promise<Record<string,
         return true;
       }
     }
-    return mesh.name.startsWith('efekt') || mesh.name.startsWith('Target');
+    // Zwierzęta, sowa, łódka i kręgi na wodzie ruszają się, więc nie zostają na obrazie.
+    return /^(efekt|Target|zwierzę|Owl|krąg|lustro|światło|lodka|lodz_|cuma)/.test(mesh.name);
   };
   clipScene(scene, SHEET);
   const color = await shoot(DENSITY, (mesh) => !isActor(mesh), 8);
@@ -250,7 +251,7 @@ async function aim(parts: BakeVillage): Promise<void> {
     scene,
   } = parts;
   const { camera, view } = rig;
-  const center = new Vector3(0, SHEET.focusY, 0);
+  const center = new Vector3(SHEET.middle, SHEET.focusY, SHEET.middle);
   const { width, height } = SHEET;
   camera.position.copyFrom(
     center.add(new Vector3(1, 1, 1).normalize().scale(CAMERA_DISTANCE)),
@@ -261,7 +262,7 @@ async function aim(parts: BakeVillage): Promise<void> {
   camera.orthoTop = height / 2;
   camera.orthoBottom = -height / 2;
   Object.assign(view, {
-    ...{ x: 0, y: SHEET.focusY, z: 0 },
+    ...{ x: SHEET.middle, y: SHEET.focusY, z: SHEET.middle },
     halfWidth: width / 2,
     halfHeight: height / 2,
   });

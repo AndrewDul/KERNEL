@@ -10,6 +10,7 @@ import {
   flat,
   follow,
   glide,
+  holdItem,
   hop,
   itemAxis,
   onItem,
@@ -19,6 +20,7 @@ import {
   walkUp,
   whileMoving,
   type Actor,
+  type Body,
   type Grip,
   type ItemPose,
   type Who,
@@ -34,14 +36,23 @@ export interface BenchSet {
   pcb: Furniture;
   isViceClosed: boolean;
   isLampLow: boolean;
+  /** Pix stoi na taborecie zamiast siedzieć, więc jego nogi są za krawędzią blatu, a nie na nim. */
+  stands?: boolean;
 }
 
+/** O tyle niżej jest siedzisko, gdy Pix na nim stoi. Barki zostają wtedy na tej samej wysokości. */
+export const standDrop = ({ stands = false }: BenchSet, { seatBase, size }: Body): number =>
+  stands ? seatBase * size : 0;
+
 export type BenchJob = 'solder' | 'screw' | 'vice' | 'lamp' | 'light' | 'leave';
+
+/** Własna praca na siedząco. `ride` utrzymuje postać na taborecie i trzeba je wołać co klatkę. */
+export type BenchTask = (ride: () => void) => Script;
 
 export interface BenchSession {
   onSeated: () => void;
   /** Następne zadanie albo undefined, gdy postać ma chwilę posiedzieć. */
-  next: () => BenchJob | undefined;
+  next: () => BenchJob | BenchTask | undefined;
   /** Zadanie skończone albo przerwane, a narzędzia leżą na swoich miejscach. */
   onDone: () => void;
   /** Prośba o przerwanie. Narzędzie najpierw wraca na podstawkę. */
@@ -49,6 +60,13 @@ export interface BenchSession {
   /** Dym spod grotu. Undefined go gasi. */
   smoke: (from: Vector3 | undefined) => void;
   switchLight: () => void;
+  /** Miejsce dłoni przed blatem, gdy leży na nim duży sprzęt. Metry w układzie stołu. */
+  edge?: number;
+  /** Wysokość dłoni nad blatem, na przykład na brzegu sprzętu. */
+  rest?: number;
+  /** Miejsce i wysokość taboretu, gdy Pix pracuje nad wyższym sprzętem. */
+  seatZ?: number;
+  raise?: number;
 }
 
 /** Ustawienie taboretu i płytki dobrane do wzrostu. Metry, układ stołu. */
@@ -84,9 +102,10 @@ const FITS: Readonly<Record<Who, BenchFit>> = {
   },
 };
 
-const SWIVEL = 0.42;
+/** Wysokość osi siedziska nad wózkiem taboretu. */
+export const SWIVEL = 0.42;
 /** Wierzch blatu i płytki. */
-const TOP = 1.034;
+export const TOP = 1.034;
 const BOARD_TOP = TOP + 0.05;
 /** Dodatkowe uniesienie, z którego Pix sięga do klosza lampy. */
 const LAMP_RAISE = 0.14;
@@ -98,7 +117,7 @@ export function benchSpot({ bench }: BenchSet, who: Who): Vec2 & { yaw: number }
 }
 
 /** Siedzisko w metrach świata. */
-function seatOf({ stool }: BenchSet, who: Who): Vector3 {
+export function seatOf({ stool }: BenchSet, who: Who): Vector3 {
   return stool.point(who === 'pix' ? 'SitPoint_Pix' : 'SitPoint_Mol');
 }
 
@@ -113,7 +132,8 @@ export function* useBench(actor: Actor, set: BenchSet, session: BenchSession): S
   const fit = FITS[who];
   const inward = bench.yaw + Math.PI;
   const spot = (at: Vec2): Vec2 => flat(bench.at(at.x, 0, at.z));
-  const lift = (): number => seatOf(set, who).y - walker.y - body.seatBase * body.size;
+  const drop = standDrop(set, body);
+  const lift = (): number => seatOf(set, who).y - walker.y - body.seatBase * body.size + drop;
 
   yield* walkUp(actor, spot(fit.pull), inward);
   yield* pullStool(actor, set, 'PullOut');
@@ -125,7 +145,7 @@ export function* useBench(actor: Actor, set: BenchSet, session: BenchSession): S
     walker.x = mix(start.x, seat.x, share);
     walker.z = mix(start.z, seat.z, share);
     puppet.lift = lift() * share;
-    pose.sit = share;
+    pose.sit = drop > 0 ? 0 : share;
   });
 
   const ride = (): void => {
@@ -135,15 +155,15 @@ export function* useBench(actor: Actor, set: BenchSet, session: BenchSession): S
     puppet.lift = lift();
     halt(walker);
   };
-  yield* raiseSeat(set, fit.raise, 0.7, ride);
+  yield* raiseSeat(set, (session.raise ?? fit.raise) - drop, 0.7, ride);
   const seatZ = (): number => seatOf(set, who).z;
-  const goalZ = bench.at(0, 0, fit.seatZ).z;
+  const goalZ = bench.at(0, 0, session.seatZ ?? fit.seatZ).z;
   const roll = stool.run('RollIn', {
     speed: 0.8,
     until: () => (seatZ() - goalZ) * Math.cos(bench.yaw) <= 0,
   });
   yield* whileMoving(roll, ride);
-  yield* restHands(actor, set, 0.45);
+  yield* restHands(actor, set, 0.45, session.edge, session.rest);
 
   session.onSeated();
   let time = 0;
@@ -157,7 +177,10 @@ export function* useBench(actor: Actor, set: BenchSet, session: BenchSession): S
     if (job === 'leave') {
       break;
     }
-    if (job !== undefined) {
+    if (typeof job === 'function') {
+      yield* job(ride);
+      session.onDone();
+    } else if (job !== undefined) {
       yield* work(actor, set, session, job, ride);
       yield* restHands(actor, set, 0.4);
       session.onDone();
@@ -172,7 +195,7 @@ export function* useBench(actor: Actor, set: BenchSet, session: BenchSession): S
     walker.x = mix(from.x, beside.x, share);
     walker.z = mix(from.z, beside.z, share);
     puppet.lift = mix(from.lift, 0, share);
-    pose.sit = 1 - share;
+    pose.sit = drop > 0 ? 0 : 1 - share;
   });
   puppet.lift = 0;
   yield* walkUp(actor, spot({ x: fit.pull.x, z: fit.pull.z + 0.85 }), inward);
@@ -181,7 +204,7 @@ export function* useBench(actor: Actor, set: BenchSet, session: BenchSession): S
 }
 
 /** Ręka trzyma brzeg siedziska, a postać idzie razem z taboretem. */
-function* pullStool(actor: Actor, set: BenchSet, clip: 'PullOut' | 'Stow'): Script {
+export function* pullStool(actor: Actor, set: BenchSet, clip: 'PullOut' | 'Stow'): Script {
   const { bench, stool } = set;
   const { walker } = actor.puppet;
   const fit = FITS[actor.who];
@@ -222,14 +245,20 @@ function* raiseSeat(
 }
 
 /** Dłonie leżą na brzegu blatu po obu stronach płytki. */
-function* restHands(actor: Actor, { bench }: BenchSet, seconds: number): Script {
+export function* restHands(
+  actor: Actor,
+  { bench }: BenchSet,
+  seconds: number,
+  edgeZ = 0.56,
+  height = 0.015,
+): Script {
   const { puppet, body } = actor;
   const grip = (side: Side) => (): Grip => {
     const sign = side === 'left' ? 1 : -1;
     const shoulder = before(puppet, sign * body.shoulderX * 1.25 * body.size, 0, 0);
-    const edge = bench.at(0, TOP, 0.56);
+    const edge = bench.at(0, TOP, edgeZ);
     return {
-      point: new Vector3(shoulder.x, edge.y + 0.015, edge.z),
+      point: new Vector3(shoulder.x, edge.y + height, edge.z),
       fingers: facing(puppet, -sign * 0.25, -0.05, 1),
       thumb: facing(puppet, -sign, 0.1, 0.2),
       curl: 0.25,
@@ -312,7 +341,7 @@ const TIP = { x: 0, y: 0.041, z: 0.22 };
 const HANDLE = { x: 0, y: 0.04, z: -0.07 };
 
 /** Narzędzie z czubkiem w `tip`, skierowane wzdłuż `along`. */
-function toolPose(actor: Actor, tip: Vector3, along: Vector3, spin = 0): ItemPose {
+export function toolPose(actor: Actor, tip: Vector3, along: Vector3, spin = 0): ItemPose {
   const upright = orient(along, facing(actor.puppet, 0, 0.35, 1));
   const rotation = upright.multiply(Quaternion.RotationAxis(new Vector3(0, 0, 1), spin));
   const offset = new Vector3(0, 0, TIP.z).applyRotationQuaternionInPlace(rotation);
@@ -322,12 +351,12 @@ function toolPose(actor: Actor, tip: Vector3, along: Vector3, spin = 0): ItemPos
 }
 
 /** Dłoń zamknięta na rękojeści, z palcami w stronę czubka. */
-function toolGrip(actor: Actor, side: Side): (item: ItemPose) => Grip {
+export function toolGrip(actor: Actor, side: Side): (item: ItemPose) => Grip {
   const sign = side === 'left' ? 1 : -1;
   return (item) => {
     const along = itemAxis(item, 0, 0, 1);
     return {
-      point: onItem(item, HANDLE.x, HANDLE.y, HANDLE.z + 0.03),
+      point: onItem(item, HANDLE.x, HANDLE.y, HANDLE.z + 0.05),
       fingers: along
         .scale(0.75)
         .add(facing(actor.puppet, -sign * 0.35, -0.3, 0.5).scale(0.6))
@@ -370,6 +399,7 @@ function* solder(actor: Actor, set: BenchSet, session: BenchSession): Script {
       const pose = target(point, 0);
       pose.position.x += Math.sin(held * 23) * 0.0012;
       iron.hold(pose.position, pose.rotation);
+      holdItem(actor, pose, { right: grip }, dt);
     }
     session.smoke(undefined);
     yield* carry(actor, iron, 0.3, () => target(point, 0.09), { right: grip }, 0);
@@ -419,7 +449,7 @@ function* driveScrew(actor: Actor, set: BenchSet, session: BenchSession): Script
   for (let stroke = 0; stroke < 3 && !session.isCancelled(); stroke++) {
     // Obrót nadgarstka wkręca śrubę o ćwierć obrotu, a powrót zostawia ją w miejscu.
     const from = { depth, turned };
-    yield* during(0.42, (share) => {
+    yield* during(0.42, (share, dt) => {
       const part = ease(share);
       depth = from.depth + 0.012 * part;
       turned = from.turned + 1.5 * part;
@@ -427,10 +457,13 @@ function* driveScrew(actor: Actor, set: BenchSet, session: BenchSession): Script
       screwdriver.hold(pose.position, pose.rotation);
       const item = standing(depth, turned);
       screw.hold(item.position, item.rotation);
+      // Dłoń schodzi razem z rękojeścią, więc narzędzie ani na chwilę nie zostaje bez podparcia.
+      holdItem(actor, pose, { left: grip }, dt);
     });
-    yield* during(0.28, (share) => {
+    yield* during(0.28, (share, dt) => {
       const pose = above(depth, 0.004, turned - 1.5 * ease(share));
       screwdriver.hold(pose.position, pose.rotation);
+      holdItem(actor, pose, { left: grip }, dt);
     });
   }
   yield* carry(actor, screwdriver, 0.8, () => screwdriver.homePose(), { left: grip });

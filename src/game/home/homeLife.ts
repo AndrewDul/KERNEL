@@ -6,6 +6,8 @@ import { during, type Script } from '../animation/script.js';
 import type { Shot } from '../cameraRig.js';
 import type { InteractionKind, Interactions, Subject } from '../interactions.js';
 import type { Obstacle, Vec2 } from '../movement.js';
+import { handsBusy } from '../items/bag.js';
+import { itemsIn } from '../items/store.js';
 import type { Cat } from '../npc/cat.js';
 import type { MolTask } from '../npc/mol.js';
 import type { Population } from '../population.js';
@@ -77,6 +79,8 @@ export interface HomeWorld {
   /** Przejście z Kosza do następnego rozdziału. Po nim strona wczytuje się od nowa. */
   depart: () => Promise<void>;
   frame: (shot?: Shot) => void;
+  /** Praca ze sprzętem z odzysku. Bez niej stół ma tylko ćwiczenia z narzędziami. */
+  workshop?: () => Promise<void>;
   refreshPaths: (center: Vec2, radius: number) => void;
 }
 
@@ -410,6 +414,36 @@ export class HomeLife {
     }
   }
 
+  // Stół warsztatowy dla odzysku sprzętu
+
+  get benchSet(): BenchSet {
+    return this.#bench;
+  }
+
+  get actor(): Actor {
+    return this.#pix;
+  }
+
+  furniture(id: string): Furniture {
+    return this.#world.room.get(id);
+  }
+
+  readonly smokeFrom = (from: Vector3 | undefined): void => {
+    this.#smoke.source = from;
+  };
+
+  /** Zajmuje stół na czas pracy. Mól najpierw kończy to, co przy nim robi. */
+  useStation(action: () => Promise<void>): Promise<void> {
+    return this.#use('bench', action);
+  }
+
+  /** Chowa drobiazgi z maty, gdy leży na niej sprzęt, i oddaje je po pracy. */
+  clearBench(isClear: boolean): void {
+    const { room } = this.#world;
+    room.setPresent('pcb', !isClear);
+    room.setPresent('screw', !isClear);
+  }
+
   // Wspólne części akcji
 
   get #pix(): Actor {
@@ -422,8 +456,10 @@ export class HomeLife {
 
   /** Rezerwuje mebel na czas akcji. Gdy korzysta z niego Mól, prosi go, żeby kończył. */
   async #use(id: string, action: () => Promise<void>): Promise<void> {
-    if (!this.reservations.claim(id, 'pix')) {
+    if (this.reservations.userOf(id) === 'mol') {
       this.#world.population.mol.hurry();
+    }
+    if (!this.reservations.claim(id, 'pix')) {
       await this.#world.ui.say([say('home.busy')]);
       return;
     }
@@ -486,7 +522,15 @@ export class HomeLife {
         return isSuggested() ? REACH : 0;
       },
       // Z blokiem w rękach Pix nie ma czym sięgnąć.
-      label: () => (state.carriedBlock === null ? label() : undefined),
+      label: () => {
+        if (!handsBusy(state)) {
+          return label();
+        }
+        // Na stole można postawić to, co Pix niesie.
+        return id === 'bench' && itemsIn(state.bin.store, 'hands').length > 0
+          ? 'prompt.onBench'
+          : undefined;
+      },
       perform: () => {
         run(action);
       },
@@ -660,8 +704,8 @@ export class HomeLife {
       place: () => bench.at(0, 0.9, 0.4),
       pickRadius: 0.75,
       approach: () => benchSpot(this.#bench, 'pix'),
-      label: () => 'prompt.bench',
-      action: () => this.#use('bench', () => this.#workAtBench()),
+      label: () => (this.#world.workshop === undefined ? 'prompt.bench' : 'prompt.work'),
+      action: () => this.#world.workshop?.() ?? this.practise(),
     });
     const bed = room.get('bed');
     this.#add({
@@ -682,7 +726,7 @@ export class HomeLife {
       place: () => panel.at(0, 1.25, 0.6),
       pickRadius: 1,
       approach: () => openableSpot(this.openable('panel DoorL'), this.#pix),
-      label: () => 'prompt.panel',
+      label: () => (state.escaped ? 'chapter.again' : 'prompt.panel'),
       action: () => this.#use('panel', () => this.#connectPanel()),
     });
     for (const id of ['special', 'read'] as const) {
@@ -708,6 +752,11 @@ export class HomeLife {
   #bookSpot(piece: Furniture): Spot {
     const [x] = piece.placement.position;
     return frontSpot(this.#world.room.get('bookcase'), x + 0.16, 0.9);
+  }
+
+  /** Dotychczasowa praca przy stole: lutowanie i wkręcanie na próbę, imadło i lampa. */
+  practise(): Promise<void> {
+    return this.#use('bench', () => this.#workAtBench());
   }
 
   async #workAtBench(): Promise<void> {
@@ -1184,6 +1233,10 @@ export class HomeLife {
 
   // Własne zajęcia Móla
 
+  #isBenchTaken(): boolean {
+    return Object.values(this.#world.state.bin.store.all).some(({ at }) => at.in === 'bench');
+  }
+
   #claimForMol(id: string): boolean {
     return (
       this.reservations.userOf(id) === undefined && this.reservations.claim(id, 'mol')
@@ -1193,7 +1246,8 @@ export class HomeLife {
   /** Mól co jakiś czas sam pracuje przy warsztacie, odpoczywa albo czyta. */
   #chooseMolTask(): MolTask | undefined {
     const roll = this.#random();
-    if (roll < 0.45 && this.#claimForMol('bench')) {
+    // Na stole może leżeć rozebrany sprzęt Pixa. Mól go wtedy nie rusza.
+    if (roll < 0.45 && !this.#isBenchTaken() && this.#claimForMol('bench')) {
       return this.#molAtBench();
     }
     if (roll < 0.8 && this.#claimForMol('bed')) {

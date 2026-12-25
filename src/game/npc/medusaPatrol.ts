@@ -1,6 +1,7 @@
 import { shortestAngle, type Vec2 } from '../movement.js';
 import type { MedusaConfig } from '../population.config.js';
 import { between, type Random } from '../random.js';
+import type { Order } from './medusaBrain.js';
 import type { PatrolRoute } from './patrolRoute.js';
 
 /** Zachowania MEDUSY. Nazwy odpowiadają klipom modelu. */
@@ -11,6 +12,12 @@ const LOOK_AHEAD = 1.6;
 const CLIMB_RATE = 1.6;
 /** Obrót: szybkość dochodzenia do kierunku lotu. */
 const TURN_RATE = 2.2;
+
+/** Droga omijająca ściany, zwały i dachy. Undefined, gdy nie da się dolecieć. */
+export type FlightPath = (from: Vec2, to: Vec2) => readonly Vec2[] | undefined;
+
+/** Lot poza trasą: przyspieszenie, promień dolotu i czas między kolejnymi planami drogi. */
+const PURSUIT_FLIGHT = { acceleration: 2.6, arrive: 0.9, replan: 0.55, moved: 1.4 } as const;
 
 /** Tyle sekund jednostka skanuje jeszcze po tym, jak Pix jej uciekł. */
 const SEARCH_TIME = 1.5;
@@ -25,6 +32,20 @@ export class MedusaPatrol {
   speed = 0;
   /** Namierzony Pix. Jednostka zawisa wtedy w miejscu i obraca się za nim. */
   prey: Vec2 | undefined;
+  /** Rozkaz lotu poza trasą. Bez niego jednostka wraca na trasę i dalej krąży. */
+  order: Order | undefined;
+  /** Dodatkowe odsunięcie od sąsiadów w m/s. */
+  readonly push: Vec2 = { x: 0, z: 0 };
+  /** Od 0 do 1: ogłuszona jednostka opada, przechyla się i niczego nie robi. */
+  limp = 0;
+  isStunned = false;
+  hasArrived = false;
+  /** Jednostka leci poza swoją trasą. */
+  isAway = false;
+  path: FlightPath = () => undefined;
+  #points: readonly Vec2[] = [];
+  #planned: Vec2 | undefined;
+  #untilPlan = 0;
   readonly #config: MedusaConfig;
   readonly #route: PatrolRoute;
   readonly #random: Random;
@@ -68,6 +89,18 @@ export class MedusaPatrol {
   }
 
   update(dt: number): void {
+    this.limp += ((this.isStunned ? 1 : 0) - this.limp) * (1 - Math.exp(-(this.isStunned ? 6 : 2.2) * dt));
+    if (this.isStunned) {
+      this.speed = 0;
+      this.#activity = 'IDLE_HOVER';
+      this.#timer = 1;
+      this.#place();
+      return;
+    }
+    if (this.order !== undefined || this.isAway) {
+      this.#fly(dt);
+      return;
+    }
     if (this.prey !== undefined) {
       this.#activity = 'SCAN';
       this.#timer = SEARCH_TIME;
@@ -91,6 +124,85 @@ export class MedusaPatrol {
     this.#locate();
     this.#height += (this.#ground() - this.#height) * (1 - Math.exp(-CLIMB_RATE * dt));
     this.#place();
+  }
+
+  /** Lot do celu rozkazu albo z powrotem na trasę patrolu. */
+  #fly(dt: number): void {
+    const { order } = this;
+    this.isAway = true;
+    const here = this.#here;
+    let goal: Vec2;
+    if (order === undefined) {
+      this.#route.at(this.#travelled, this.#ahead);
+      goal = { ...this.#ahead };
+    } else {
+      goal = order;
+    }
+    const left = Math.hypot(goal.x - here.x, goal.z - here.z);
+    this.hasArrived = left < PURSUIT_FLIGHT.arrive || order?.speed === 0;
+    if (order === undefined && left < PURSUIT_FLIGHT.arrive * 0.6) {
+      // Powrót na trasę kończy się w miejscu, z którego jednostka ją opuściła.
+      this.isAway = false;
+      this.#points = [];
+      this.#planned = undefined;
+      this.#activity = 'PATROL';
+      this.#timer = between(this.#random, this.#config.flyTime);
+      return;
+    }
+    this.#plan(dt, goal);
+    const [next] = this.#points;
+    const target = next ?? goal;
+    const dx = target.x - here.x;
+    const dz = target.z - here.z;
+    const distance = Math.hypot(dx, dz);
+    if (next !== undefined && distance < 0.7) {
+      this.#points = this.#points.slice(1);
+    }
+    const cruise = order?.speed ?? this.#cruise * 1.5;
+    const wanted = this.hasArrived ? 0 : Math.min(cruise, 0.4 + left * 1.6);
+    const change = PURSUIT_FLIGHT.acceleration * dt;
+    this.speed += Math.max(-change, Math.min(change, wanted - this.speed));
+    const isBlocked = this.#points.length === 0 && this.#planned === undefined;
+    const pace = isBlocked || distance < 1e-3 ? 0 : (this.speed * dt) / distance;
+    const x = here.x + dx * Math.min(1, pace) + this.push.x * dt;
+    const z = here.z + dz * Math.min(1, pace) + this.push.z * dt;
+    here.x = x;
+    here.z = z;
+    // Namierzonego Pixa śledzi wzrokiem, a w locie patrzy przed siebie.
+    const heading =
+      this.prey !== undefined
+        ? Math.atan2(this.prey.x - here.x, this.prey.z - here.z)
+        : distance > 0.2 && !this.hasArrived
+          ? Math.atan2(dx, dz)
+          : this.yaw + 0.9 * dt;
+    const turn = shortestAngle(this.yaw, heading);
+    const limit = 2.6 * dt;
+    this.yaw += Math.max(-limit, Math.min(limit, turn));
+    this.#activity = this.hasArrived || this.prey !== undefined ? 'SCAN' : 'PATROL';
+    this.#bob = (this.#bob + dt / this.#bobPeriod) % 1;
+    const ahead = 1.4;
+    const ground = Math.max(
+      this.#floorAt(here.x, here.z),
+      this.#floorAt(here.x + Math.sin(this.yaw) * ahead, here.z + Math.cos(this.yaw) * ahead),
+    );
+    this.#height += (ground - this.#height) * (1 - Math.exp(-2.4 * dt));
+    this.#place();
+  }
+
+  #plan(dt: number, goal: Vec2): void {
+    this.#untilPlan -= dt;
+    const old = this.#planned;
+    const hasMoved =
+      old === undefined || Math.hypot(old.x - goal.x, old.z - goal.z) > PURSUIT_FLIGHT.moved;
+    if (!hasMoved || this.#untilPlan > 0) {
+      return;
+    }
+    this.#untilPlan = PURSUIT_FLIGHT.replan;
+    const points = this.path(this.#here, goal);
+    if (points !== undefined) {
+      this.#points = points;
+      this.#planned = { x: goal.x, z: goal.z };
+    }
   }
 
   #changeActivity(): void {
@@ -141,6 +253,9 @@ export class MedusaPatrol {
     this.x = this.#here.x;
     this.z = this.#here.z;
     const { flightHeight, bobHeight } = this.#config;
-    this.y = this.#height + flightHeight + Math.sin(this.#bob * 2 * Math.PI) * bobHeight;
+    this.y =
+      this.#height +
+      flightHeight * (1 - 0.34 * this.limp) +
+      Math.sin(this.#bob * 2 * Math.PI) * bobHeight * (1 - this.limp);
   }
 }

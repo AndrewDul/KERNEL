@@ -1,7 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Director } from '../animation/director.js';
-import { during, type Script } from '../animation/script.js';
+import type { Script } from '../animation/script.js';
 import {
   drinkFromMug,
   lookIntoDrawer,
@@ -21,6 +20,8 @@ import {
 import { CAT_BITS } from '../bits/bits.js';
 import type { Shot } from '../cameraRig.js';
 import type { Interactions } from '../interactions.js';
+import type { TextKey } from '../../i18n/index.js';
+import { handsBusy } from '../items/bag.js';
 import { isInside, isNearHome, type Cave, type LocalLight } from '../layout.js';
 import type { Vec2 } from '../movement.js';
 import type { Cat } from '../npc/cat.js';
@@ -32,16 +33,14 @@ import { CAT_CHORUS, CAT_LETTERS, CAT_WORD, meow } from './catCode.js';
 import { addStoryInteractions } from './interactables.js';
 import { addToJournal, syncJournal, type JournalId } from './journal.js';
 import { entriesAt } from './journalSpots.js';
-import { carriedBlockPoint, holdBlock, liftBlock, petCat, touchPoint } from './pixScripts.js';
-import { PLACES } from './places.js';
+import { petCat, touchPoint } from './pixScripts.js';
 import {
   catsMissing,
-  codeDigit,
   currentHint,
   currentObjective,
   type GoalId,
 } from './quests.js';
-import { BLOCK_COUNT, CAT_COUNT, saveStory, type StoryState } from './state.js';
+import { CAT_COUNT, saveStory, type StoryState } from './state.js';
 import type { StoryProps } from './storyProps.js';
 import type { Choice, Line, Speaker, StoryUi } from './storyUi.js';
 import { Trail } from './trail.js';
@@ -62,8 +61,30 @@ export interface StoryWorld {
   welcomeCat: (cat: Cat, how: Welcome) => void;
   /** Miejsce Pixa przy szafie połączeniowej w domu Móla. */
   panel: Vec2;
+  /** Miejsce przed stołem warsztatowym Móla. */
+  bench: Vec2;
+  /** Diagnostyka i wgrywanie programów przy komputerze Móla. */
+  station: () => {
+    choices: () => Choice[];
+    perform: (id: string) => Promise<void>;
+    work: (dt: number) => boolean;
+  };
+  /** Strażnik, rama z modułem i Mól poza domem. */
+  arc: () => ArcScenes;
   /** Ustawia kadr scenki. Bez ujęcia wraca widok gracza. */
   frame: (shot?: Shot) => void;
+}
+
+/** Sceny wątków, które mają własne stanowiska i modele. */
+export interface ArcScenes {
+  guardian: { label: () => TextKey | undefined; use: () => Promise<void> };
+  mol: {
+    /** Dodatkowe pytania w rozmowie z Mólem. */
+    choices: () => Choice[];
+    /** Undefined, gdy po odpowiedzi rozmowa się kończy, bo zaczyna się scena. */
+    answer: (id: string) => Promise<readonly Line[] | undefined>;
+    handles: (id: string) => boolean;
+  };
 }
 
 interface Point3 {
@@ -123,12 +144,9 @@ export class Story {
     this.#restore();
     addStoryInteractions(world, state, {
       talkToMol: () => this.#talkToMol(),
-      useGuardian: () => this.#useGuardian(),
+      useGuardian: () => world.arc().guardian.use(),
       takeNote: () => this.#takeNote(),
-      takeBlock: (index) => this.#takeBlock(index),
-      placeBlock: () => this.#placeBlock(),
       useLock: () => this.#useLock(),
-      takeModule: () => this.#takeModule(),
       takeBattery: (index) => this.#takeBattery(index),
       meetCat: (id) => this.#meetCat(id),
       useComputer: () => this.#useComputer(),
@@ -158,11 +176,7 @@ export class Story {
     const { director, props, home } = this.#world;
     const { walker } = director.puppet;
     this.#trail.record(walker);
-    props.power = this.state.blocksPlaced.length;
     props.update(dt, view);
-    if (this.state.carriedBlock !== null && !director.isActive) {
-      this.#carryBlock(this.state.carriedBlock);
-    }
     if (this.#isBusy || !hasStarted) {
       return;
     }
@@ -191,29 +205,6 @@ export class Story {
     saveStory(this.state);
   }
 
-  /** Padający Pix wypuszcza niesiony blok, który zostaje obok niego na podłodze. */
-  dropBlock(): void {
-    const block = this.#carriedBlock;
-    if (block !== undefined) {
-      const { puppet } = this.#world.director;
-      const { x, z } = puppet.walker;
-      block.position.set(x, puppet.walker.y, z);
-      block.position.addInPlace(new Vector3(Math.sin(puppet.walker.yaw), 0, Math.cos(puppet.walker.yaw)).scale(0.8));
-      puppet.pose.left.weight = 0;
-      puppet.pose.right.weight = 0;
-    }
-  }
-
-  /** Upuszczony blok wraca do Pixa, gdy ten znów stoi na nogach. Do tej chwili go nie widać. */
-  hideBlock(): void {
-    this.#carriedBlock?.setEnabled(false);
-  }
-
-  get #carriedBlock(): TransformNode | undefined {
-    const { carriedBlock } = this.state;
-    return carriedBlock === null ? undefined : this.#world.props.blocks[carriedBlock];
-  }
-
   /** Pix pojawił się w innym miejscu, a koty, które za nim szły, razem z nim. */
   arrive(): void {
     const { director, population } = this.#world;
@@ -231,14 +222,6 @@ export class Story {
     const { population, container, desk, props, setLight, director } = this.#world;
     desk.isLampOn = state.isLampOn;
     setLight(desk.lampLight, state.isLampOn);
-    for (const index of PLACES.blocks.keys()) {
-      const slot = state.blocksPlaced.indexOf(index);
-      if (slot >= 0) {
-        props.placeBlock(index, slot);
-      } else {
-        props.layBlock(index);
-      }
-    }
     for (const index of DRAWERS) {
       props.drawerItems[index].parent = desk.drawerSlot(index);
     }
@@ -347,10 +330,11 @@ export class Story {
 
   async #askMol(isFirst: boolean): Promise<void> {
     const { state } = this;
-    let lines: Line[] = isFirst ? [] : [line('mol', state.returned ? 'hint.done' : 'mol.hub')];
+    let lines: readonly Line[] = isFirst ? [] : [line('mol', state.returned ? 'hint.done' : 'mol.hub')];
     for (;;) {
       const pick = await this.#ui.ask(lines, this.#questions(isFirst));
-      const answer = this.#answer(pick);
+      const { mol } = this.#world.arc();
+      const answer = mol.handles(pick) ? await mol.answer(pick) : this.#answer(pick);
       if (answer === undefined) {
         return;
       }
@@ -416,7 +400,7 @@ export class Story {
     if (isFirst) {
       return [{ id: 'bin', key: 'mol.qBin' }, { id: 'wave', key: 'mol.qWave' }, ...about];
     }
-    const choices: Choice[] = [];
+    const choices: Choice[] = this.#world.arc().mol.choices();
     if (!state.returned) {
       choices.push({ id: 'hint', key: 'mol.qHint' }, { id: 'task', key: 'mol.qTask' });
     }
@@ -454,7 +438,7 @@ export class Story {
     const take = (): void => {
       props.take(battery);
     };
-    if (this.state.carriedBlock === null) {
+    if (!handsBusy(this.state)) {
       await this.#play(touchPoint(director.puppet, target, take));
     } else {
       take();
@@ -462,91 +446,6 @@ export class Story {
     this.state.batteriesTaken.push(index);
     this.state.batteries++;
     this.#ui.toast('toast.got_battery', 'reward');
-  }
-
-  async #takeBlock(index: number): Promise<void> {
-    const block = this.#world.props.blocks[index];
-    if (block === undefined) {
-      return;
-    }
-    const { puppet } = this.#world.director;
-    await this.#play(
-      liftBlock(puppet, block.position.clone(), true, (bottom) => {
-        block.position.copyFrom(bottom);
-        block.rotation.y = puppet.walker.yaw;
-      }),
-    );
-    this.state.carriedBlock = index;
-    this.#ui.toast('toast.block');
-  }
-
-  async #placeBlock(): Promise<void> {
-    const { state } = this;
-    const index = state.carriedBlock;
-    const { props, director } = this.#world;
-    const block = index === null ? undefined : props.blocks[index];
-    if (index === null || block === undefined) {
-      return;
-    }
-    const slot = state.blocksPlaced.length;
-    await this.#play(
-      liftBlock(director.puppet, props.platePoint(slot), false, (bottom) => {
-        block.position.copyFrom(bottom);
-      }),
-    );
-    props.placeBlock(index, slot);
-    state.carriedBlock = null;
-    state.blocksPlaced.push(index);
-    this.#ui.toast('toast.blockPlaced', 'info', { n: state.blocksPlaced.length });
-  }
-
-  #carryBlock(index: number): void {
-    const { props, director } = this.#world;
-    const block = props.blocks[index];
-    if (block !== undefined) {
-      const bottom = carriedBlockPoint(director.puppet);
-      block.setEnabled(true);
-      block.position.copyFrom(bottom);
-      block.rotation.y = director.puppet.walker.yaw;
-      holdBlock(director.puppet, bottom, 1);
-    }
-  }
-
-  async #useGuardian(): Promise<void> {
-    const { state } = this;
-    if (state.frag2 || state.blocksPlaced.length < BLOCK_COUNT) {
-      await this.#ui.say([line('system', state.frag2 ? 'warden.done' : 'warden.off')]);
-      return;
-    }
-    const pick = await this.#ui.ask(
-      [line('system', 'warden.ready')],
-      [
-        { id: 'plug', key: 'prompt.plug' },
-        { id: 'no', key: 'hud.close' },
-      ],
-    );
-    if (pick !== 'plug') {
-      return;
-    }
-    const { population, props, plug } = this.#world;
-    const { guardian } = population;
-    this.#frameWith(guardian.model.node.position);
-    const d = codeDigit(state);
-    props.connect(plug(), guardian.socket);
-    guardian.wake();
-    await this.#play(during(2.6));
-    await this.#ui.say([line('warden', 'warden.1')]);
-    guardian.giveCode();
-    await this.#ui.say([
-      line('warden', 'warden.2', { d }),
-      line('warden', 'warden.3'),
-      line('warden', 'warden.4'),
-    ]);
-    state.frag2 = true;
-    guardian.sleep();
-    props.disconnect();
-    this.#ui.refresh();
-    await this.#ui.say([line('pix', 'pix.wardenThink', { d })]);
   }
 
   async #useLock(): Promise<void> {
@@ -562,26 +461,12 @@ export class Story {
     }
   }
 
-  async #takeModule(): Promise<void> {
-    const { container, director } = this.#world;
-    const { x, y, z } = container.modulePoint;
-    await this.#play(
-      touchPoint(director.puppet, new Vector3(x, y, z), () => {
-        container.module.setEnabled(false);
-      }),
-    );
-    this.state.hasModule = true;
-    this.#ui.refresh();
-    this.#ui.toast('toast.module', 'reward');
-    await this.#ui.say([line('system', 'container.got'), line('pix', 'container.pix')]);
-  }
-
   async #meetCat(id: CatId): Promise<void> {
     const { population, director } = this.#world;
     const { state } = this;
     const cat = population.cat(id);
     const { walker } = cat.stroller;
-    if (state.carriedBlock === null) {
+    if (!handsBusy(state)) {
       cat.hold(true);
       const back = (): Vector3 =>
         new Vector3(walker.x, walker.y + 0.2 * GAME_SCALE.cats, walker.z);
@@ -705,6 +590,7 @@ export class Story {
           },
           wantsToStand: () => !isWorking,
           usesMouse: () => screen.mode === 'map' || screen.mode === 'file',
+          onWork: (dt) => this.#world.station().work(dt),
         }),
       );
       frame({ center: desk.point(0.1, 0.62, 0.12), size: DESK_SIZE });
@@ -723,10 +609,12 @@ export class Story {
   /** Menu komputera. Pix siedzi i pisze, dopóki gracz nie każe mu wstać. */
   async #browse(): Promise<void> {
     const { screen } = this.#world.desk;
+    const station = this.#world.station();
     for (;;) {
       const pick = await this.#ui.ask(
         [line('system', 'seat.hint')],
         [
+          ...station.choices(),
           { id: 'type', key: 'seat.type' },
           { id: 'map', key: 'seat.map' },
           { id: 'file', key: 'seat.file' },
@@ -740,6 +628,10 @@ export class Story {
       } else if (pick === 'file') {
         screen.show('file', { isRestored: this.state.fileFixed });
         await this.#readFile();
+      } else if (pick !== 'stand') {
+        await station.perform(pick);
+        this.#ui.refresh();
+        this.save();
       } else {
         return;
       }
@@ -867,8 +759,7 @@ export class Story {
   }
 
   #locate(goal: GoalId): Point3 {
-    const { population, container, props, director } = this.#world;
-    const { walker } = director.puppet;
+    const { population, container, props } = this.#world;
     switch (goal) {
       case 'mol':
         return above(population.mol.stroller.walker, 1.15 * GAME_SCALE.mol);
@@ -876,22 +767,14 @@ export class Story {
         return above(props.note.position, 0.4 * GAME_SCALE.items);
       case 'guardian':
         return above(population.guardian.model.node.position, 1.5 * GAME_SCALE.guardian);
-      case 'plate':
-        return above(props.plate.position, 0.6 * GAME_SCALE.items);
       case 'container':
         return above({ ...container.lockSpot, y: 0 }, 1.8);
       case 'panel':
         return above({ ...this.#world.panel, y: 0 }, 1.8);
+      case 'bench':
+        return above({ ...this.#world.bench, y: 0 }, 1.8);
       case 'module':
         return above(container.modulePoint, 0.4 * GAME_SCALE.restoreModule);
-      case 'block': {
-        const distance = ({ x, z }: Vec2): number => Math.hypot(x - walker.x, z - walker.z);
-        const [nearest] = props.blocks
-          .filter((_, index) => !this.state.blocksPlaced.includes(index))
-          .map(({ position }) => position)
-          .sort((a, b) => distance(a) - distance(b));
-        return above(nearest ?? props.plate.position, 0.5 * GAME_SCALE.items);
-      }
     }
   }
 

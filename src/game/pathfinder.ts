@@ -55,11 +55,12 @@ export class Pathfinder {
   #obstacles: readonly Obstacle[] = [];
   #moving: readonly Obstacle[] = [];
 
-  constructor(grid: ClearanceField, mapSize: number, clearance = WALK_CLEARANCE) {
+  /** `origin` to najmniejsze x i z mapy. Zwykle mapa ma środek w punkcie (0, 0). */
+  constructor(grid: ClearanceField, mapSize: number, clearance = WALK_CLEARANCE, origin = -mapSize / 2) {
     this.#grid = grid;
     this.#clear = clearance;
     this.#size = Math.ceil(mapSize / CELL);
-    this.#origin = -mapSize / 2;
+    this.#origin = origin;
     const count = this.#size * this.#size;
     this.#base = new Float32Array(count);
     for (let index = 0; index < count; index++) {
@@ -87,6 +88,10 @@ export class Pathfinder {
    */
   setMoving(obstacles: readonly Obstacle[]): void {
     this.#moving = obstacles;
+  }
+
+  get moving(): readonly Obstacle[] {
+    return this.#moving;
   }
 
   /** Odczytuje na nowo przejścia wokół punktu, na przykład po otwarciu drzwi. */
@@ -137,6 +142,13 @@ export class Pathfinder {
         }
       }
     }
+  }
+
+  /** Czy oba miejsca leżą w tym samym spójnym obszarze. Nie szuka trasy. */
+  connects(a: Vec2, b: Vec2): boolean {
+    const from = this.#nearest(a, () => true);
+    const to = this.#nearest(b, () => true);
+    return from >= 0 && to >= 0 && this.#region[from] === this.#region[to];
   }
 
   /** Trasa z `from` do `to`, a gdy to niemożliwe, do najbliższego dostępnego miejsca. */

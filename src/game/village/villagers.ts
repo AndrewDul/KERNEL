@@ -21,6 +21,7 @@ import { isInFrame, type ViewArea } from '../view.js';
 import type { Climate } from './climate.js';
 import { LampShape, type Lamp, type Lamps } from './lamps.js';
 import type { VillageWorld } from './world.js';
+import type { Agent } from './life/agent.js';
 
 const SIZE = GAME_SCALE.characters;
 /** Wysokość płomienia latarni nad ziemią w metrach. */
@@ -45,6 +46,7 @@ export function postsOf({ budynki, miejsca }: VillageWorld): Post[] {
     }
     const yaw = (plan.yaw * Math.PI) / 180;
     const [x, , z] = counter.at;
+    // Połowa blatu i odległość, z której karczmarz stawia na nim kufel.
     posts.push({
       id,
       x: x - Math.sin(yaw) * back,
@@ -53,9 +55,8 @@ export function postsOf({ budynki, miejsca }: VillageWorld): Post[] {
       house,
     });
   };
-  atCounter('innkeeper', 'budynek-G', 0.5);
-  // Za plecami potrzebne jest miejsce na ogon.
-  atCounter('merchant', 'budynek-S', -0.45);
+  atCounter('innkeeper', 'budynek-G', 1.09);
+  atCounter('merchant', 'budynek-S', 1.09);
   const home = miejsca.find(({ id }) => id === 'miejsce-dom_echo');
   if (home !== undefined) {
     posts.push({ id: 'echo', x: home.x + 1.6, z: home.z - 1.2, yaw: 0.35 });
@@ -108,7 +109,14 @@ interface Villager {
   loading?: Promise<void>;
   actor?: StoryCharacter;
   routine?: Routine;
+  /** Pracownik ma własne zadania zamiast `Routine`. */
+  agent?: Agent;
+  /** Czas od ostatniego kroku pracownika, którego nie widać. */
+  waited: number;
 }
+
+/** Krok niewidocznych pracowników w sekundach. */
+const HIDDEN_STEP = 0.1;
 
 /** Najdłuższe czekanie na jeden shader w milisekundach. */
 const SHADER_PATIENCE = 2000;
@@ -166,8 +174,23 @@ export class Villagers {
       const air = new Atmosphere(base.spill, base.surface, base.mirrors);
       air.isDay = true;
       air.rain = 0;
-      return { post, air };
+      return { post, air, waited: 0 };
     });
+  }
+
+  /** Oddaje postać do pracy. `make` dostaje gotowy model. */
+  employ(id: CharacterId, make: (character: StoryCharacter) => Agent): Agent | undefined {
+    const person = this.#people.find(({ post }) => post.id === id);
+    if (person?.actor === undefined) {
+      return undefined;
+    }
+    person.agent = make(person.actor);
+    return person.agent;
+  }
+
+  /** Przeszkody postaci, które nie pracują, więc stoją w miejscu. */
+  get standing(): Obstacle[] {
+    return this.#people.flatMap(({ agent }, index) => (agent === undefined ? (this.obstacles[index] ?? []) : []));
   }
 
   /** Wczytane postacie, do podglądu i testów. */
@@ -226,10 +249,24 @@ export class Villagers {
         this.#isRehearsal ||
         (isInFrame(view, position, height) && this.#isOpen(post, climate));
       actor.node.setEnabled(isSeen);
-      routine.update(dt, pix);
+      // Pracujący, których nie widać, liczą się dziesięć razy na sekundę. Zamówienia dalej idą w swoim tempie.
+      let step = dt;
+      if (person.agent !== undefined && !isSeen) {
+        person.waited += dt;
+        if (person.waited < HIDDEN_STEP) {
+          continue;
+        }
+        step = Math.min(0.25, person.waited);
+      }
+      person.waited = 0;
+      if (person.agent === undefined) {
+        routine.update(dt, pix);
+      } else {
+        person.agent.update(step);
+      }
       actor.gaze.isAttentive = false;
       actor.update(
-        dt,
+        step,
         isSeen ? (height * renderHeight) / (view.halfHeight * 2) : undefined,
         eyes,
       );

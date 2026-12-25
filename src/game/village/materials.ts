@@ -26,6 +26,9 @@ export interface VillageMaterials {
   roof: Material;
   glass: Material;
   solid: Material;
+  /** Meble i rekwizyty. Widać je tylko w odsłoniętym domu, więc nic ich nie wycina. */
+  room: Material;
+  roomGlass: Material;
   /** Pnie i gałęzie, które kołysze wiatr. */
   tree: Material;
   leaf: Material;
@@ -55,6 +58,8 @@ export function createMaterials(
     roof: make('dachy', 'house', ['V_HOUSE', 'V_ROOF']),
     glass: make('szyby', 'house', ['V_GLASS', 'V_WALLS']),
     solid: make('bryły', 'solid'),
+    room: make('meble', 'solid', ['V_ROOM']),
+    roomGlass: make('gabloty', 'house', ['V_GLASS', 'V_WALLS', 'V_ROOM']),
     tree: make('drzewa', 'solid', ['V_TREE']),
     leaf: plainMaterial(createLeafMaterial(scene, climate, leaves)),
     flora: withoutSilhouette(

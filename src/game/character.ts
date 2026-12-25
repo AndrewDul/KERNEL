@@ -56,6 +56,11 @@ export class Character {
   /** Ułożenie nakładane na klipy podczas interakcji, na przykład przy biurku. */
   readonly pose = createBodyPose();
   #isPosed = false;
+  /** Podniesienie bioder przy dłuższych nogach, w jednostkach modelu, i mnożnik kroku. */
+  rise = 0;
+  #step = 1;
+  /** Odległości stawów po wymianie kończyn. Klipy co klatkę wpisują fabryczne, więc wracają po nich. */
+  joints: readonly { node: TransformNode; y: number }[] = [];
   #runWeight = 0;
   #walkWeight = 0;
   #rate = 1;
@@ -120,6 +125,15 @@ export class Character {
     }
   }
 
+  /** Nowe nogi: inna wysokość bioder i dłuższy krok. */
+  refit(rise: number, step: number): void {
+    this.rise = rise;
+    this.#step = step;
+    this.#body.position.y = rise;
+    updateMatrices(this.node);
+    this.#poser?.measure();
+  }
+
   /** Czy przewód sięga z obecnej postawy do podanego miejsca wtyczki. */
   canPlugReach(point: Vector3): boolean {
     const tail = this.#poser?.tail;
@@ -166,12 +180,12 @@ export class Character {
     if (this.#legs !== undefined) {
       const part = (from: number, to: number): number => from + (to - from) * this.#runWeight;
       this.#legs.shape = {
-        longestStance: part(PIX_STEP.longestStance, PIX_RUN_STEP.longestStance),
+        longestStance: part(PIX_STEP.longestStance, PIX_RUN_STEP.longestStance) * this.#step,
         lift: part(PIX_STEP.lift, PIX_RUN_STEP.lift),
         crouch: part(PIX_STEP.crouch, PIX_RUN_STEP.crouch),
       };
     }
-    this.#body.position.y = -(this.#legs?.crouch(this.#walkWeight) ?? 0) + this.#bounce();
+    this.#body.position.y = this.rise - (this.#legs?.crouch(this.#walkWeight) ?? 0) + this.#bounce();
     this.#body.rotation.x = RUN_LEAN * this.#runWeight;
     this.parts?.restore();
     if (this.#isPosed) {
@@ -197,6 +211,9 @@ export class Character {
   placeFeet(velocityX: number, velocityZ: number, floorHeight: FloorHeight): void {
     if (this.#legs === undefined) {
       return;
+    }
+    for (const { node, y } of this.joints) {
+      node.position.y = y;
     }
     updateMatrices(this.node);
     this.#legs.solve(

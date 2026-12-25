@@ -50,6 +50,8 @@ export interface Cave {
   /** Pokoje w kolejności z pliku, z literą jako nazwą. */
   rooms: (Area & { name: string })[];
   threshold: { x: number; z: number };
+  /** Miejsce obok, z którego wnętrze też już widać, na przykład przedsionek przed korytarzem. */
+  reveal?: Area;
 }
 
 /** Zamienia współrzędne planu [u, v] na metry w układzie glTF. */

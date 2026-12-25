@@ -14,6 +14,7 @@ import { isReplacedCollision, zoneSolids, type ScrapZone } from './scrap/zones.j
 import { SurfacePlugin } from './surfaceMaterial.js';
 import { SurfaceMap } from './surfaceMap.js';
 import { isNearFrame, type ViewArea } from './view.js';
+import { isCut, wingFloor } from './office/wing.js';
 
 interface GltfExtras {
   role?: string;
@@ -52,6 +53,9 @@ interface StaticMesh {
   center: Vector3;
   radius: number;
 }
+
+/** Jaskinie mapy mają po dwa prostokąty w shaderze, a korytarz i gabinet po jednym. */
+const slotsOf = (index: number): readonly number[] => (index < 3 ? [index * 2, index * 2 + 1] : [index + 3]);
 
 interface CaveState {
   cave: Cave;
@@ -180,14 +184,23 @@ export class BinWorld {
       const hall = cave.areas.find(
         (area) => !isInside(rooms, (area.minX + area.maxX) / 2, (area.minZ + area.maxZ) / 2, 0),
       );
-      for (const [offset, area] of [rooms, hall ?? rooms].entries()) {
-        atmosphere.caveAreas.set(
-          [area.minX, area.minZ, area.maxX, area.maxZ],
-          (index * 2 + offset) * 4,
-        );
+      for (const [offset, slot] of slotsOf(index).entries()) {
+        const area = offset === 0 ? rooms : (hall ?? rooms);
+        atmosphere.caveAreas.set([area.minX, area.minZ, area.maxX, area.maxZ], slot * 4);
       }
     }
     this.#container.addAllToScene();
+  }
+
+  /** Dach i ściany spoza mapy, które znikają razem z wnętrzem jaskini. */
+  addCover(cave: string, mesh: AbstractMesh): void {
+    this.#caves.find((state) => state.cave.id === cave)?.meshes.push(mesh);
+  }
+
+  /** Bryła, która zasłania widok i drogę strzału, dopóki jaskinia jest zamknięta. */
+  addCaveSurface(cave: string, mesh: AbstractMesh): void {
+    this.surface.addMesh(mesh);
+    this.#caves.find((state) => state.cave.id === cave)?.surface.addMesh(mesh);
   }
 
   /** Dodaje do mapy wysokości obiekt spoza mapy, na przykład kontener. */
@@ -220,6 +233,10 @@ export class BinWorld {
     const floorZ = z - rayY;
     for (const { cave, open } of this.#caves) {
       if ((open >= 0.5 || seesInside) && isInsideCave(cave, floorX, floorZ, CAVE_MARGIN)) {
+        // W skrzydle z gabinetem hałda z mapy jest wycięta, więc zostaje sama podłoga.
+        if (isCut(x, z)) {
+          return 0;
+        }
         // Zostają tylko niskie ścianki wewnątrz pokoi, reszta przed wnętrzem znika.
         const isInnerWall =
           height < INNER_WALL && isInsideCave(cave, x + 0.25, z + 0.25, CAVE_MARGIN);
@@ -237,7 +254,10 @@ export class BinWorld {
   update(x: number, z: number, elapsed: number, view: ViewArea): void {
     for (const [index, state] of this.#caves.entries()) {
       // Różne progi wejścia i wyjścia zapobiegają migotaniu na granicy.
-      state.inside = isInsideCave(state.cave, x, z, state.inside ? 0.6 : 0.1);
+      const margin = state.inside ? 0.6 : 0.1;
+      const { reveal } = state.cave;
+      state.inside =
+        isInsideCave(state.cave, x, z, margin) || (reveal !== undefined && isInside(reveal, x, z, margin - 0.1));
       const wanted = state.inside ? 1 : 0;
       if (state.open === wanted) {
         continue;
@@ -250,7 +270,9 @@ export class BinWorld {
         mesh.visibility = 1 - eased;
         mesh.setEnabled(state.open < 1);
       }
-      this.#atmosphere?.caveOpen.set([eased], index);
+      for (const slot of slotsOf(index)) {
+        this.#atmosphere?.caveOpen.set([eased], slot);
+      }
       this.#culled = undefined;
     }
     this.#cull(view);
@@ -308,8 +330,9 @@ export function createNavGrid(
   for (const value of zoneSolids(zones)) {
     solid.push(value);
   }
+  walk.push(...wingFloor());
   return new NavGrid(
     { walk: new Float32Array(walk), solid: new Float32Array(solid) },
-    { minX: -size / 2, minZ: -size / 2, sizeX: size, sizeZ: size, cell: 0.1 },
+    { minX: -size / 2, minZ: -size / 2, sizeX: size, sizeZ: size, cell: 0.1, isCut },
   );
 }

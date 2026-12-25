@@ -10,7 +10,15 @@ const REFRESH = 1 / 12;
 const LINE = 26;
 const FONT = '600 19px Consolas, Menlo, "DejaVu Sans Mono", monospace';
 
-export type ScreenMode = 'idle' | 'typing' | 'map' | 'file';
+export type ScreenMode = 'idle' | 'typing' | 'map' | 'file' | 'report';
+
+/** Wynik diagnostyki albo postęp wgrywania. */
+export interface ScreenReport {
+  title: string;
+  rows: readonly { text: string; isOk: boolean }[];
+  /** Od 0 do 1. Bez niego paska nie ma. */
+  progress?: number;
+}
 
 /** Postać pokazywana jako punkt na mapie. */
 export interface Blip extends Vec2 {
@@ -62,6 +70,7 @@ export class Screen {
   #plan: HTMLCanvasElement | undefined;
   #mode: ScreenMode = 'idle';
   #isRestored = false;
+  #report: ScreenReport = { title: '', rows: [] };
   #author: 'pix' | 'mol' = 'pix';
   #line = 0;
   #letters = 0;
@@ -90,6 +99,13 @@ export class Screen {
       this.#shown = [];
     }
     this.#pending = REFRESH;
+  }
+
+  report(report: ScreenReport): void {
+    this.#report = report;
+    if (this.#mode !== 'report') {
+      this.show('report');
+    }
   }
 
   /** Jedno stuknięcie w klawisz dopisuje znak. Na końcu wiersza działa jak Enter. */
@@ -168,6 +184,8 @@ export class Screen {
       this.#drawMap(context);
     } else if (this.#mode === 'file') {
       this.#drawFile(context);
+    } else if (this.#mode === 'report') {
+      this.#drawReport(context);
     } else {
       this.#drawText(context);
     }
@@ -243,6 +261,33 @@ export class Screen {
       top + side / 2 + (Math.sin(angle) * side) / 2,
     );
     context.stroke();
+  }
+
+  #drawReport(context: CanvasRenderingContext2D): void {
+    const { title, rows, progress } = this.#report;
+    context.fillText(title, 34, 30, 440);
+    context.fillRect(34, 56, 440, 2);
+    context.font = '600 25px Consolas, Menlo, "DejaVu Sans Mono", monospace';
+    const count = Math.min(rows.length, Math.floor(this.#sinceMode * 4) + 1);
+    for (const [index, { text, isOk }] of rows.slice(0, count).entries()) {
+      const y = 80 + index * 38;
+      context.fillStyle = isOk ? '#8ef2dd' : '#ff7a6e';
+      context.fillRect(34, y + 4, 18, 18);
+      context.fillText(text, 68, y, 400);
+    }
+    if (progress !== undefined) {
+      context.strokeStyle = '#8ef2dd';
+      context.lineWidth = 3;
+      context.strokeRect(56, 176, 400, 40);
+      context.fillStyle = '#8ef2dd';
+      // Pasek rośnie skokami, po jednym bloku danych.
+      for (let block = 0; block < Math.floor(progress * 16); block++) {
+        context.fillRect(64 + block * 24.2, 184, 20, 24);
+      }
+      context.fillStyle = '#eafff9';
+      context.fillText(`${String(Math.round(progress * 100))}%`, 230, 236);
+    }
+    context.font = FONT;
   }
 
   #drawFile(context: CanvasRenderingContext2D): void {

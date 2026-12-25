@@ -107,7 +107,11 @@ export class WaterMirror {
   /** Wywoływać po ustawieniu kamery. */
   update(view: ViewArea): void {
     const targets = this.#scene.customRenderTargets;
-    targets.length = 0;
+    // Na liście bywa też lustro z pracowni, więc znika z niej tylko odbicie wody.
+    const own = targets.indexOf(this.texture);
+    if (own >= 0) {
+      targets.splice(own, 1);
+    }
     if (this.#frame % LOOK_EVERY === 0) {
       this.#isSeen = this.#hasWater(view);
     }

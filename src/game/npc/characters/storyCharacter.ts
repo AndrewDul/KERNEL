@@ -132,6 +132,8 @@ export class StoryCharacter {
   readonly #point = new Vector3();
   /** Mina ustawiona przez grę. Bez niej postać bierze emocję z klipu. */
   emotion: Emotion | undefined;
+  /** Wywoływane po ułożeniu klipu, wzroku i miny, zanim obraz się narysuje. Tu wchodzi poza rąk. */
+  onPosed: (() => void) | undefined;
   /** Wywoływane, gdy klip mija znacznik, na przykład `tap_open` albo `serve`. */
   onMarker: ((marker: string, clip: string) => void) | undefined;
   #marked = -1;
@@ -322,6 +324,7 @@ export class StoryCharacter {
     this.#showItem();
     this.#turnHead();
     this.#moveLenses(open);
+    this.onPosed?.();
   }
 
   /**

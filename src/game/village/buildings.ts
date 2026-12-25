@@ -62,6 +62,8 @@ export class Building {
   #shown = -1;
   #wanted = -1;
   #door = 0;
+  /** Zamknięte skrzydła nie otwierają się przed Pixem, na przykład gdy puka. */
+  isShut = false;
   #isDisposed = false;
   /** Od 0 (dach na miejscu) do 1 (wnętrze odsłonięte). */
   open = 0;
@@ -199,7 +201,7 @@ export class Building {
     this.open = this.isInside(hero.x, hero.z)
       ? Math.min(1, this.open + step)
       : Math.max(0, this.open - step);
-    const isNear = plan.doors.some(
+    const isNear = !this.isShut && plan.doors.some(
       (door) => Math.hypot(hero.x - door.x, hero.z - door.z) < DOOR_REACH,
     );
     const turn = elapsed / DOOR_TIME;
@@ -252,6 +254,15 @@ export class Buildings {
     this.#firstLod = firstLod;
   }
 
+  /** Trzyma drzwi domu zamknięte albo znowu pozwala im otwierać się przed Pixem. */
+  shut(id: string, isShut: boolean): void {
+    for (const building of this.#loaded) {
+      if (building.plan.id === id) {
+        building.isShut = isShut;
+      }
+    }
+  }
+
   readonly load = async (sector: string): Promise<SectorContent | undefined> => {
     const plans = this.#plans.filter((plan) => plan.sector === sector);
     if (plans.length === 0) {
@@ -291,6 +302,16 @@ export class Buildings {
       }
     }
     return undefined;
+  }
+
+  /** Jak bardzo odsłonięte jest wnętrze domu, od 0 do 1. */
+  openness(id: string): number {
+    for (const building of this.#loaded) {
+      if (building.plan.id === id) {
+        return building.open;
+      }
+    }
+    return 0;
   }
 
   readonly casters = (): AbstractMesh[] =>

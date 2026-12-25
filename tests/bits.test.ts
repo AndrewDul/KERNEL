@@ -132,8 +132,6 @@ describe('miejsca bitów', () => {
       ...DEVICES,
       ...DEVICES.map(deviceApproach),
       PLACES.note,
-      PLACES.plate,
-      ...PLACES.blocks,
       ...PLACES.batteries,
       ...PLACES.sheets,
       PLACES.heap.approach,

@@ -2,11 +2,12 @@ import { isLedger, newLedger, type DeviceLedger } from '../devices/ledger.js';
 import { trimEarlyBits } from '../bits/bits.js';
 import { HEALTH } from '../health.js';
 import type { CatId } from '../population.config.js';
+import { newBin, parseBin, type BinState } from '../items/binState.js';
+import { ensureSites, newArc, parseArc, pastArc, type ArcState } from './arc.js';
 import { pastJournal, syncJournal, type JournalId } from './journal.js';
 
-/** Liczba kotów Móla i bloków danych potrzebnych robotowi. */
+/** Liczba kotów Móla. */
 export const CAT_COUNT = 6;
-export const BLOCK_COUNT = 3;
 /** Tyle kartek potrzebuje drukarka. */
 export const SHEET_COUNT = 3;
 
@@ -18,9 +19,6 @@ export interface StoryState {
   talkedMol: boolean;
   frag1: boolean;
   frag2: boolean;
-  /** Numery bloków danych, które leżą na płycie robota. */
-  blocksPlaced: number[];
-  carriedBlock: number | null;
   containerOpen: boolean;
   hasModule: boolean;
   returned: boolean;
@@ -52,7 +50,7 @@ export interface StoryState {
   /** Numery kartek podniesionych z mapy. */
   sheetsTaken: number[];
   sheetsGiven: boolean;
-  /** Wydruk z mapą. Dopiero z nim Pix może przeszukać stertę przy strażniku. */
+  /** Mapa Kosza z dawnej wersji misji drukarki. W nowej grze nikt jej nie dostaje. */
   hasMap: boolean;
   /** Pix wyjął ze sterty bity, baterię i pendrive. */
   heapSearched: boolean;
@@ -71,17 +69,19 @@ export interface StoryState {
   /** Wypłaty z automatów i wydruki, które czekają na odbiór albo są już odebrane. */
   devices: DeviceLedger;
   pix: { x: number; z: number; yaw: number } | null;
+  /** Drukarka, gabinet, Strażnik, kontener i Mól. */
+  arc: ArcState;
+  /** Odzysk sprzętu, konstrukcje, sowa i EMP. Starszy zapis dostaje pusty stan. */
+  bin: BinState;
 }
 
 export function newStory(random: () => number = Math.random): StoryState {
-  return {
+  const fresh: StoryState = {
     version: 1,
     code: 10 + Math.floor(random() * 6),
     talkedMol: false,
     frag1: false,
     frag2: false,
-    blocksPlaced: [],
-    carriedBlock: null,
     containerOpen: false,
     hasModule: false,
     returned: false,
@@ -116,7 +116,11 @@ export function newStory(random: () => number = Math.random): StoryState {
     knowsPanel: false,
     devices: newLedger(),
     pix: null,
+    arc: newArc(),
+    bin: newBin(),
   };
+  ensureSites(fresh.bin.store, fresh.arc);
+  return fresh;
 }
 
 /** Pola dodane później. Starszy zapis ich nie ma, więc dostaje wartości z nowej gry. */
@@ -154,6 +158,8 @@ export function parseStory(text: string | null): StoryState | undefined {
     const fresh = newStory();
     const story = saved as Record<string, unknown>;
     trimEarlyBits(story);
+    story['bin'] = parseBin(story['bin']);
+    story['arc'] = readArc(story);
     for (const key of ADDED) {
       story[key] ??= fresh[key];
     }
@@ -166,9 +172,6 @@ export function parseStory(text: string | null): StoryState | undefined {
       }
       if (key === 'devices') {
         return isLedger(other);
-      }
-      if (key === 'carriedBlock') {
-        return other === null || typeof other === 'number';
       }
       return Array.isArray(value) ? Array.isArray(other) : typeof other === typeof value;
     });
@@ -186,6 +189,34 @@ export function parseStory(text: string | null): StoryState | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Nowy zapis ma ten postęp wprost. Ze starego wynika on z dawnych pól, tylko za pierwszym razem. */
+function readArc(story: Record<string, unknown>): ArcState {
+  const { store, emp, recipes } = story['bin'] as BinState;
+  const is = (key: string): boolean => story[key] === true;
+  const placed = story['blocksPlaced'];
+  const arc =
+    story['arc'] === undefined
+      ? pastArc(
+          {
+            sheetsGiven: is('sheetsGiven'),
+            blocks: (Array.isArray(placed) ? placed.length : 0) + Number(typeof story['carriedBlock'] === 'number'),
+            frag2: is('frag2'),
+            containerOpen: is('containerOpen'),
+            hasModule: is('hasModule'),
+            returned: is('returned'),
+            wasShocked: emp.hasLearned,
+            knowsEmp: recipes.includes('emp'),
+          },
+          store,
+        )
+      : parseArc(story['arc']);
+  // Dawne pola bloków danych nic już nie znaczą.
+  Reflect.deleteProperty(story, 'blocksPlaced');
+  Reflect.deleteProperty(story, 'carriedBlock');
+  ensureSites(store, arc);
+  return arc;
 }
 
 function isPlace(value: unknown): boolean {

@@ -1,0 +1,350 @@
+/* Plecak: zakładki, filtr kategorii i czynności pod opisem rzeczy. */
+#ui .kernel-bag {
+  grid-template-rows: auto auto minmax(0, auto) auto;
+  gap: 1.3vh;
+}
+
+#ui .kernel-bag .kernel-info {
+  min-height: 15.7vh;
+}
+
+#ui .kernel-bar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  gap: 0.5em;
+  font-size: 0.86em;
+}
+
+#ui .kernel .kernel-bar > button,
+#ui .kernel .kernel-filter-list button,
+#ui .kernel .kernel-actions button {
+  --ink: #83daff;
+
+  min-height: 2.3em;
+  padding: 0.3em 0.9em;
+  border: 1px solid color-mix(in srgb, var(--ink) 55%, transparent);
+  border-radius: 0.4em;
+  background: color-mix(in srgb, var(--ink) 12%, rgb(4 12 24 / 78%));
+  color: #eaf7ff;
+  font: inherit;
+  cursor: pointer;
+}
+
+#ui .kernel .kernel-bar > button[aria-pressed='true'],
+#ui .kernel .kernel-filter-list button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ink) 42%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ink) 60%, transparent);
+}
+
+#ui .kernel .kernel-bar > .kernel-filter {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ui .kernel-filter-list {
+  position: absolute;
+  top: calc(100% + 0.4em);
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35em;
+  padding: 0.6em;
+  background: rgb(5 14 28 / 96%);
+}
+
+#ui .kernel-filter-list[hidden] {
+  display: none;
+}
+
+#ui .kernel .kernel-filter-list button {
+  text-align: left;
+}
+
+#ui .kernel-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  align-items: center;
+  padding: 0 0.7em 0.7em;
+  font-size: 0.8em;
+}
+
+#ui .kernel-actions p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+#ui .kernel .kernel-actions button {
+  flex: 0 1 auto;
+}
+
+#ui .kernel .kernel-actions button:is(:hover, :focus-visible):not(.off) {
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+#ui .kernel .kernel-actions button.off {
+  border-style: dashed;
+  background: rgb(4 12 24 / 60%);
+  color: #9db4c4;
+}
+
+#ui .kernel .kernel-actions button.danger {
+  --ink: #ff898a;
+}
+
+#ui .kernel-reason {
+  color: #ffd79a;
+}
+
+#ui .kernel-reason:not(.on) {
+  display: none;
+}
+
+#ui .kernel-wear {
+  margin: 0 0 0.25em;
+  color: #9fe8c5;
+}
+
+#ui .kernel-wear[data-wear='1'] {
+  color: #ffd27a;
+}
+
+#ui .kernel-wear[data-wear='2'] {
+  color: #ff9a9a;
+}
+
+#ui .kernel-wear[data-wear='unknown'] {
+  color: #b9c8d6;
+}
+
+/* Kropka stanu w rogu pola: zużyta i uszkodzona część różnią się też kształtem. */
+#ui .kernel-tile:is([data-wear='1'], [data-wear='2'])::after {
+  position: absolute;
+  top: 5%;
+  left: 5%;
+  width: 18%;
+  height: 18%;
+  border-radius: 50%;
+  background: #ffc14d;
+  box-shadow: 0 0 5px #000;
+  content: '';
+}
+
+#ui .kernel-tile[data-wear='2']::after {
+  border-radius: 0;
+  background: #ff5a5a;
+  transform: rotate(45deg);
+}
+
+/* Większe pola niż w dawnym plecaku: rodzajów rzeczy jest dużo, więc obrazki muszą być czytelne. */
+#ui .kernel-tiles {
+  --cols: 9;
+  --room: 45vh;
+  --tile: calc((100cqw - 4 * var(--edge) - var(--split) - 6px - (var(--cols) - 2) * var(--gap)) / var(--cols));
+
+  max-height: var(--room);
+}
+
+#ui .kernel-grid {
+  --columns: 7;
+}
+
+#ui .kernel-grid.quest {
+  --columns: 2;
+}
+
+#ui .kernel-uses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  margin: 0.3em 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#ui .kernel-uses li {
+  padding: 0.2em 0.7em;
+  border: 1px solid color-mix(in srgb, var(--ink) 60%, transparent);
+  border-radius: 1em;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  #ui .kernel-bag .kernel-info {
+    min-height: 11.5vh;
+  }
+
+  #ui .kernel-bag {
+    top: 40%;
+    grid-template-rows: auto auto minmax(0, auto) auto;
+    gap: 0.8vh;
+  }
+
+  #ui .kernel-actions,
+  #ui .kernel-bar {
+    font-size: 13px;
+  }
+
+  #ui .kernel .kernel-actions button,
+  #ui .kernel .kernel-bar > button,
+  #ui .kernel .kernel-filter-list button {
+    min-height: 38px;
+  }
+
+  #ui .kernel-tiles {
+    --cols: 7;
+    --room: 33vh;
+  }
+
+  #ui .kernel-grid {
+    --columns: 5;
+  }
+}
+
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  #ui .kernel-bag {
+    top: 15%;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  #ui .kernel-actions,
+  #ui .kernel-bar {
+    font-size: 12px;
+  }
+
+  #ui .kernel .kernel-actions button {
+    min-height: 32px;
+  }
+
+  #ui .kernel-tiles {
+    --room: none;
+
+    overflow: visible;
+  }
+}
+
+/* Każda siatka przewija się sama i pokazuje pełne rzędy, więc ramka nigdy nie jest ucięta. */
+#ui .kernel-tiles {
+  --rows: 6;
+
+  max-height: none;
+  overflow: visible;
+}
+
+#ui .kernel-grid {
+  max-height: calc(var(--rows) * var(--tile) + (var(--rows) - 1) * var(--gap) + 2 * var(--edge) + 2px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+#ui .kernel-grid::-webkit-scrollbar {
+  display: none;
+}
+
+#ui .kernel .kernel-tile {
+  border-radius: 0.45rem;
+}
+
+.kernel-tile img {
+  width: 84%;
+  height: 84%;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  #ui .kernel-tiles {
+    --rows: 5;
+  }
+}
+
+/* Na komputerze ekwipunek ma tę samą zwartą skalę co dziennik i misje. */
+@media (min-aspect-ratio: 1/1) and (min-height: 541px) {
+  #ui .kernel .kernel-bag {
+    right: 4%;
+    left: auto;
+    grid-template-rows: auto auto auto auto;
+    gap: 0.75em;
+    width: min(46%, 39em);
+    font-size: clamp(14px, calc(9.1px + 0.36vw), 19px);
+    line-height: 1.42;
+  }
+
+  #ui .kernel-bag > .stage-light {
+    margin-top: -0.75em;
+  }
+
+  #ui .kernel-bag .kernel-info {
+    grid-template-columns: 8em 1fr;
+    min-height: 9em;
+  }
+
+  .kernel-bag .kernel-info-picture img,
+  .kernel-bag .kernel-info:has(.kernel-use) .kernel-info-picture img {
+    width: 6.4em;
+    height: 6.4em;
+    margin: 0;
+  }
+
+  .kernel-bag .kernel-info-text {
+    max-height: 9em;
+    font-size: 1em;
+  }
+
+  #ui .kernel .kernel-bag .kernel-info-text h2 {
+    font-size: 1.3em;
+  }
+
+  #ui .kernel-bag :is(.kernel-bar, .kernel-actions) {
+    font-size: 0.93em;
+  }
+
+  #ui .kernel-tiles {
+    --gap: 0.35em;
+    --edge: 0.6em;
+    --split: 0.7em;
+    --tile: min(3.9em, (100cqw - 4 * var(--edge) - var(--split) - 6px - (var(--cols) - 2) * var(--gap)) / var(--cols));
+  }
+}
+
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  #ui .kernel-tiles {
+    --rows: 4;
+  }
+}
+
+/* Zdjęcia z gry w dzienniku mają tło, więc dostają własną ramkę. */
+.kernel-list button img[src*='/journal/'] {
+  border-radius: 0.25em;
+  object-fit: cover;
+}
+
+.kernel-list button img {
+  width: 2em;
+  height: 2em;
+}
+
+.kernel-head img {
+  width: 5em;
+  height: 5em;
+}
+
+.kernel-head img[src*='/journal/'] {
+  width: 8em;
+  height: 8em;
+  border: 1px solid color-mix(in srgb, var(--ink) 70%, transparent);
+  border-radius: 0.5em;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--ink) 35%, transparent);
+}
+
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .kernel-head img[src*='/journal/'] {
+    width: 5.5em;
+    height: 5.5em;
+  }
+}

@@ -19,8 +19,7 @@ const GOAL_NAMES: Readonly<Record<GoalId, TextKey>> = {
   mol: 'map.goal.mol',
   note: 'map.goal.note',
   guardian: 'map.goal.guardian',
-  plate: 'map.goal.plate',
-  block: 'inv.block',
+  bench: 'name.bench',
   container: 'map.goal.container',
   module: 'inv.module',
   panel: 'name.panel',
@@ -210,11 +209,12 @@ function put(
   element.style.top = `${(at.y * 100).toFixed(2)}%`;
 }
 
-function medusaMark(sheet: MapSheet, { x, y, z }: MapPoint): HTMLElement {
+function medusaMark(sheet: MapSheet, { x, y, z, fade = 1 }: MapPoint & { fade?: number }): HTMLElement {
   const picture = create('img');
   picture.src = mapFile('medusa.webp');
   picture.alt = '';
   const element = create('div', 'kernel-medusa', picture, create('i'));
+  element.style.opacity = fade.toFixed(2);
   element.style.setProperty('--over', (OVER_MEDUSA * RISE).toFixed(2));
   put(sheet, element, x, y, z);
   return element;

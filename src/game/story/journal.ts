@@ -1,4 +1,8 @@
 import type { TextKey } from '../../i18n/index.js';
+import { ITEM_DEFS, ITEM_IDS, type Category, type ItemId } from '../items/defs.js';
+import { knownUses, type UseId } from '../items/knowledge.js';
+import type { DocId } from './arc.js';
+import type { QuestId } from './quests.js';
 import type { StoryState } from './state.js';
 
 /** Wpis Pixa w dzienniku: tytuł i jego własne słowa. */
@@ -7,7 +11,7 @@ export interface JournalEntry {
   text: TextKey;
 }
 
-export type JournalSection = 'places' | 'characters' | 'items';
+export type JournalSection = 'memory' | 'places' | 'characters' | 'documents' | 'items' | 'devices' | 'components';
 
 /** Miejsce, postać albo przedmiot, o którym Pix coś już zapisał. */
 export interface JournalSubject {
@@ -18,45 +22,61 @@ export interface JournalSubject {
   icon?: string;
   /** Od najstarszego. Nigdy nie są puste. */
   entries: readonly JournalEntry[];
+  /** Rzecz z odzysku: ile Pix jej ma i jakie zna zastosowania. To dwie różne wiadomości. */
+  salvage?: { owned: number; uses: readonly UseId[] };
+  /** Misja, której bieżący cel stoi nad wpisami. */
+  quest?: QuestId;
+  /** Wydruk do obejrzenia w powiększeniu. */
+  doc?: DocId;
+  /** Sześć pozycji pamięci i raport ze skanu. */
+  hasMemory?: true;
 }
 
 /** Tematy w kolejności, w jakiej stoją na liście. */
 const SUBJECTS = {
-  bin: { section: 'places', title: 'journal.binPlace' },
-  home: { section: 'places', title: 'map.home' },
-  edge: { section: 'places', title: 'map.edge' },
-  corner: { section: 'places', title: 'map.corner' },
-  caveEast: { section: 'places', title: 'journal.caveEastTitle' },
-  caveSouth: { section: 'places', title: 'journal.caveSouthTitle' },
+  memory: { section: 'memory', title: 'journal.memoryTitle', icon: 'journal/memory.webp', quest: 'memory', hasMemory: true },
 
-  pix: { section: 'characters', title: 'journal.pixTitle' },
-  mol: { section: 'characters', title: 'journal.molTitle' },
-  optyma: { section: 'characters', title: 'journal.optymaTitle' },
-  medusas: { section: 'characters', title: 'journal.medusasTitle' },
-  cats: { section: 'characters', title: 'quest.cats' },
-  guardian: { section: 'characters', title: 'name.guardian' },
-  k7: { section: 'characters', title: 'journal.k7Title' },
-  printer: { section: 'characters', title: 'name.printer' },
-  calculator: { section: 'characters', title: 'name.calculator' },
+  bin: { section: 'places', title: 'journal.binPlace', icon: 'journal/bin.webp' },
+  home: { section: 'places', title: 'map.home', icon: 'journal/home.webp' },
+  edge: { section: 'places', title: 'map.edge', icon: 'journal/edge.webp' },
+  corner: { section: 'places', title: 'map.corner', icon: 'journal/corner.webp' },
+  caveEast: { section: 'places', title: 'journal.caveEastTitle', icon: 'journal/caveEast.webp' },
+  caveSouth: { section: 'places', title: 'journal.caveSouthTitle', icon: 'journal/caveSouth.webp' },
+  office: { section: 'places', title: 'journal.officeTitle', icon: 'journal/office.webp', quest: 'office' },
 
-  container: { section: 'items', title: 'map.container' },
+  pix: { section: 'characters', title: 'journal.pixTitle', icon: 'journal/pix.webp' },
+  mol: { section: 'characters', title: 'journal.molTitle', icon: 'journal/mol.webp' },
+  optyma: { section: 'characters', title: 'journal.optymaTitle', icon: 'journal/optyma.webp' },
+  medusas: { section: 'characters', title: 'journal.medusasTitle', icon: 'journal/medusas.webp' },
+  cats: { section: 'characters', title: 'quest.cats', icon: 'journal/cats.webp', quest: 'cats' },
+  guardian: { section: 'characters', title: 'name.guardian', icon: 'journal/guardian.webp', quest: 'escape' },
+  owl: { section: 'characters', title: 'quest.owl', icon: 'items/owlBody.webp', quest: 'owl' },
+  k7: { section: 'characters', title: 'journal.k7Title', icon: 'journal/k7.webp', quest: 'file' },
+  printer: { section: 'characters', title: 'name.printer', icon: 'journal/printer.webp', quest: 'printer' },
+  calculator: { section: 'characters', title: 'name.calculator', icon: 'journal/calculator.webp' },
+
+  mountainMap: { section: 'documents', title: 'inv.mountainMap', icon: 'map.png', doc: 'mountainMap' },
+  empPlan: { section: 'documents', title: 'inv.empPlan', icon: 'items/emp.webp', doc: 'empPlan' },
+  focusPlan: { section: 'documents', title: 'inv.focusPlan', icon: 'items/empFocus.webp', doc: 'focusPlan' },
+
+  container: { section: 'items', title: 'map.container', icon: 'journal/container.webp' },
   module: { section: 'items', title: 'inv.module', icon: 'module.png' },
   frag1: { section: 'items', title: 'inv.frag1', icon: 'frag1.png' },
   frag2: { section: 'items', title: 'inv.frag2', icon: 'frag2.png' },
-  block: { section: 'items', title: 'inv.block', icon: 'block.png' },
   notes: { section: 'items', title: 'inv.notes', icon: 'notes.png' },
-  computer: { section: 'items', title: 'journal.computerTitle' },
+  computer: { section: 'items', title: 'journal.computerTitle', icon: 'journal/computer.webp' },
   cursor: { section: 'items', title: 'inv.cursor', icon: 'cursor.png' },
   battery: { section: 'items', title: 'inv.battery', icon: 'battery.png' },
-  bits: { section: 'items', title: 'journal.bitsTitle' },
+  bits: { section: 'items', title: 'journal.bitsTitle', icon: 'journal/bits.webp' },
   book: { section: 'items', title: 'inv.book', icon: 'book128.png' },
-  cabinet: { section: 'items', title: 'name.panel' },
-  vending: { section: 'items', title: 'name.vending' },
-  screens: { section: 'items', title: 'journal.screensTitle' },
+  cabinet: { section: 'items', title: 'name.panel', icon: 'journal/cabinet.webp' },
+  vending: { section: 'items', title: 'name.vending', icon: 'journal/vending.webp' },
+  screens: { section: 'items', title: 'journal.screensTitle', icon: 'journal/screens.webp' },
   paper: { section: 'items', title: 'inv.paper', icon: 'paper.png' },
   map: { section: 'items', title: 'inv.map', icon: 'map.png' },
   pendrive: { section: 'items', title: 'inv.pendrive', icon: 'pendrive.png' },
-  suitcase: { section: 'items', title: 'name.case' },
+  suitcase: { section: 'items', title: 'name.case', icon: 'journal/suitcase.webp' },
+  emp: { section: 'items', title: 'item.emp', icon: 'items/emp.webp' },
   ssd: { section: 'items', title: 'inv.ssd', icon: 'ssd.png' },
 } as const satisfies Record<string, Omit<JournalSubject, 'id' | 'entries'>>;
 
@@ -137,19 +157,25 @@ const ENTRIES = {
     subject: 'corner',
     title: 'map.corner',
     text: 'journal.corner',
-    when: (story) => story.blocksPlaced.length > 0 || story.frag2,
+    when: (story) => story.arc.vault.isExamined || story.frag2,
   },
   guardian: {
     subject: 'guardian',
     title: 'name.guardian',
     text: 'journal.guardian',
-    when: (story) => story.blocksPlaced.length > 0 || story.frag2,
+    when: (story) => story.arc.vault.isExamined || story.frag2,
   },
-  block: {
-    subject: 'block',
-    title: 'inv.block',
-    text: 'journal.block',
-    when: (story) => story.carriedBlock !== null || story.blocksPlaced.length > 0,
+  vaultPack: {
+    subject: 'guardian',
+    title: 'journal.vaultTitle',
+    text: 'journal.vault',
+    when: ({ arc, frag2 }) => arc.vault.isExamined && !frag2,
+  },
+  vaultDrive: {
+    subject: 'guardian',
+    title: 'journal.driveTitle',
+    text: 'journal.drive',
+    when: ({ arc }) => arc.vault.knowsDrive,
   },
   guardianCode: {
     subject: 'guardian',
@@ -312,6 +338,78 @@ const ENTRIES = {
     text: 'journal.paper',
     when: (story) => story.sheetsTaken.length > 0,
   },
+  mountainMap: {
+    subject: 'mountainMap',
+    title: 'inv.mountainMap',
+    text: 'journal.mountainMap',
+    when: ({ arc }) => arc.docs.includes('mountainMap'),
+  },
+  empPlan: {
+    subject: 'empPlan',
+    title: 'inv.empPlan',
+    text: 'journal.empPlan',
+    when: ({ arc }) => arc.docs.includes('empPlan'),
+  },
+  pulseTell: {
+    subject: 'emp',
+    title: 'journal.empShockTitle',
+    text: 'journal.pulseTell',
+    when: ({ arc }) => arc.shock === 'said' || arc.shock === 'told',
+  },
+  printerInk: {
+    subject: 'printer',
+    title: 'printer.noInk',
+    text: 'journal.printerInk',
+    when: ({ arc }) => arc.spare === 'stuck' || arc.spare === 'used',
+  },
+  focusPlan: {
+    subject: 'focusPlan',
+    title: 'inv.focusPlan',
+    text: 'journal.focusPlan',
+    when: ({ arc }) => arc.docs.includes('focusPlan'),
+  },
+  officeFound: {
+    subject: 'office',
+    title: 'journal.officeTitle',
+    text: 'journal.officeFound',
+    when: ({ arc }) => arc.room.isFound,
+  },
+  officeTold: {
+    subject: 'office',
+    title: 'quest.officeQ',
+    text: 'journal.officeTold',
+    when: ({ arc }) => arc.room.isTold,
+  },
+  officeOn: {
+    subject: 'office',
+    title: 'name.terminal',
+    text: 'journal.officeOn',
+    when: ({ arc }) => arc.room.isOn,
+  },
+  scanDone: {
+    subject: 'pix',
+    title: 'scan.title',
+    text: 'journal.scanDone',
+    when: ({ arc }) => arc.scan !== 'none',
+  },
+  memory: {
+    subject: 'memory',
+    title: 'quest.memory',
+    text: 'quest.memoryDesc',
+    when: ({ arc }) => arc.scan === 'talked',
+  },
+  frame: {
+    subject: 'container',
+    title: 'journal.frameTitle',
+    text: 'journal.frame',
+    when: ({ arc, hasModule }) => arc.triedAlone && !hasModule,
+  },
+  legs: {
+    subject: 'mol',
+    title: 'journal.legsTitle',
+    text: 'journal.legs',
+    when: ({ arc }) => arc.legs.isDone,
+  },
   map: {
     subject: 'map',
     title: 'inv.map',
@@ -342,6 +440,36 @@ const ENTRIES = {
     text: 'journal.suitcaseOpen',
     when: (story) => story.caseOpen,
   },
+  owlFound: {
+    subject: 'owl',
+    title: 'journal.owlFoundTitle',
+    text: 'journal.owlFound',
+    when: ({ bin }) => bin.owl.stage !== 'none',
+  },
+  owlParts: {
+    subject: 'owl',
+    title: 'journal.owlPartsTitle',
+    text: 'journal.owlParts',
+    when: ({ bin }) => bin.owl.hasHint,
+  },
+  owlAwake: {
+    subject: 'owl',
+    title: 'journal.owlAwakeTitle',
+    text: 'journal.owlAwake',
+    when: ({ bin }) => bin.owl.stage === 'awake',
+  },
+  empShock: {
+    subject: 'emp',
+    title: 'journal.empShockTitle',
+    text: 'journal.empShock',
+    when: ({ bin }) => bin.emp.hasLearned,
+  },
+  body: {
+    subject: 'pix',
+    title: 'journal.bodyTitle',
+    text: 'journal.body',
+    when: ({ bin }) => bin.knowsBody,
+  },
   ssd: {
     subject: 'ssd',
     title: 'inv.ssd',
@@ -361,12 +489,58 @@ const ANSWERS: ReadonlySet<JournalId> = new Set<JournalId>(['dump', 'waves', 'op
 /** Odkryte tematy z wpisami. Zapis może zawierać nieznane numery, więc są pomijane. */
 export function journalSubjects(story: StoryState): JournalSubject[] {
   const known = story.journal.filter((id) => Object.hasOwn(ENTRIES, id));
-  return Object.entries(SUBJECTS).flatMap(([id, subject]) => {
+  const old = Object.entries(SUBJECTS).flatMap(([id, subject]) => {
     const entries = known
       .filter((entry) => CONFIGS[entry].subject === id)
       .map((entry) => ({ title: CONFIGS[entry].title, text: CONFIGS[entry].text }));
     return entries.length === 0 ? [] : [{ id, ...subject, entries }];
   });
+  return [...old, ...salvageSubjects(story)];
+}
+
+const ABOUT: Readonly<Partial<Record<Category, TextKey>>> = {
+  electronics: 'know.electronics',
+  mechanics: 'know.mechanics',
+  robots: 'know.robots',
+  devices: 'know.devices',
+  energy: 'know.energy',
+  media: 'know.media',
+};
+
+/** Hasło z katalogu rzeczy. Wpis rośnie razem z wiedzą Pixa i nie zależy od zawartości plecaka. */
+function salvageSubject({ bin }: StoryState, id: ItemId): JournalSubject | undefined {
+  const entry = bin.known[id];
+  if (entry === undefined) {
+    return undefined;
+  }
+  const { category, isWhole } = ITEM_DEFS[id];
+  const title: TextKey = `item.${id}`;
+  const texts: TextKey[] = [`item.${id}.d`];
+  if (entry.level === 1) {
+    texts.push('know.seen');
+  } else {
+    texts.push(ABOUT[category] ?? 'know.other');
+  }
+  if (entry.level === 3) {
+    texts.push('know.deep');
+  }
+  return {
+    id: `item-${id}`,
+    section: isWhole === true ? 'devices' : 'components',
+    title,
+    icon: `items/${id}.webp`,
+    entries: texts.map((text) => ({ title, text })),
+    salvage: {
+      owned: Object.values(bin.store.all)
+        .filter(({ def, at }) => def === id && at.in !== 'device' && at.in !== 'world')
+        .reduce((sum, { n }) => sum + n, 0),
+      uses: entry.level === 1 ? [] : knownUses(bin, id),
+    },
+  };
+}
+
+function salvageSubjects(story: StoryState): JournalSubject[] {
+  return ITEM_IDS.flatMap((id) => salvageSubject(story, id) ?? []);
 }
 
 /** Dopisuje nowe wpisy. Zwraca false, gdy Pix wszystko to już zapisał. */

@@ -215,7 +215,7 @@
   left: max(14 * var(--s), env(safe-area-inset-left));
   display: grid;
   grid-template-columns: auto auto;
-  grid-template-rows: repeat(3, auto) 1fr;
+  grid-template-rows: repeat(4, auto) 1fr;
   column-gap: calc(12 * var(--s));
   justify-items: start;
 }
@@ -284,6 +284,65 @@
   display: flex;
   align-items: flex-end;
   gap: calc(16 * var(--s));
+}
+
+/* Zapas powerbanku: osobny, ciągły pasek w kolorze baterii */
+#ui .hud-shield {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--s));
+  margin-top: calc(7 * var(--s));
+}
+
+#ui :is(.hud-shield, .hud-alert)[hidden] {
+  display: none;
+}
+
+.hud-shield-bar {
+  width: calc(var(--life) * 0.86);
+  height: max(8px, 9 * var(--s));
+  border: 1px solid #ffe9b0;
+  background:
+    linear-gradient(90deg, transparent var(--fill), rgb(24 14 4 / 88%) var(--fill)),
+    linear-gradient(#ffe9a0, #ffb62e 45%, #e67a10);
+  box-shadow: 0 0 10px rgb(255 170 40 / 65%);
+  transform: skewX(-18deg);
+}
+
+.hud-shield .hud-points {
+  color: #ffe2a6;
+}
+
+/* Medusy: jedno czytelne ostrzeżenie pod górną krawędzią */
+#ui .hud-alert {
+  --ink: #ffc24a;
+
+  position: absolute;
+  top: max(18 * var(--s), env(safe-area-inset-top));
+  left: 50%;
+  margin: 0;
+  padding: calc(9 * var(--s)) calc(26 * var(--s));
+  border-bottom: 2px solid var(--ink);
+  background: linear-gradient(90deg, transparent, rgb(10 6 14 / 86%) 18% 82%, transparent);
+  color: color-mix(in srgb, var(--ink) 40%, white);
+  font-size: max(14px, 18 * var(--s));
+  font-weight: 700;
+  text-shadow: 0 0 12px var(--ink);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+#ui .hud-alert[data-state='chase'] {
+  --ink: #ff5a4a;
+}
+
+#ui .hud-alert[data-state='shock'] {
+  --ink: #45f0e4;
+}
+
+#ui .hud-moves > [hidden] {
+  display: none;
 }
 
 .hud-points {
@@ -753,9 +812,20 @@
     bottom: max(30px, env(safe-area-inset-bottom) + 24px);
   }
 
+  /* Z EMP i sową przyciski mają dwa rzędy, więc mini mapka zostaje odsłonięta. */
+  .hud-moves:has(> :nth-child(n + 3):not([hidden])) {
+    flex-wrap: wrap-reverse;
+    row-gap: 30px;
+    width: calc(2 * 48px + 26px);
+  }
+
   .hud-bottom {
     bottom: calc(var(--safe-bottom) + 11.6rem);
     width: 100vw;
+  }
+
+  .hud:has(.hud-moves > :nth-child(n + 3):not([hidden])) .hud-bottom {
+    bottom: calc(var(--safe-bottom) + 14.4rem);
   }
 }
 
@@ -777,4 +847,48 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.6s;
+}
+
+/* Przełącznik trybu EMP nad jego ikoną */
+.hud-tool {
+  position: relative;
+  display: flex;
+}
+
+.hud-tool[hidden] {
+  display: none;
+}
+
+.hud-mode {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  min-height: 34px;
+  padding: 0 0.9em;
+  transform: translateX(-50%);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.hud-mode[hidden] {
+  display: none;
+}
+
+.hud-mode kbd {
+  margin-right: 0.5em;
+  font: inherit;
+  opacity: 0.7;
+}
+
+/* Na telefonie nie ma klawiszy, a ikona EMP stoi przy samym brzegu. */
+@media (pointer: coarse) {
+  .hud-mode {
+    left: 0;
+    min-height: 44px;
+    transform: none;
+  }
+
+  .hud-mode kbd {
+    display: none;
+  }
 }

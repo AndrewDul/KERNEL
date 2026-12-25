@@ -76,7 +76,7 @@ export class QuestView {
       .map(({ id, title, tasks, isDone }) => {
         const element = row(id, title, () => {
           this.#chosen = id;
-          this.#pane.showTop();
+          this.#pane.open(id);
           this.refresh();
         });
         element.classList.toggle('done', isDone);

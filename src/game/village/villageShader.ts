@@ -79,6 +79,7 @@ vec2 vWind(vec2 xz, float phase){
 /** Jaka część powierzchni zostaje widoczna: 1 cała, 0 nic. */
 float vHouseVisible(vec3 p){
   float visible = 1.0;
+  #ifndef V_ROOM
   for (int i = 0; i < V_HOUSES; i++) {
     float open = vHouseLevel[i].y;
     if (open <= 0.0) { continue; }
@@ -107,6 +108,7 @@ float vHouseVisible(vec3 p){
     }
     #endif
   }
+  #endif
   return visible;
 }
 
@@ -836,6 +838,7 @@ attribute vec4 vTint;     // barwa i okluzja
 attribute vec2 vSway;     // giętkość i strona źdźbła
 attribute vec4 vPlace;    // położenie i skala
 attribute vec4 vLook;     // obrót, odcień, wysokość, faza
+uniform vec4 vHull;        // łódka: środek oraz cosinus i sinus obrotu
 varying vec4 vTints;
 varying vec3 vBlade;
 varying float vClouds;
@@ -875,6 +878,14 @@ varying float vClouds;
   float shown = vHouseVisible(vPlace.xyz + vec3(0.0, 1.0, 0.0));
   positionUpdated *= shown > 0.999 || shown > vBlock(vPlace.xyz) ? 1.0 : 0.0;
   positionUpdated += vPlace.xyz;
+  // Kadłub łódki rozgarnia grzążele i trzciny, zamiast przez nie przechodzić.
+  vec2 fromHull = vPlace.xz - vHull.xy;
+  vec2 deck = vec2(fromHull.x * vHull.z - fromHull.y * vHull.w, fromHull.x * vHull.w + fromHull.y * vHull.z);
+  float inHull = length(deck / vec2(1.55, 3.3));
+  if (inHull < 1.25 && vPlace.y < V_WATER + 0.3) {
+    vec2 aside = deck / max(inHull, 0.02) * (1.0 + 0.2 * inHull) - deck;
+    positionUpdated.xz += vec2(aside.x * vHull.z + aside.y * vHull.w, aside.y * vHull.z - aside.x * vHull.w);
+  }
   vClouds = vCloud(vPlace.xyz);
   // Ten sam odcień co na podłożu, więc źdźbła wyrastają z łąki, a nie leżą na niej.
   vec3 meadow = vMeadow(vPlace.xz);

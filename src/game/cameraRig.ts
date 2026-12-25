@@ -78,6 +78,25 @@ export interface Shot {
   size: number;
 }
 
+/**
+ * Zbliżenie z dowolnej strony: praca przy stole i gra na automacie. `yaw` 0 patrzy od strony +Z,
+ * a `pitch` to wysokość kamery nad poziomem, oba w radianach.
+ */
+export interface Orbit {
+  center: Vector3;
+  yaw: number;
+  pitch: number;
+  /** Wysokość kadru w metrach. */
+  size: number;
+  /** Przesunięcie środka kadru jako część jego wymiarów, gdy panel zasłania brzeg ekranu. */
+  shift?: { x: number; y: number };
+}
+
+/** Zwykły kierunek kamery i jej odległość w zbliżeniu. Bliżej nic nie zasłania stołu. */
+const ISO = { yaw: Math.PI / 4, pitch: Math.asin(1 / Math.sqrt(3)) } as const;
+const ORBIT_NEAR = 7;
+const ORBIT_RATE = 5;
+
 /** Największa dozwolona wysokość kadru przy danych proporcjach obrazu. */
 export function farthestZoom(aspect: number): number {
   return Math.max(ZOOM.closest, Math.min(ZOOM.farthest, WIDEST / aspect));
@@ -123,11 +142,24 @@ export class CameraRig {
   #wantedHeight: number = ZOOM.start;
   /** Ujęcie narzucone przez scenkę. Zoom gracza wraca po jej zakończeniu. */
   #shot: Shot | undefined;
+  /** Zbliżenie ze swobodnym kierunkiem. Po jego zdjęciu kamera płynnie wraca do widoku gracza. */
+  orbit: Orbit | undefined;
+  /** Bieżący kierunek kamery. Poza zbliżeniem to stały widok izometryczny. */
+  readonly #aim: { yaw: number; pitch: number } = { ...ISO };
+  /** Kierunek patrzenia, którego potrzebuje okluzja otoczenia. */
+  readonly look = new Vector3(-1, -1, -1).normalize();
   /** Bieżące, wygładzone wyprzedzenie ruchu jako część szerokości (x) i wysokości (z) kadru. */
   readonly lead = { x: 0, z: 0 };
   /** Wstrząs od 0 do 1. Rusza samą kamerą, więc cienie i odbicia zostają na miejscu. */
   shake = 0;
   #shakeTime = 0;
+
+  #isCut = false;
+
+  /** Następna klatka pokazuje od razu docelowy kadr, bez dojazdu. */
+  cut(): void {
+    this.#isCut = true;
+  }
 
   constructor(scene: Scene, start: Vector3, aspect: number, bounds = BIN_BOUNDS) {
     this.#bounds = bounds;
@@ -158,7 +190,13 @@ export class CameraRig {
   }
 
   /** `velocity` to prędkość Pixa w m/s, z której kadr wyprzedza ruch. */
-  update(target: Vector3, dt: number, aspect: number, velocity: Vec2 = { x: 0, z: 0 }): void {
+  update(target: Vector3, elapsed: number, aspect: number, velocity: Vec2 = { x: 0, z: 0 }): void {
+    // Po cięciu wygładzanie dochodzi do celu w jednej klatce.
+    const dt = this.#isCut ? 100 : elapsed;
+    this.#isCut = false;
+    if (this.#updateOrbit(dt, aspect)) {
+      return;
+    }
     const shot = this.#shot;
     // W pionie obiekt ma się zmieścić na szerokość, dlatego kadr jest wtedy wyższy.
     const wanted =
@@ -188,8 +226,59 @@ export class CameraRig {
     );
     // Oddalanie zmniejsza dozwolony obszar, dlatego granica obowiązuje też po wygładzeniu.
     this.focus.copyFrom(clampToWorld(this.focus, this.#height, aspect, this.#bounds));
-    this.#shakeTime += dt;
+    this.#shakeTime += elapsed;
     this.#apply(aspect);
+  }
+
+  /** Prowadzi kamerę do zbliżenia. Zwraca false, gdy obowiązuje zwykły widok. */
+  #updateOrbit(dt: number, aspect: number): boolean {
+    const { orbit } = this;
+    const share = 1 - Math.exp(-ORBIT_RATE * dt);
+    const goal = orbit ?? ISO;
+    const aim = this.#aim;
+    aim.yaw += (goal.yaw - aim.yaw) * share;
+    aim.pitch += (goal.pitch - aim.pitch) * share;
+    if (orbit === undefined) {
+      if (Math.abs(aim.yaw - ISO.yaw) + Math.abs(aim.pitch - ISO.pitch) < 1e-3) {
+        aim.yaw = ISO.yaw;
+        aim.pitch = ISO.pitch;
+      }
+      return false;
+    }
+    const wanted = orbit.size / Math.min(1, aspect);
+    this.#height += (wanted - this.#height) * share;
+    const { x = 0, y = 0 } = orbit.shift ?? {};
+    // Przesunięcie liczy się wzdłuż boków ekranu, więc przy obracaniu obiekt zostaje na miejscu.
+    const right = new Vector3(Math.cos(aim.yaw), 0, -Math.sin(aim.yaw));
+    const up = new Vector3(
+      -Math.sin(aim.yaw) * Math.sin(aim.pitch),
+      Math.cos(aim.pitch),
+      -Math.cos(aim.yaw) * Math.sin(aim.pitch),
+    );
+    const wantedFocus = orbit.center
+      .subtract(right.scaleInPlace(x * this.#height * aspect))
+      .subtractInPlace(up.scaleInPlace(y * this.#height));
+    Vector3.LerpToRef(this.focus, wantedFocus, share, this.focus);
+    this.lead.x = 0;
+    this.lead.z = 0;
+    this.#apply(aspect);
+    return true;
+  }
+
+  /** Kamera jest już w zbliżeniu, a nie dopiero w drodze do niego. */
+  get isClose(): boolean {
+    const { orbit } = this;
+    return orbit !== undefined && Math.abs(orbit.yaw - this.#aim.yaw) < 0.35;
+  }
+
+  /** Miejsce punktu na ekranie: od −1 do 1 w prawo i w górę. */
+  project(point: Vector3): { x: number; y: number } {
+    const { yaw, pitch } = this.#aim;
+    const d = point.subtract(this.focus);
+    const right = d.x * Math.cos(yaw) - d.z * Math.sin(yaw);
+    const up =
+      d.y * Math.cos(pitch) - (d.x * Math.sin(yaw) + d.z * Math.cos(yaw)) * Math.sin(pitch);
+    return { x: right / this.view.halfWidth, y: up / this.view.halfHeight };
   }
 
   /**
@@ -214,15 +303,25 @@ export class CameraRig {
   }
 
   #apply(aspect: number): void {
+    const { yaw, pitch } = this.#aim;
+    const isTurned = this.orbit !== undefined || yaw !== ISO.yaw || pitch !== ISO.pitch;
+    if (isTurned) {
+      const flat = Math.cos(pitch);
+      this.#offset.set(Math.sin(yaw) * flat, Math.sin(pitch), Math.cos(yaw) * flat).scaleInPlace(DISTANCE);
+    } else {
+      this.#offset.set(1, 1, 1).normalize().scaleInPlace(DISTANCE);
+    }
+    this.#offset.scaleToRef(-1 / DISTANCE, this.look);
     this.focus.addToRef(this.#offset, this.camera.position);
+    this.camera.setTarget(this.focus);
+    // W zbliżeniu widać tylko to, co jest blisko stołu, a nie zwały po drodze do kamery.
+    this.camera.minZ = this.orbit === undefined ? 1 : DISTANCE - ORBIT_NEAR;
     if (this.shake > 0) {
       const { x, y } = shakeAt(this.#shakeTime);
       const right = x * this.shake * this.#height * SHAKE_REACH * Math.SQRT1_2;
-      this.camera.position.addInPlaceFromFloats(
-        right,
-        y * this.shake * this.#height * SHAKE_REACH,
-        -right,
-      );
+      const lift = y * this.shake * this.#height * SHAKE_REACH;
+      this.camera.position.addInPlaceFromFloats(right, lift, -right);
+      this.camera.setTarget(this.focus.add(new Vector3(right, lift, -right)));
     }
     const half = this.#height / 2;
     this.camera.orthoTop = half;

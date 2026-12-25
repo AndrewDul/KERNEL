@@ -11,6 +11,16 @@ import { bindClimate, bindMaps, CLIMATE_SAMPLERS, CLIMATE_UNIFORMS } from './cli
 import { COMMON, FRAGMENT_COMMON } from './villageShader.js';
 import type { WaterMirror } from './waterMirror.js';
 
+/** Obrys kadłuba na wodzie. Ten sam kształt mają burty w structures.py. `boat` to środek oraz cosinus i sinus obrotu. */
+export const HULL_GLSL = `
+bool isInHull(vec2 p, vec4 boat, float share) {
+  vec2 b = p - boat.xy;
+  vec2 hull = vec2(b.x * boat.z - b.y * boat.w, b.x * boat.w + b.y * boat.z) / vec2(1.18, 2.8);
+  float along = abs(hull.y);
+  // Rufa jest ścięta prosto, więc sucho jest aż do pawęży. Dziób się zwęża.
+  return hull.y > -1.0 && hull.y < 0.96 && abs(hull.x) < (hull.y < 0.0 ? 1.0 - 0.3 * pow(along, 2.4) : 1.0 - pow(along, 2.5)) * share;
+}`;
+
 Effect.ShadersStore['kernelWaterVertexShader'] = `
 precision highp float;
 #include<clipPlaneVertexDeclaration>
@@ -61,16 +71,14 @@ vec2 stream(vec2 p, vec2 flow, float t){
   return mix(g1, g2, abs(f1 * 2.0 - 1.0));
 }
 
+${HULL_GLSL}
 #include<clipPlaneFragmentDeclaration>
 void main(){
 #include<clipPlaneFragment>
   float t = vScene.x;
   vec2 p = vPositionW.xz;
-  // Wnętrze kadłuba jest suche. Obrys ma ten sam kształt co burty w structures.py.
-  vec2 b = p - wBoat.xy;
-  vec2 hull = vec2(b.x * wBoat.z - b.y * wBoat.w, b.x * wBoat.w + b.y * wBoat.z) / vec2(1.18, 2.8);
-  float along = abs(hull.y);
-  if (along < 0.93 && abs(hull.x) < (hull.y < 0.0 ? 1.0 - 0.3 * pow(along, 2.4) : 1.0 - pow(along, 2.5)) * 0.88) { discard; }
+  // Wnętrze kadłuba jest suche.
+  if (isInHull(p, wBoat, 0.88)) { discard; }
   float depth = vFlow.x;
   float speed = length(vFlow.yz);
   vec2 breeze = vWind(p * 0.6, 0.5);

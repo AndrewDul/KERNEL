@@ -4,7 +4,7 @@ import { button, create, setText } from './dom.js';
 import { stageLight } from './projector.js';
 
 const LETTERS_PER_SECOND = 55;
-const NAMES = { mol: 'sp.mol', pix: 'sp.pix', warden: 'sp.warden', printer: 'sp.printer' } as const;
+const NAMES = { mol: 'sp.mol', pix: 'sp.pix', warden: 'sp.warden', printer: 'sp.printer', calculator: 'sp.calculator', merchant: 'sp.merchant', host: 'sp.host' } as const;
 
 /** Okno rozmowy. Tekst pojawia się litera po literze, a na końcu odpowiedzi do wyboru. */
 export class Dialog {
@@ -142,13 +142,13 @@ export class Dialog {
 
   #renderChoices(): void {
     this.#choices.replaceChildren(
-      ...this.#offered.map(({ key }, index) => {
+      ...this.#offered.map(({ key, values }, index) => {
         const choice = button('glass dialog-choice', undefined, () => {
           this.pick(index + 1);
         });
         choice.append(
           create('kbd', 'for-mouse', String(index + 1)),
-          setText(create('span'), key),
+          setText(create('span'), key, values),
         );
         return choice;
       }),

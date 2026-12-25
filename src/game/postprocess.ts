@@ -122,9 +122,31 @@ varying vec2 vUV;
 uniform sampler2D textureSampler;
 uniform vec2 texel;
 uniform vec2 strength;  // wygładzanie, wyostrzanie
+uniform vec4 glitch;    // środek w obrazie, promień jako część wysokości, siła
+uniform vec3 glitchTime; // czas, proporcje obrazu, udział ruchu
+vec2 place;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
-vec3 at(vec2 shift){ return texture2D(textureSampler, vUV + shift * texel).rgb; }
+vec3 at(vec2 shift){ return texture2D(textureSampler, place + shift * texel).rgb; }
 void main(){
+  place = vUV;
+  // Miejscowe zakłócenie: przesunięte paski obrazu, szum i chwilowe zanikanie w kole o miękkim brzegu.
+  float trouble = 0.0;
+  float beat = 0.0;
+  if (glitch.w > 0.001) {
+    vec2 away = (vUV - glitch.xy) * vec2(glitchTime.y, 1.0) / glitch.z;
+    trouble = glitch.w * smoothstep(1.0, 0.25, length(away));
+    if (trouble > 0.001) {
+      beat = floor(glitchTime.x * 9.0);
+      float band = floor(vUV.y * 46.0 + beat * 0.37);
+      float jump = hash(vec2(band, beat));
+      float slide = (jump - 0.5) * step(0.62, hash(vec2(band * 1.7, beat + 3.0)));
+      place.x += slide * 0.055 * trouble * glitchTime.z;
+      vec2 cell = floor(vUV * vec2(30.0 * glitchTime.y, 30.0));
+      float tear = step(0.9, hash(cell + beat));
+      place += (vec2(hash(cell.yx + beat), hash(cell + 7.0)) - 0.5) * 0.05 * tear * trouble * glitchTime.z;
+    }
+  }
   vec3 c = at(vec2(0.0));
   vec3 n = at(vec2(0.0, 1.0)), s = at(vec2(0.0, -1.0));
   vec3 e = at(vec2(1.0, 0.0)), w = at(vec2(-1.0, 0.0));
@@ -151,6 +173,17 @@ void main(){
   vec3 room = sqrt(clamp(min(least, 1.0 - most) / max(most, vec3(0.004)), 0.0, 1.0));
   float amount = -0.2 * strength.y * dot(room, vec3(0.3, 0.6, 0.1));
   color = clamp((color + (n + s + e + w) * amount) / (1.0 + 4.0 * amount), 0.0, 1.0);
+  if (trouble > 0.001) {
+    float noise = hash(floor(gl_FragCoord.xy / 2.0) + beat);
+    float line = 0.5 + 0.5 * sin(gl_FragCoord.y * 1.6 + glitchTime.x * 9.0);
+    vec3 split = vec3(at(vec2(5.0, 0.0) * trouble).r, color.g, at(vec2(-5.0, 0.0) * trouble).b);
+    color = mix(color, split, 0.75 * trouble * glitchTime.z);
+    color = mix(color, vec3(noise * 0.5 + 0.12) * vec3(0.7, 1.0, 1.08), 0.3 * trouble);
+    color *= 1.0 - 0.22 * trouble * line;
+    // Całe płaty na moment gasną, jakby powierzchnia przestawała się rysować.
+    vec2 patch_ = floor(vUV * vec2(11.0 * glitchTime.y, 11.0));
+    color *= 1.0 - 0.3 * trouble * step(0.86, hash(patch_ + floor(glitchTime.x * 2.5)));
+  }
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   gl_FragColor = vec4(color + (grain - 0.5) / 255.0, 1.0);
 }`;
@@ -175,6 +208,17 @@ export interface Grade {
   bloom: number;
 }
 
+export interface ScreenGlitch {
+  x: number;
+  y: number;
+  /** Część wysokości obrazu. */
+  radius: number;
+  strength: number;
+  time: number;
+  /** Udział przesunięć. Zmniejsza go ustawienie ograniczonego ruchu. */
+  motion: number;
+}
+
 export interface PostProcessing {
   /**
    * `clean` wyłącza okluzję, a `light` zostawia dwie próbki na krawędziach. `scale` to ułamek
@@ -187,6 +231,8 @@ export interface PostProcessing {
   /** Płynnie zmieniane naświetlenie i barwy. */
   setLook: (look: ImageLook) => void;
   readonly grade: Grade;
+  /** Miejscowe zakłócenie obrazu: środek na ekranie od −1 do 1, promień i siła od 0 do 1. */
+  setGlitch: (glitch: ScreenGlitch) => void;
   /**
    * Oddalenie kamery od 0 do 1. Z daleka szczegóły są mniejsze od piksela, więc wyostrzanie
    * tylko wzmacniałoby ich migotanie w ruchu.
@@ -346,7 +392,7 @@ export function createPostProcessing(
   const finish = make(
     'wykończenie',
     'kernelFinish',
-    ['texel', 'strength'],
+    ['texel', 'strength', 'glitch', 'glitchTime'],
     [],
     Constants.TEXTURETYPE_UNSIGNED_BYTE,
   );
@@ -378,7 +424,10 @@ export function createPostProcessing(
     image.outputTextureHeight = finish.height;
     image.bind(effect);
   };
+  let glitch: ScreenGlitch = { x: 0, y: 0, radius: 0.2, strength: 0, time: 0, motion: 1 };
   finish.onApply = (effect) => {
+    effect.setFloat4('glitch', glitch.x / 2 + 0.5, glitch.y / 2 + 0.5, glitch.radius, glitch.strength);
+    effect.setFloat3('glitchTime', glitch.time, finish.width / Math.max(1, finish.height), glitch.motion);
     effect.setFloat2('texel', 1 / finish.width, 1 / finish.height);
     // Powiększony obraz potrzebuje więcej ostrości.
     const lost = 1 - finish.width / Math.max(1, engine.getRenderWidth(true));
@@ -468,6 +517,9 @@ export function createPostProcessing(
       applySamples();
     },
     setLook: applyLook,
+    setGlitch: (next) => {
+      glitch = next;
+    },
     setDetail: (wanted, scale = 1) => {
       detail = wanted;
       wantedScale = scale;

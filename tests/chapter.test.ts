@@ -3,10 +3,12 @@ import { shakeAt } from '../src/game/cameraRig.js';
 import {
   clearChapter,
   enterVillage,
+  returnToBin,
   loadChapter,
   parseChapter,
 } from '../src/game/chapter.js';
-import { loadStory, newStory, parseStory } from '../src/game/story/state.js';
+import { createItem } from '../src/game/items/store.js';
+import { loadStory, newStory, parseStory, saveStory } from '../src/game/story/state.js';
 import {
   arriveInVillage,
   clearVillage,
@@ -14,6 +16,7 @@ import {
   loadGates,
   loadVillage,
   saveVillage,
+  shareStory,
   START,
   VILLAGE_SAVE,
 } from '../src/game/village/save.js';
@@ -112,5 +115,52 @@ describe('przejście do rozdziału 2', () => {
       const { x, y } = shakeAt(time);
       expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe('powrót z wsi do Kosza', () => {
+  it('zmiany ze wsi trafiają do wspólnego zapisu, a miejsce Pixa w Koszu zostaje', () => {
+    const story = { ...newStory(), pix: { x: 5, z: 6, yaw: 1 }, escaped: true, bits: 40 };
+    const part = createItem(story.bin.store, 'servo', { in: 'bag' });
+    saveStory(story);
+    enterVillage();
+    const village = loadVillage();
+    if (village === undefined) {
+      throw new Error('Brakuje wsi.');
+    }
+    expect(village.pix).toEqual(START);
+    village.bits += 3;
+    Reflect.deleteProperty(village.bin.store.all, part);
+    shareStory(village);
+    expect(loadStory()).toMatchObject({ bits: 43, pix: { x: 5, z: 6, yaw: 1 }, escaped: true });
+    expect(Object.values(loadStory()?.bin.store.all ?? {}).some(({ def, at }) => def === 'servo' && at.in === 'bag')).toBe(false);
+  });
+
+  it('bez zapisu rozdziału 1 wieś otwarta z adresu niczego nie tworzy', () => {
+    shareStory(newStory());
+    expect(loadStory()).toBeUndefined();
+  });
+
+  it('wraca do domu Móla i nie powtarza ucieczki, świtu ani nagród', () => {
+    const story = { ...newStory(), talkedMol: true, returned: true, escaped: true, catsDone: true, bits: 90, batteries: 2 };
+    saveStory(story);
+    enterVillage();
+    saveVillage({ pix: { ...START }, furtki: {} }, { isStarted: true, isCompleted: true, elapsed: 60 });
+    const village = loadVillage();
+    if (village === undefined) {
+      throw new Error('Brakuje wsi.');
+    }
+    returnToBin(village);
+    expect(loadChapter()).toBe('the-bin');
+    const back = loadStory();
+    expect(back).toMatchObject({ escaped: true, returned: true, catsDone: true, bits: 90, batteries: 2 });
+    expect(back?.bin.clock).toBeGreaterThan(story.bin.clock);
+    // Zapis wsi przy zamykaniu strony nie cofa Pixa na stare miejsce.
+    const place = back?.pix;
+    shareStory(village);
+    expect(loadStory()?.pix).toEqual(place);
+    enterVillage();
+    expect(loadChapter()).toBe('pierwszy-oddech');
+    expect(loadDawn()).toMatchObject({ isCompleted: true });
   });
 });

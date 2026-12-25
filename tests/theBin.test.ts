@@ -23,6 +23,7 @@ import { isInsideCave, readCaves, type BinLayout, type Cave } from '../src/game/
 import { createWalker, PIX_RADIUS, stepWalker } from '../src/game/movement.js';
 import { Navigator } from '../src/game/navigator.js';
 import type { NavGrid } from '../src/game/navGrid.js';
+import { hallStructure, officeStructure } from '../src/game/office/officeRoom.js';
 import { Pathfinder, WALK_CLEARANCE } from '../src/game/pathfinder.js';
 import { CATS, CONTAINER, GUARDIAN } from '../src/game/population.config.js';
 import { resolvePlacement } from '../src/game/population.js';
@@ -65,6 +66,8 @@ beforeAll(async () => {
   grid = createNavGrid(container, size, ZONES);
   grid.addStructure(new ContainerShape(resolvePlacement(layout, grid, CONTAINER)).structure);
   addDeviceCollisions(grid);
+  grid.addStructure(officeStructure());
+  grid.addStructure(hallStructure());
   paths = new Pathfinder(grid, size);
   const guardian = resolvePlacement(layout, grid, GUARDIAN);
   paths.setObstacles([{ ...guardian, radius: GUARDIAN.obstacleRadius }]);
@@ -132,7 +135,7 @@ describe('sterty', () => {
       expect(grid.clearance(home.x, home.z), id).toBeGreaterThan(2);
       expect(isReachable(home.x, home.z), id).toBe(true);
     }
-    for (const { x, z } of [PLACES.note, ...PLACES.blocks]) {
+    for (const { x, z } of [PLACES.note]) {
       expect(isReachable(x, z)).toBe(true);
     }
     for (const { x, z } of PLACES.batteries) {
@@ -218,7 +221,6 @@ it('Pix obchodzi pieszo wszystkie urządzenia, sterty, jaskinie i miejsca misji'
         z: (minZ + maxZ) / 2,
       })),
     ),
-    ...PLACES.blocks.map(({ x, z }) => ({ name: 'blok', x, z })),
     // Obok każdej sterty, po stronie najbliższego wolnego miejsca.
     ...ZONES.map(({ id, origin, colliders }) => ({ name: id, ...beside(origin, colliders) })),
   ];
@@ -372,5 +374,25 @@ describe('efekty i warianty', () => {
       expect(textures).toHaveLength(8);
       expect(textures.every((file) => file.includes(size))).toBe(true);
     }
+  });
+});
+
+describe('Gabinet za drugą dolną jaskinią', () => {
+  const mouth = { x: 45.7, z: 14.8 };
+  const office = { x: 47.6, z: 50 };
+
+  it('ma otwarty próg, przez który Pix przechodzi zwykłym krokiem', () => {
+    const walker = createWalker(grid, mouth.x, mouth.z, 0);
+    for (let i = 0; i < 1200 && walker.z < 47; i++) {
+      stepWalker(walker, { x: 0, z: 1 }, grid, [], 1 / 60);
+    }
+    expect(walker.z).toBeGreaterThan(46.9);
+  });
+
+  it('ma tylko to jedno wejście', () => {
+    const route = paths.find(START, office);
+    expect(route?.exact).toBe(true);
+    const crossed = (route?.points ?? []).some(({ x, z }) => x < 44 && z > 30);
+    expect(crossed).toBe(false);
   });
 });

@@ -14,6 +14,10 @@ WORLD = 160
 BUILDINGS = {b['id']: b for b in PLAN['budynki']}
 
 
+#: Budynki dobudowane po rozplanowaniu wsi. Dodaje je expand.py, dlatego nie przesuwają losowanych roślin.
+EXTRA = {'W': dict(id='W', nazwa='Pracownia', srodek=[62.6, 60], rozmiar=[13, 11], front='S', furtka=None)}
+
+
 def world(p):
     return np.asarray(p, float) - HALF
 

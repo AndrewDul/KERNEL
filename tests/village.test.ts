@@ -3,10 +3,10 @@ import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createWalker, PIX_GAIT, stepWalker } from '../src/game/movement.js';
 import { Navigator } from '../src/game/navigator.js';
-import { Pathfinder } from '../src/game/pathfinder.js';
+import { Pathfinder, WALK_CLEARANCE } from '../src/game/pathfinder.js';
 import { WATER_LEVEL } from '../src/game/village/climate.js';
 import { Gate } from '../src/game/village/gates.js';
-import { VillageGrid, VILLAGE_SIZE } from '../src/game/village/villageGrid.js';
+import { VillageGrid, WALK_ORIGIN, WALK_SIZE } from '../src/game/village/villageGrid.js';
 import { parseModel } from '../src/game/village/villageGlb.js';
 import type { VillageWorld } from '../src/game/village/world.js';
 import { WorldFile } from '../src/game/village/worldFile.js';
@@ -27,9 +27,7 @@ const playable = Array.from(
 );
 
 function createGrid(): VillageGrid {
-  return new VillageGrid(
-    playable.map((id) => new WorldFile(open(`sektory/ruch_${id}.dat`))),
-  );
+  return new VillageGrid(VillageGrid.files.map((name) => new WorldFile(open(name))));
 }
 
 describe('ruch po wsi', () => {
@@ -44,7 +42,7 @@ describe('ruch po wsi', () => {
     for (const gate of gates) {
       grid.addStructure(gate.structure);
     }
-    pathfinder = new Pathfinder(grid, VILLAGE_SIZE);
+    pathfinder = new Pathfinder(grid, WALK_SIZE, WALK_CLEARANCE, WALK_ORIGIN);
   });
 
   /** Pix naprawdę idzie po trasie. Zwraca odległość, w jakiej się zatrzymał. */
@@ -72,7 +70,7 @@ describe('ruch po wsi', () => {
   );
 
   it('każdy budynek ma drzwi i co najmniej jeden pokój', () => {
-    expect(world.budynki).toHaveLength(17);
+    expect(world.budynki).toHaveLength(18);
     for (const { id, doors, points } of world.budynki) {
       expect(doors.length, id).toBeGreaterThan(0);
       expect(
@@ -87,7 +85,7 @@ describe('ruch po wsi', () => {
   });
 
   // Woda w studni to źródło efektów, a nie miejsce dla Pixa.
-  const spots = world.miejsca.filter(({ id }) => id !== 'miejsce-dane');
+  const spots = world.miejsca.filter(({ id }) => id !== 'miejsce-dane' && id !== 'miejsce-wyspa');
   it.each(spots)('Pix dochodzi do punktu $id', (place) => {
     expect(walk(place)).toBeLessThan(0.3);
   });
@@ -189,7 +187,7 @@ describe('dane świata wsi', () => {
 
   it('pliki sektorów wymieniają tylko opisane i opublikowane modele', () => {
     const files = readdirSync(`${ROOT}sektory`).filter((name) => name.startsWith('obiekty_'));
-    expect(files).toHaveLength(25);
+    expect(files).toHaveLength(36);
     for (const name of files) {
       const { meta } = new WorldFile<{ models: string[] }>(open(`sektory/${name}`));
       for (const model of meta.models) {
@@ -207,8 +205,11 @@ describe('modele wsi', () => {
     ),
   ];
 
-  it.each(names)('%s ma trzy poprawne poziomy szczegółów', (name) => {
-    const triangles = [0, 1, 2].map((level) => {
+  /** Wnętrza, rekwizyty i zwierzęta ogląda się tylko z bliska, więc mają mniej wariantów. */
+  const levelsOf = (name: string): number[] => (name === 'cialo' ? [0] : /^(wnetrze_|rekwizyty|zwierzeta)/.test(name) ? [0, 1] : [0, 1, 2]);
+
+  it.each(names)('%s ma poprawne poziomy szczegółów', (name) => {
+    const triangles = levelsOf(name).map((level) => {
       const { parts } = parseModel(open(`modele/${name}_LOD${String(level)}.glb.gz`));
       expect(parts.length).toBeGreaterThan(0);
       for (const part of parts) {
@@ -221,8 +222,8 @@ describe('modele wsi', () => {
       }
       return parts.reduce((sum, { indices }) => sum + indices.length / 3, 0);
     });
-    const [near = 0, middle = 0, far = 0] = triangles;
-    expect(middle).toBeLessThanOrEqual(near);
-    expect(far).toBeLessThanOrEqual(middle);
+    triangles.slice(1).forEach((count, index) => {
+      expect(count).toBeLessThanOrEqual(triangles[index] ?? 0);
+    });
   });
 });

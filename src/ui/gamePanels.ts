@@ -2,7 +2,7 @@ import type { StoryState } from '../game/story/state.js';
 import { onLanguageChange, t } from '../i18n/index.js';
 import { create, moveFocus } from './dom.js';
 import { addArrowKeys, holoButton, INK, setInk } from './holo.js';
-import { InventoryView } from './inventoryView.js';
+import { InventoryView, type BagActions } from './inventoryView.js';
 import { JournalView } from './journalView.js';
 import type { MapPlaces, MapState } from './map/mapState.js';
 import { MapView } from './map/mapView.js';
@@ -16,7 +16,8 @@ export interface PanelActions extends Tracking {
   /** Zamyka panele i wraca do gry. */
   leave: () => void;
   openMenu: () => void;
-  useBattery: () => void;
+  /** Czynności z plecaka i miejsce, w którym stoi Pix. */
+  bag: BagActions;
   onChange: () => void;
   /** Położenia z ostatniej klatki gry. */
   mapState: () => MapState | undefined;
@@ -37,7 +38,7 @@ export class GamePanels {
 
   constructor(sheet: MapSheet, state: StoryState, actions: PanelActions) {
     this.#actions = actions;
-    this.#inventory = new InventoryView(state, actions.useBattery);
+    this.#inventory = new InventoryView(state, actions.bag);
     this.#quests = new QuestView(state, actions);
     this.#map = new MapView(sheet, state, actions, actions.mapState);
     this.#journal = new JournalView(state);
@@ -97,6 +98,9 @@ export class GamePanels {
     this.#quests.element.hidden = panel !== 'quests';
     this.#map.element.hidden = panel !== 'map';
     this.#journal.element.hidden = panel !== 'journal';
+    if (panel === 'inventory' && !isSame) {
+      this.#inventory.show('bag');
+    }
     if (panel === 'map' && !isSame) {
       this.#map.open();
     }
@@ -114,6 +118,12 @@ export class GamePanels {
       moveFocus(this.#tabs.get(panel));
     }
     this.#actions.onChange();
+  }
+
+  /** Otwiera ekwipunek od razu na schowku. */
+  openStash(): void {
+    this.open('inventory');
+    this.#inventory.show('stash');
   }
 
   close(): void {

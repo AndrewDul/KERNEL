@@ -1,5 +1,6 @@
 import { NO_DAWN, type DawnState } from '../daytime/worldClock.js';
-import { loadStory, newStory, type StoryState } from '../story/state.js';
+import { parseLife, type LifeState } from './life/state.js';
+import { loadStory, newStory, saveStory, type StoryState } from '../story/state.js';
 
 /** Zapis rozdziału 2. Zapis rozdziału 1 ma inny klucz i nic go tu nie zmienia. */
 export const VILLAGE_SAVE = 'kernel-3d-chapter2';
@@ -11,10 +12,12 @@ export interface VillageSave {
   pix: { x: number; z: number; yaw: number };
   /** Furtki przestawione przez gracza, według stałych identyfikatorów. */
   furtki: Record<string, boolean>;
+  /** Gospoda, sklep, łódka i ciało Pixa. */
+  zycie?: LifeState;
 }
 
-/** Druga wersja zapisu pamięta pierwszy wschód słońca. Starsze pola się nie zmieniły. */
-const VERSION = 2;
+/** Druga wersja zapisu pamięta pierwszy wschód słońca, a trzecia życie we wsi. Starsze pola się nie zmieniły. */
+const VERSION = 3;
 
 function read(): Record<string, unknown> {
   try {
@@ -37,6 +40,23 @@ export function loadVillage(): StoryState | undefined {
     return undefined;
   }
   return { ...(loadStory() ?? newStory()), pix: { x, z, yaw } };
+}
+
+/**
+ * Zapisuje wspólny stan gry po zmianach we wsi: rzeczy, Bity, życie i wiedzę. Miejsce Pixa w Koszu
+ * zostaje z zapisu Kosza, więc jedna mapa nie nadpisuje położenia z drugiej.
+ */
+export function shareStory(state: StoryState): void {
+  const bin = loadStory();
+  // Adres dewelopera otwiera wieś bez rozdziału 1. Wtedy nie ma do czego dopisać.
+  if (bin !== undefined) {
+    saveStory({ ...state, pix: bin.pix });
+  }
+}
+
+/** Życie we wsi. Zapis sprzed tej wersji zaczyna z pustym sklepem i oryginalnym ciałem. */
+export function loadLife(): LifeState {
+  return parseLife(read()['zycie']);
 }
 
 export function loadGates(): Record<string, boolean> {

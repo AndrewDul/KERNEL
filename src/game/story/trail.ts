@@ -1,7 +1,7 @@
 import type { Vec2 } from '../movement.js';
 
 const SPACING = 0.2;
-/** Długość zapamiętanej drogi. Wystarcza dla sześciu kotów w szeregu. */
+/** Długość zapamiętanej drogi. Wystarcza dla sześciu kotów w szeregu i dla sowy. */
 const LONGEST = 8;
 
 /** Ostatni odcinek drogi Pixa. Koty idą po nim, więc zawsze mają pewne przejście. */

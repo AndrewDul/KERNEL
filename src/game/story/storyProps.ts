@@ -3,7 +3,6 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder.js';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder.js';
 import { CreatePolyhedron } from '@babylonjs/core/Meshes/Builders/polyhedronBuilder.js';
@@ -18,22 +17,17 @@ import { drawableMeshes, prepareMaterial, type AtmosphereSource } from '../model
 import type { Vec2 } from '../movement.js';
 import type { NavGrid } from '../navGrid.js';
 import { isInFrame, type ViewArea } from '../view.js';
-import { PLACES, PLATE_SLOTS } from './places.js';
+import { PLACES } from './places.js';
 
 const ITEMS = GAME_SCALE.items;
-/** Wymiary w skali 1. Węzły przedmiotów są powiększone o GAME_SCALE.items. */
-export const BLOCK_HEIGHT = 0.2;
-const PLATE_THICKNESS = 0.05;
 
 /**
- * Przedmioty misji, których nie ma w żadnej paczce modeli: kartka, bloki danych, płyta
- * strażnika, przewód i rzeczy z szuflad. Powstają z prostych brył, więc łatwo je podmienić.
+ * Przedmioty misji, których nie ma w żadnej paczce modeli: kartka, baterie,
+ * przewód i rzeczy z szuflad. Powstają z prostych brył, więc łatwo je podmienić.
  */
 export class StoryProps {
   readonly meshes: AbstractMesh[];
   readonly note: TransformNode;
-  readonly blocks: readonly TransformNode[];
-  readonly plate: TransformNode;
   /** Baterie w jaskiniach, w kolejności z pliku places.ts. */
   readonly batteries: readonly TransformNode[];
   /** Rzeczy w szufladach od najniższej: kursor, notatki i bateria. */
@@ -41,12 +35,9 @@ export class StoryProps {
   readonly #scene: Scene;
   readonly #grid: NavGrid;
   readonly #glow: PBRMaterial;
-  readonly #plateGlow: PBRMaterial;
   readonly #cableMaterial: PBRMaterial;
   #cable: Mesh | undefined;
   #time = 0;
-  /** Ile bloków leży na płycie. Z każdym świeci mocniej. */
-  power = 0;
 
   constructor(scene: Scene, atmosphere: AtmosphereSource, grid: NavGrid) {
     this.#scene = scene;
@@ -68,9 +59,7 @@ export class StoryProps {
       prepareMaterial(result, atmosphere);
       return result;
     };
-    const steel = material('Data steel', [0.09, 0.1, 0.13], 0.8, 0.42);
     this.#glow = material('Data glow', [0.01, 0.02, 0.03], 0, 0.3, [0.05, 0.9, 1]);
-    this.#plateGlow = material('Plate glow', [0.02, 0.02, 0.02], 0, 0.3, [1, 0.45, 0.1]);
     const brass = material('Old brass', [0.5, 0.3, 0.1], 0.9, 0.38);
     const red = material('Battery red', [0.45, 0.04, 0.06], 0.1, 0.45);
     const paper = material('Note paper', [0.82, 0.76, 0.6], 0, 0.85, [0.24, 0.21, 0.15]);
@@ -88,38 +77,6 @@ export class StoryProps {
     paper.albedoTexture = drawNote(scene);
     paper.backFaceCulling = false;
     pages.backFaceCulling = false;
-
-    this.blocks = PLACES.blocks.map((_, index) => {
-      const node = new TransformNode(`Data block ${String(index + 1)}`, scene);
-      const half = BLOCK_HEIGHT / 2;
-      this.#part(
-        CreateBox('block', { width: 0.25, height: BLOCK_HEIGHT, depth: 0.2 }, scene),
-        node,
-        steel,
-        [0, half, 0],
-      );
-      for (const y of [0.055, 0.1, 0.145]) {
-        this.#part(
-          CreateBox('block light', { width: 0.256, height: 0.014, depth: 0.15 }, scene),
-          node,
-          this.#glow,
-          [0, y, 0],
-        );
-      }
-      for (const x of [-0.1, 0.1]) {
-        this.#part(
-          CreateBox(
-            'block rim',
-            { width: 0.03, height: BLOCK_HEIGHT + 0.012, depth: 0.212 },
-            scene,
-          ),
-          node,
-          brass,
-          [x, half, 0],
-        );
-      }
-      return node;
-    });
 
     const charge = material('Battery glow', [0.01, 0.03, 0.02], 0, 0.3, [0.15, 1, 0.45]);
     this.batteries = PLACES.batteries.map((place, index) => {
@@ -145,24 +102,6 @@ export class StoryProps {
       this.#stand(node, place);
       return node;
     });
-
-    this.plate = new TransformNode('Power plate', scene);
-    this.#part(
-      CreateCylinder(
-        'plate',
-        { diameterBottom: 1.16, diameterTop: 1.06, height: PLATE_THICKNESS, tessellation: 8 },
-        scene,
-      ),
-      this.plate,
-      steel,
-      [0, PLATE_THICKNESS / 2, 0],
-    );
-    this.#part(
-      CreateTorus('plate ring', { diameter: 0.92, thickness: 0.03, tessellation: 40 }, scene),
-      this.plate,
-      this.#plateGlow,
-      [0, PLATE_THICKNESS, 0],
-    );
 
     const cursor = new TransformNode('Bent cursor', scene);
     const arrow = this.#part(
@@ -198,7 +137,7 @@ export class StoryProps {
     body.rotation.z = Math.PI / 2;
     cap.rotation.z = Math.PI / 2;
     this.drawerItems = [cursor, notes, battery];
-    for (const node of [this.note, this.plate, ...this.blocks, ...this.batteries]) {
+    for (const node of [this.note, ...this.batteries]) {
       node.scaling.setAll(ITEMS);
     }
     // Rzeczy w szufladach leżą w powiększonym już biurku.
@@ -209,8 +148,6 @@ export class StoryProps {
     this.meshes = drawableMeshes(
       [
         this.note,
-        this.plate,
-        ...this.blocks,
         ...this.batteries,
         ...this.drawerItems,
       ].flatMap((node) =>
@@ -218,35 +155,6 @@ export class StoryProps {
       ),
     );
     this.#stand(this.note, PLACES.note);
-    this.#stand(this.plate, PLACES.plate);
-  }
-
-  /** Stawia blok w miejscu z mapy. */
-  layBlock(index: number): void {
-    const place = PLACES.blocks[index];
-    const block = this.blocks[index];
-    if (place !== undefined && block !== undefined) {
-      block.parent = null;
-      block.rotation.set(0, index * 1.1, 0);
-      this.#stand(block, place);
-    }
-  }
-
-  /** Stawia blok na kolejnym miejscu płyty. */
-  placeBlock(index: number, slot: number): void {
-    const block = this.blocks[index];
-    if (block !== undefined) {
-      const { x, y, z } = this.platePoint(slot);
-      block.parent = null;
-      block.rotation.set(0, slot * 0.4, 0);
-      block.position.set(x, y, z);
-    }
-  }
-
-  platePoint(slot: number): Vector3 {
-    const offset = PLATE_SLOTS[slot] ?? { x: 0, z: 0 };
-    const { x, y, z } = this.plate.position;
-    return new Vector3(x + offset.x * ITEMS, y + PLATE_THICKNESS * ITEMS, z + offset.z * ITEMS);
   }
 
   /** Rozwiesza przewód między wtyczką Pixa a strażnikiem. */
@@ -279,14 +187,10 @@ export class StoryProps {
     this.#time += dt;
     const pulse = 0.75 + 0.25 * Math.sin(this.#time * 2.6);
     this.#glow.emissiveColor.set(0.05 * pulse, 0.9 * pulse, pulse);
-    const charge = (0.12 + this.power * 0.45) * (0.8 + 0.2 * Math.sin(this.#time * 5));
-    this.#plateGlow.emissiveColor.set(charge, charge * 0.45, charge * 0.1);
     const flow = 0.5 + 0.5 * Math.sin(this.#time * 12);
     this.#cableMaterial.emissiveColor.set(0, 0.25 + flow * 0.5, 0.3 + flow * 0.6);
-    for (const node of [this.note, this.plate, ...this.blocks]) {
-      if (node.parent === null && node.metadata !== 'taken') {
-        node.setEnabled(isInFrame(view, node.position, ITEMS));
-      }
+    if (this.note.metadata !== 'taken') {
+      this.note.setEnabled(isInFrame(view, this.note.position, ITEMS));
     }
   }
 

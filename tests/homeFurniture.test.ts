@@ -6,6 +6,8 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { handsBusy } from '../src/game/items/bag.js';
+import { createItem } from '../src/game/items/store.js';
 import { canReach, layTail } from '../src/game/animation/tail.js';
 import { editGlb } from '../src/game/glb.js';
 import { EscapeLink, isCrossed, isSeated, READY_AT } from '../src/game/home/escapeLink.js';
@@ -400,6 +402,10 @@ describe('książka i zapis', () => {
 
   it('z zajętymi rękami Pix książki nie weźmie', () => {
     expect(hasRoom(newStory())).toBe(true);
-    expect(hasRoom({ ...newStory(), carriedBlock: 1 })).toBe(false);
+    const story = newStory();
+    expect(handsBusy(story)).toBe(false);
+    // Każda czynność w domu sprawdza to samo, zanim pokaże kafelek.
+    createItem(story.bin.store, 'tv', { in: 'hands' });
+    expect(handsBusy(story)).toBe(true);
   });
 });

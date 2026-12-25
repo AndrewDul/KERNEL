@@ -17,6 +17,8 @@ export interface MapSheet {
   height: number;
   /** Punkt w środku kadru leży nad środkiem mapy na tej wysokości. */
   focusY: number;
+  /** Środek makiety: to samo x i z. */
+  middle: number;
   /** Makieta jest odcięta na tych liniach, żeby bliższe ściany nie zasłaniały środka. */
   near: number;
   far: number;
@@ -34,6 +36,7 @@ const BIN: MapSheet = {
   width: 190,
   height: 128,
   focusY: 6,
+  middle: 0,
   near: 62,
   far: -66,
   bottom: -5,
@@ -45,10 +48,12 @@ const BIN: MapSheet = {
 
 const VILLAGE: MapSheet = {
   folder: 'pierwszy-oddech/',
-  width: 276,
-  height: 184,
+  width: 342,
+  height: 228,
   focusY: 3,
-  near: 95.8,
+  // Jezioro sięga dalej na wschód i południe niż sama wieś.
+  middle: 22.1,
+  near: 140,
   far: -95.8,
   bottom: -5,
   title: 'map.village',
@@ -58,11 +63,15 @@ const VILLAGE: MapSheet = {
     'well',
     'inn',
     'shop',
+    'workshop',
     'bakery',
     'mill',
     'bridge',
     'echo',
+    'farm',
     'pier',
+    'boat',
+    'island',
   ],
   hasMedusas: false,
   // Pod wyciętym drzewem jest zwykła łąka.
@@ -96,7 +105,7 @@ export function toScreen(x: number, y: number, z: number): ScreenPoint {
 
 /** Położenie punktu świata na obrazie mapy: od 0 do 1 w prawo i w dół. */
 export function toMap(sheet: MapSheet, x: number, y: number, z: number): ScreenPoint {
-  const at = toScreen(x, y - sheet.focusY, z);
+  const at = toScreen(x - sheet.middle, y - sheet.focusY, z - sheet.middle);
   return { x: 0.5 + at.x / sheet.width, y: 0.5 + at.y / sheet.height };
 }
 

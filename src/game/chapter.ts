@@ -1,3 +1,5 @@
+import { REFILL } from './salvage/spots.js';
+import { saveStory, type StoryState } from './story/state.js';
 import { arriveInVillage } from './village/save.js';
 
 /** Rozdziały gry w kolejności. */
@@ -36,4 +38,21 @@ export function enterVillage(): void {
     // Bez zapisu gra wróci do The Bin.
   }
   arriveInVillage();
+}
+
+/** Miejsce przed szafą połączeniową w domu Móla. Pix stoi tyłem do niej. */
+const PASSAGE = { x: -41.75, z: -56.7, yaw: 0 } as const;
+
+/**
+ * Powrót ze wsi przez to samo przejście. Fabuła zostaje taka, jaka była, więc nic się nie powtarza,
+ * a w Koszu przez ten czas nazbierało się nowego złomu.
+ */
+export function returnToBin(state: StoryState): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, 'the-bin');
+  } catch {
+    // Bez zapisu gra i tak otwiera się w The Bin.
+  }
+  state.bin.clock += REFILL;
+  saveStory({ ...state, pix: { ...PASSAGE } });
 }

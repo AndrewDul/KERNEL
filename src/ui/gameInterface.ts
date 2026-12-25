@@ -7,11 +7,21 @@ import type { Choice, Line, StoryUi, ToastTone } from '../game/story/storyUi.js'
 import type { TextKey, TextValues } from '../i18n/index.js';
 import type { PixActivity } from './avatarClips.js';
 import { DeathWindow } from './deathWindow.js';
+import { DocPanel } from './docPanel.js';
+import { CardPanel } from './cardPanel.js';
+import { ScanPanel } from './scanPanel.js';
+import type { DocId } from '../game/story/arc.js';
 import { Dialog } from './dialog.js';
 import { create } from './dom.js';
 import { GamePanels, type Panel } from './gamePanels.js';
 import type { TileView } from '../game/tiles.js';
-import { Hud, type GoalMark } from './hud.js';
+import { NO_ACTIONS, type BagActions } from './inventoryView.js';
+import type { FreeArea } from '../game/framing.js';
+import { WorkPanel, type WorkActions, type WorkView } from './workPanel.js';
+import { ArcadePanel } from './arcadePanel.js';
+import type { Pad } from '../game/arcade/pad.js';
+import { StagePad, VillagePanel, type PadActions, type PanelActions, type PanelView } from './villagePanel.js';
+import { Hud, type AlertState, type GoalMark, type ToolState } from './hud.js';
 import { LockPanel } from './lockPanel.js';
 import { Menu } from './menu.js';
 import type { MapPlaces, MapState } from './map/mapState.js';
@@ -26,6 +36,9 @@ export interface InterfaceActions {
   toggleRun: () => void;
   dash: () => void;
   useBattery: () => void;
+  useEmp: () => void;
+  switchEmp: () => void;
+  toggleOwl: () => void;
   resetCamera: () => void;
   save: () => void;
   newGame: () => void;
@@ -64,6 +77,15 @@ export class GameInterface implements StoryUi {
   readonly #dialog = new Dialog();
   readonly #lock = new LockPanel();
   readonly #death = new DeathWindow();
+  readonly #work = new WorkPanel();
+  readonly #arcade = new ArcadePanel();
+  readonly #doc = new DocPanel();
+  /** Raport skanera w gabinecie. Prowadzi go scena przy fotelu. */
+  readonly scan = new ScanPanel();
+  readonly card = new CardPanel();
+  /** Rozdział 2: listy z hologramem i warstwa minigier. */
+  readonly #village = new VillagePanel();
+  readonly pad = new StagePad();
   readonly #panels: GamePanels;
   readonly #minimap: Minimap;
   readonly #hit = create('div', 'hit-flash');
@@ -74,6 +96,8 @@ export class GameInterface implements StoryUi {
   #sideQuest: QuestId | undefined;
   #hasStarted = false;
   #map: MapState | undefined;
+  /** Czynności plecaka podłącza świat, bo tylko on wie, gdzie stoi Pix. */
+  bag: BagActions = NO_ACTIONS;
   /** Uzupełniane po uruchomieniu silnika. */
   actions: InterfaceActions | undefined;
 
@@ -93,7 +117,12 @@ export class GameInterface implements StoryUi {
         this.#panels.close();
       },
       openMenu,
-      useBattery: () => this.actions?.useBattery(),
+      bag: {
+        context: () => this.bag.context(),
+        perform: (action, entry) => {
+          this.bag.perform(action, entry);
+        },
+      },
       onChange,
       mapState: () => this.#map,
       isTracked: (quest) => this.#isTracked(quest),
@@ -105,6 +134,9 @@ export class GameInterface implements StoryUi {
       toggleRun: () => this.actions?.toggleRun(),
       dash: () => this.actions?.dash(),
       useBattery: () => this.actions?.useBattery(),
+      useEmp: () => this.actions?.useEmp(),
+      switchEmp: () => this.actions?.switchEmp(),
+      toggleOwl: () => this.actions?.toggleOwl(),
       resetCamera: () => this.actions?.resetCamera(),
       openInventory: () => {
         this.#panels.open('inventory');
@@ -154,7 +186,14 @@ export class GameInterface implements StoryUi {
       this.#blackout,
       this.#hit,
       this.#hud.element,
+      this.#work.element,
+      this.#arcade.element,
+      this.scan.element,
+      this.card.element,
+      this.pad.element,
+      this.#village.element,
       this.#dialog.element,
+      this.#doc.element,
       this.#lock.element,
       this.#death.element,
       this.#panels.element,
@@ -169,7 +208,20 @@ export class GameInterface implements StoryUi {
 
   /** Gracz steruje Pixem: żadne okno ani menu nie zasłania gry. */
   get isPlaying(): boolean {
-    const isCovered = [this.menu, this.#panels, this.#lock, this.#dialog, this.#death].some(
+    const isCovered = [
+      this.menu,
+      this.#panels,
+      this.#lock,
+      this.#dialog,
+      this.#death,
+      this.#work,
+      this.#arcade,
+      this.scan,
+      this.card,
+      this.#village,
+      this.pad,
+      this.#doc,
+    ].some(
       ({ isOpen }) => isOpen,
     );
     return this.#hasStarted && !isCovered;
@@ -202,6 +254,93 @@ export class GameInterface implements StoryUi {
 
   ask(lines: readonly Line[], choices: readonly Choice[]): Promise<string> {
     return this.#dialog.ask(lines, choices);
+  }
+
+  useBattery(): void {
+    this.actions?.useBattery();
+  }
+
+  /** Pokazuje wydruk w powiększeniu i czeka, aż gracz go odłoży. */
+  showDoc(doc: DocId): Promise<void> {
+    return this.#doc.show(doc);
+  }
+
+  openStash(): void {
+    this.#panels.openStash();
+  }
+
+  openBag(): void {
+    this.#panels.open('inventory');
+  }
+
+  /** Zamyka pełnoekranowe panele, na przykład gdy rzecz z plecaka trafia na stół. */
+  closePanels(): void {
+    this.#panels.close();
+  }
+
+  showWork(view: WorkView, actions: WorkActions): void {
+    this.#root.classList.add('working');
+    this.#work.show(view, actions);
+  }
+
+  hideWork(): void {
+    this.#root.classList.remove('working');
+    this.#work.hide();
+  }
+
+  showArcade(pad: Pad, actions: { back: () => void; pause: () => void }): void {
+    this.#root.classList.add('arcade-on');
+    this.#arcade.show(pad, actions);
+  }
+
+  hideArcade(): void {
+    this.#root.classList.remove('arcade-on');
+    this.#arcade.hide();
+  }
+
+  arcadeArea(): FreeArea {
+    return this.#arcade.area;
+  }
+
+  workArea(): FreeArea {
+    return this.#work.area;
+  }
+
+  showPanel(view: PanelView, actions: PanelActions): void {
+    this.#root.classList.add('on-panel');
+    this.#village.show(view, actions);
+  }
+
+  hidePanel(): void {
+    this.#root.classList.remove('on-panel');
+    this.#village.hide();
+  }
+
+  /** Podczas scenki we wsi zwykły HUD znika, tak samo jak przy panelu. */
+  setStage(isOn: boolean): void {
+    this.#root.classList.toggle('on-stage', isOn);
+  }
+
+  panelArea(): FreeArea {
+    return this.#village.area;
+  }
+
+  openPad(actions: PadActions): void {
+    this.#root.classList.add('on-pad');
+    this.pad.open(actions);
+  }
+
+  closePad(): void {
+    this.#root.classList.remove('on-pad');
+    this.pad.close();
+  }
+
+  markWork(at: { x: number; y: number } | undefined, text?: string): void {
+    this.#work.mark(at, text);
+  }
+
+  chooseWork(row: string): void {
+    this.#work.choose(row);
   }
 
   withdraw(): void {
@@ -264,8 +403,16 @@ export class GameInterface implements StoryUi {
     this.#hud.setTiles(tiles);
   }
 
-  setGoal(goal: GoalMark | undefined, quest: GoalMark | undefined): void {
-    this.#hud.setGoal(this.#sideQuest === 'printer' ? quest : goal);
+  setGoal(goal: GoalMark | undefined, spots: Readonly<Partial<Record<QuestId, GoalMark>>>): void {
+    this.#hud.setGoal(this.#sideQuest === undefined ? goal : spots[this.#sideQuest]);
+  }
+
+  setTools(tools: ToolState): void {
+    this.#hud.setTools(tools);
+  }
+
+  setAlert(state: AlertState): void {
+    this.#hud.setAlert(state);
   }
 
   setPlaces(places: MapPlaces): void {
@@ -323,7 +470,7 @@ export class GameInterface implements StoryUi {
     if (side?.isDone !== false || task === undefined) {
       this.#sideQuest = undefined;
     }
-    this.#hud.isArrowOn = this.#isTracked('escape') || this.#isTracked('printer');
+    this.#hud.isArrowOn = this.#isArrowOn || this.#sideQuest !== undefined;
     this.#minimap.isGoalOn = this.#isTracked('escape');
     this.#hud.sideTask = this.#sideQuest === undefined ? undefined : task;
   }
@@ -341,6 +488,10 @@ export class GameInterface implements StoryUi {
     if (this.#isLeaving) {
       return true;
     }
+    // Automat ma własne klawisze i sam oddaje sterowanie po wyjściu.
+    if (this.#arcade.isOpen) {
+      return false;
+    }
     if (code === 'Escape') {
       this.#escape();
       return true;
@@ -355,6 +506,18 @@ export class GameInterface implements StoryUi {
     if (this.#lock.isOpen) {
       return this.#handleLockKey(code, digit);
     }
+    // Panel wsi i minigra mają własne sterowanie, więc skróty plecaka i mapy wtedy śpią.
+    if ((this.#village.isOpen || this.pad.isOpen) && !this.#dialog.isOpen) {
+      return false;
+    }
+    if (this.#doc.isOpen || this.scan.isOpen) {
+      if (['Space', 'Enter', 'KeyE'].includes(code)) {
+        this.#doc.close();
+        this.scan.leave();
+        return true;
+      }
+      return false;
+    }
     if (this.#dialog.isOpen) {
       if (digit > 0) {
         this.#dialog.pick(digit);
@@ -362,6 +525,17 @@ export class GameInterface implements StoryUi {
       }
       if (['Space', 'Enter', 'KeyE'].includes(code)) {
         this.#dialog.next();
+        return true;
+      }
+      return false;
+    }
+    if (this.#work.isOpen && !this.#panels.isOpen) {
+      if (digit > 0) {
+        this.#work.pick(digit);
+        return true;
+      }
+      if (code === 'Space') {
+        this.#work.skip();
         return true;
       }
       return false;
@@ -379,6 +553,18 @@ export class GameInterface implements StoryUi {
     }
     if (code === 'KeyH') {
       this.actions?.useBattery();
+      return true;
+    }
+    if (code === 'KeyF') {
+      this.actions?.useEmp();
+      return true;
+    }
+    if (code === 'KeyG') {
+      this.actions?.switchEmp();
+      return true;
+    }
+    if (code === 'KeyO') {
+      this.actions?.toggleOwl();
       return true;
     }
     if (code === 'KeyE' || digit > 1) {
@@ -405,8 +591,18 @@ export class GameInterface implements StoryUi {
       this.menu.back(this.#hasStarted);
     } else if (this.#panels.isOpen) {
       this.#panels.close();
+    } else if (this.#doc.isOpen) {
+      this.#doc.close();
+    } else if (this.#village.isOpen) {
+      this.#village.leave();
+    } else if (this.card.isOpen) {
+      this.card.leave();
+    } else if (this.scan.isOpen) {
+      this.scan.leave();
     } else if (this.#lock.isOpen) {
       this.#lock.close();
+    } else if (this.#work.isOpen) {
+      this.#work.leave();
     } else if (this.#death.isOpen) {
       this.#death.choose('menu');
     } else if (this.#minimap.areOptionsOpen) {

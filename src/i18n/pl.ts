@@ -1,3 +1,4 @@
+import { binPl } from './bin.js';
 import type { TextKey } from './index.js';
 
 export const pl: Record<TextKey, string> = {
@@ -255,6 +256,10 @@ export const pl: Record<TextKey, string> = {
   'map.inn': 'Pod Hubem',
   'map.shop': 'Sklep Szóstki',
   'map.bakery': 'Piekarnia',
+  'map.workshop': 'Pracownia',
+  'map.farm': 'Zagroda',
+  'map.island': 'Wyspa',
+  'map.boat': 'Łódka Móla',
   'map.mill': 'Młyn wodny',
   'map.bridge': 'Most',
   'map.echo': 'Dom Echo',
@@ -653,4 +658,5 @@ export const pl: Record<TextKey, string> = {
   'case.pix': 'Cztery kreski to cztery cyfry. Potrzebuję PIN-u.',
   'case.open': 'PIN pasuje. Otwarte!',
   'case.ssd': 'Dysk SSD z napisem K-7. Ciekawe, co na nim jest.',
+  ...binPl,
 };

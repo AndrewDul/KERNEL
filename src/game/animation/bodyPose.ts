@@ -123,7 +123,7 @@ export class BodyPoser {
   /** Węzeł między postacią a jej kośćmi. Pochyla i przesuwa całe ciało naraz. */
   readonly #carrier: TransformNode;
   /** Wysokość bioder w układzie postaci. Wokół nich ciało się pochyla. */
-  readonly #hips: number;
+  #hips = 0;
   readonly #tail: Tail | undefined;
   readonly #rest = new Map<TransformNode, Quaternion>();
 
@@ -147,17 +147,9 @@ export class BodyPoser {
         knee: find(`Knee_${side}`),
         ankle: find(`Ankle_${side}`),
       };
-      const knee = limb.knee.getAbsolutePosition();
-      return {
-        ...limb,
-        thighLength: Vector3.Distance(limb.thigh.getAbsolutePosition(), knee),
-        shin: Vector3.Distance(knee, limb.ankle.getAbsolutePosition()),
-      };
+      return { ...limb, thighLength: 0, shin: 0 };
     });
-    this.#hips = Vector3.TransformCoordinates(
-      find('Thigh_L').getAbsolutePosition(),
-      root.getWorldMatrix().clone().invert(),
-    ).y;
+    this.measure();
     const joints = Array.from({ length: TAIL_JOINTS }, (_, index) =>
       nodes.get(`Tail_${String(index + 1).padStart(2, '0')}`),
     ).filter((node) => node !== undefined);
@@ -172,6 +164,20 @@ export class BodyPoser {
     }
     this.#keep(this.#torso);
     this.#keep(this.#head);
+  }
+
+  /** Mierzy nogi i wysokość bioder w pozie spoczynkowej. Potrzebne też po zmianie długości nóg. */
+  measure(): void {
+    for (const leg of this.#legs) {
+      const knee = leg.knee.getAbsolutePosition();
+      leg.thighLength = Vector3.Distance(leg.thigh.getAbsolutePosition(), knee);
+      leg.shin = Vector3.Distance(knee, leg.ankle.getAbsolutePosition());
+    }
+    const [first] = this.#legs;
+    if (first !== undefined) {
+      const inverse = this.#root.getWorldMatrix().clone().invert();
+      this.#hips = Vector3.TransformCoordinates(first.thigh.getAbsolutePosition(), inverse).y;
+    }
   }
 
   /** Cofa poprzednią pozę kości, których klipy mogą nie poruszać. Wywoływać przed klipami. */

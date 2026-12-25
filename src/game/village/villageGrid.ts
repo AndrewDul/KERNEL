@@ -1,11 +1,14 @@
 import type { Vec2, WalkGrid } from '../movement.js';
-import { distanceToBox, type Structure } from '../structures.js';
+import { distanceToBox, type BoxFootprint, type Structure } from '../structures.js';
 import { loadWorldFile, type WorldFile } from './worldFile.js';
 
-/** Bok grywalnego świata w metrach. */
+/** Bok samej wsi w metrach. Jej środek leży w punkcie (0, 0). */
 export const VILLAGE_SIZE = 192;
-const SECTORS = 3;
-const HALF = VILLAGE_SIZE / 2;
+/** Mapa ruchu sięga dalej na wschód i południe, bo obejmuje jezioro z wyspą. */
+const SECTORS = 4;
+export const WALK_SIZE = 256;
+/** Najmniejsze x i z mapy ruchu. */
+export const WALK_ORIGIN = -VILLAGE_SIZE / 2;
 const FLOOR_UNIT = 1 / 500;
 
 interface WalkMeta {
@@ -29,7 +32,7 @@ export class VillageGrid implements WalkGrid {
       throw new Error('Brakuje plików mapy ruchu.');
     }
     this.#step = first.meta.step;
-    this.#cells = Math.round(VILLAGE_SIZE / this.#step);
+    this.#cells = Math.round(WALK_SIZE / this.#step);
     const side = this.#cells / SECTORS;
     this.#floor = new Int16Array(this.#cells * this.#cells);
     this.#clearance = new Uint8Array(this.#cells * this.#cells);
@@ -45,14 +48,16 @@ export class VillageGrid implements WalkGrid {
     }
   }
 
+  /** Pliki mapy ruchu w kolejności, której oczekuje konstruktor. */
+  static readonly files: readonly string[] = Array.from(
+    { length: SECTORS * SECTORS },
+    (_, i) => `sektory/ruch_${String(i % SECTORS)}_${String(Math.floor(i / SECTORS))}.dat`,
+  );
+
   static async load(onLoaded: () => void): Promise<VillageGrid> {
-    const names = Array.from(
-      { length: SECTORS * SECTORS },
-      (_, i) => `sektory/ruch_${String(i % SECTORS)}_${String(Math.floor(i / SECTORS))}.dat`,
-    );
     return new VillageGrid(
       await Promise.all(
-        names.map(async (name) => {
+        VillageGrid.files.map(async (name) => {
           const file = await loadWorldFile<WalkMeta>(name);
           onLoaded();
           return file;
@@ -64,6 +69,30 @@ export class VillageGrid implements WalkGrid {
   /** Dodaje przeszkodę, której kolizje mogą się zmieniać, na przykład furtkę. */
   addStructure(structure: Structure): void {
     this.#structures.push(structure);
+  }
+
+  /**
+   * Wpisuje na stałe nieruchome bryły, na przykład meble. W odróżnieniu od `addStructure` nie
+   * spowalnia tras, bo pole odległości liczy się tylko raz. Trzeba to zrobić przed Pathfinderem.
+   */
+  carve(solids: readonly BoxFootprint[]): void {
+    const reach = 2.55;
+    for (const solid of solids) {
+      const size = Math.hypot(solid.halfX, solid.halfZ) + reach;
+      const cell = (value: number): number =>
+        Math.max(0, Math.min(this.#cells - 1, Math.floor((value - WALK_ORIGIN) / this.#step)));
+      for (let row = cell(solid.z - size); row <= cell(solid.z + size); row++) {
+        for (let column = cell(solid.x - size); column <= cell(solid.x + size); column++) {
+          const x = (column + 0.5) * this.#step + WALK_ORIGIN;
+          const z = (row + 0.5) * this.#step + WALK_ORIGIN;
+          const free = Math.max(0, Math.round(distanceToBox(solid, x, z) * 100));
+          const index = row * this.#cells + column;
+          if (free < (this.#clearance[index] ?? 0)) {
+            this.#clearance[index] = free;
+          }
+        }
+      }
+    }
   }
 
   clearance(x: number, z: number): number {
@@ -90,7 +119,8 @@ export class VillageGrid implements WalkGrid {
   }
 
   floorHeight(x: number, z: number): number | undefined {
-    if (Math.abs(x) >= HALF || Math.abs(z) >= HALF) {
+    const end = WALK_ORIGIN + WALK_SIZE;
+    if (x <= WALK_ORIGIN || z <= WALK_ORIGIN || x >= end || z >= end) {
       return undefined;
     }
     return this.#sample(this.#floor, x, z) * FLOOR_UNIT;
@@ -99,8 +129,8 @@ export class VillageGrid implements WalkGrid {
   /** Średnia czterech sąsiednich pól ważona odległością. */
   #sample(data: Int16Array | Uint8Array, x: number, z: number): number {
     const last = this.#cells - 1;
-    const u = Math.max(0, Math.min(last, (x + HALF) / this.#step - 0.5));
-    const v = Math.max(0, Math.min(last, (z + HALF) / this.#step - 0.5));
+    const u = Math.max(0, Math.min(last, (x - WALK_ORIGIN) / this.#step - 0.5));
+    const v = Math.max(0, Math.min(last, (z - WALK_ORIGIN) / this.#step - 0.5));
     const column = Math.min(last - 1, Math.floor(u));
     const row = Math.min(last - 1, Math.floor(v));
     const fx = u - column;

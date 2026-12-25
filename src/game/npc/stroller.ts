@@ -53,6 +53,11 @@ export class Stroller {
     return this.#navigator.isActive;
   }
 
+  /** Pozostałe punkty trasy. */
+  get route(): readonly Vec2[] {
+    return this.#navigator.points;
+  }
+
   get isTurning(): boolean {
     return this.#isTurning;
   }
@@ -62,7 +67,7 @@ export class Stroller {
   }
 
   /** Rusza do miejsca, jeśli cała droga leży w dozwolonym obszarze. */
-  goTo(target: Vec2): boolean {
+  goTo(target: Vec2, limit = SEARCH_LIMIT): boolean {
     const { walker } = this;
     // Z ciasnego miejsca postać musi móc wyjść, więc start nie może wymagać więcej, niż ma.
     const gap = Math.min(this.#gap(), this.#grid.clearance(walker.x, walker.z) - 0.05);
@@ -74,7 +79,7 @@ export class Stroller {
     const route = this.#pathfinder.find(walker, target, {
       within: this.#isInside,
       gap,
-      limit: SEARCH_LIMIT,
+      limit,
     });
     if (route?.exact !== true || !this.#staysInside(route.points, isAllowed)) {
       return false;

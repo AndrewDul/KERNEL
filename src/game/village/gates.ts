@@ -56,6 +56,14 @@ export class Gate {
     };
   }
 
+  /** Miejsce klamki na bieżącym położeniu skrzydła. */
+  handle(): Vec2 {
+    const swing = this.swing * this.swing * (3 - 2 * this.swing);
+    const { x, z, yaw } = leafBox(this.plan, swing);
+    const far = LEAF_HALF * 0.82;
+    return { x: x + Math.cos(yaw) * far, z: z - Math.sin(yaw) * far };
+  }
+
   /** Kolizja przestawia się od razu, a skrzydło dogania ją animacją. */
   toggle(): void {
     this.isOpen = !this.isOpen;
@@ -80,6 +88,8 @@ interface GateBody {
 /** Furtki posesji. Stan każdej zapisuje się pod jej stałym identyfikatorem. */
 export class Gates {
   readonly all: readonly Gate[];
+  /** Scenka z dłonią na klamce. Bez niej furtka przestawia się od razu. */
+  touch: ((gate: Gate) => void) | undefined;
   readonly #scene: Scene;
   readonly #materials: VillageMaterials;
   readonly #firstLod: number;
@@ -125,7 +135,9 @@ export class Gates {
         reach: REACH,
         label: () => (gate.isOpen ? 'prompt.gateClose' : 'prompt.gateOpen'),
         perform: () => {
-          if (gate.isFree(pix())) {
+          if (this.touch !== undefined) {
+            this.touch(gate);
+          } else if (gate.isFree(pix())) {
             gate.toggle();
             onToggle(gate);
           }

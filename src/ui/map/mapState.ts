@@ -13,7 +13,8 @@ export interface MapState {
   goal: MapPoint | undefined;
   /** Cel misji drukarki. Mapy pokazują go zawsze, obok celu głównego. */
   quest?: (MapPoint & { name: TextKey }) | undefined;
-  medusas: readonly MapPoint[];
+  /** Medusy wykryte przez sowę. `fade` od 1 do 0 to świeżość znacznika. */
+  medusas: readonly (MapPoint & { fade?: number })[];
 }
 
 /** Miejsca podpisane na mapie: najpierw z The Bin, potem ze wsi. */
@@ -28,10 +29,14 @@ export type PlaceId =
   | 'inn'
   | 'shop'
   | 'bakery'
+  | 'workshop'
+  | 'farm'
+  | 'boat'
   | 'mill'
   | 'bridge'
   | 'echo'
-  | 'pier';
+  | 'pier'
+  | 'island';
 
 /** Stałe miejsca, które mapa podpisuje. Podaje je gra, bo zna ich położenie. */
 export type MapPlaces = Readonly<Partial<Record<PlaceId, MapPoint>>>;
@@ -41,8 +46,7 @@ export const PLACE_OF_GOAL: Readonly<Record<GoalId, PlaceId>> = {
   mol: 'home',
   note: 'edge',
   guardian: 'corner',
-  plate: 'corner',
-  block: 'corner',
+  bench: 'home',
   container: 'container',
   module: 'container',
   panel: 'home',

@@ -34,6 +34,10 @@ export class Navigator {
     return this.#points[0];
   }
 
+  get points(): readonly Vec2[] {
+    return this.#points;
+  }
+
   get isActive(): boolean {
     return this.#points.length > 0;
   }

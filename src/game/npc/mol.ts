@@ -1,12 +1,13 @@
 import type { AssetContainer } from '@babylonjs/core/assetContainer.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { Scene } from '@babylonjs/core/scene.js';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { halt, type Puppet, type Script } from '../animation/script.js';
-import { MOL_BODY, type Actor } from '../home/gestures.js';
+import { MOL_BODY, type Actor, type Body } from '../home/gestures.js';
 import { deskSpot, MOL_FIT, workAtDesk } from '../home/deskScripts.js';
 import type { Workstation } from '../home/workstation.js';
 import type { Cave } from '../layout.js';
-import { Model, type AtmosphereSource } from '../models.js';
+import { Model, requireNode, type AtmosphereSource } from '../models.js';
 import { shortestAngle, type Gait, type Obstacle, type Vec2 } from '../movement.js';
 import type { NavGrid } from '../navGrid.js';
 import type { Pathfinder } from '../pathfinder.js';
@@ -16,6 +17,8 @@ import { between, createRandom } from '../random.js';
 import { isInFrame, type ViewArea } from '../view.js';
 import { isInRooms, MolBehaviour } from './molBehaviour.js';
 import { MolGait } from './molGait.js';
+import { LEG_GAIN, LONG_BODY, LONG_GAIT, MolLegs, SHORT_GAIT, type LegKind } from './molLegs.js';
+import type { SalvageModel } from '../salvage/salvageModel.js';
 import { Stroller } from './stroller.js';
 
 const SEED = 7;
@@ -34,8 +37,13 @@ export const MOL_GAIT: Gait = {
 const FACE_RATE = 2.4;
 const HEAD_LIMIT = 0.9;
 
+/** Poza domem ręce trzyma przy ciele, więc mieści się tam, gdzie Pix. */
+const OUT_RADIUS = 0.56;
+
 /** W scenkach fabuły Mól się spieszy. */
-const STORY_BODY = { ...MOL_BODY, walkSpeed: 1.25 };
+const STORY_SPEED = 1.25;
+/** Prędkość spaceru po domu na długich nogach w m/s. */
+const LONG_SPEED = 1.15;
 
 /** Zajęcie Móla przy meblu: dojście, scenka i sprzątanie po niej. */
 export interface MolTask {
@@ -50,6 +58,9 @@ export interface MolTask {
   onEnd: (hasPlayed: boolean) => void;
 }
 
+/** Własne zajęcia Móla, z których rezygnuje bez żalu. */
+const CASUAL = ['bench', 'bed', 'bookcase'];
+
 /** Przerwa między zajęciami i między kolejnymi próbami dojścia, w sekundach. */
 const TASK_EVERY = [35, 80] as const;
 const RETRY_AFTER = 0.7;
@@ -62,6 +73,9 @@ export class Mol {
   readonly obstacle: Obstacle;
   readonly #model: Model;
   readonly #gait: MolGait;
+  readonly #legs: MolLegs;
+  /** Wymiary ciała. Zmieniają się razem z nogami. */
+  #body: Body = MOL_BODY;
   readonly #grid: NavGrid;
   readonly #desk: Workstation;
   readonly #puppet: Puppet;
@@ -94,6 +108,7 @@ export class Mol {
     this.#model = new Model('Mol', container, scene, atmosphere, SIZE);
     this.meshes = this.#model.meshes;
     this.#gait = new MolGait(this.#model.node, this.#model.nodes, SIZE);
+    this.#legs = new MolLegs(this.#model);
     const room = cave.rooms[0];
     if (room === undefined) {
       throw new Error(`Jaskinia ${cave.id} nie ma pokoi.`);
@@ -104,7 +119,7 @@ export class Mol {
       yaw: Math.PI / 4,
     };
     this.stroller = new Stroller(grid, pathfinder, start, MOL_GAIT, (x, z) =>
-      isInRooms(cave, x, z),
+      this.#isOut || isInRooms(cave, x, z),
     );
     this.behaviour = new MolBehaviour(MOL, createRandom(SEED), this.stroller, cave);
     this.obstacle = { x: start.x, z: start.z, radius: RADIUS };
@@ -112,6 +127,60 @@ export class Mol {
     this.#untilDesk = between(this.#random, MOL.deskEvery);
     this.#untilTask = between(this.#random, TASK_EVERY) / 2;
     this.#yaw = start.yaw;
+  }
+
+  get legs(): LegKind {
+    return this.#legs.kind;
+  }
+
+  get hasLongLegs(): boolean {
+    return this.#legs.hasLongLegs;
+  }
+
+  /** Dokłada nowe nogi do modelu. Zwraca ich siatki, żeby gra dodała je do cieni. */
+  attachLegs(source: SalvageModel): readonly AbstractMesh[] {
+    this.#legs.attach(source);
+    this.meshes.push(...this.#legs.meshes);
+    return this.#legs.meshes;
+  }
+
+  /** Zmienia nogi i od razu dopasowuje do nich wzrost, chód i sięganie. */
+  setLegs(kind: LegKind): void {
+    if (this.#legs.show(kind)) {
+      const isLong = kind === 'new';
+      this.#gait.refit(isLong ? LONG_GAIT : SHORT_GAIT, isLong ? LEG_GAIN : -LEG_GAIN);
+      this.#body = isLong ? LONG_BODY : MOL_BODY;
+      this.stroller.gait.speed = isLong ? LONG_SPEED : MOL.walkSpeed;
+    }
+  }
+
+  /** Położenie kości w świecie, na przykład głowy do kadru rozmowy. */
+  bone(name: string): Vector3 {
+    return requireNode(this.#model.nodes, name).getAbsolutePosition();
+  }
+
+  /** Poza domem Mólem kieruje towarzysz Pixa, a nie domowe zajęcia. */
+  guide: ((dt: number, view: ViewArea) => void) | undefined;
+  #isOut = false;
+
+  /** Wypuszcza Móla z domu albo oddaje go domowym zajęciom. */
+  get isOut(): boolean {
+    return this.#isOut;
+  }
+
+  roam(isOut: boolean): void {
+    this.#isOut = isOut;
+    if (isOut) {
+      this.#dropTask();
+      if (this.#desk.user === 'mol') {
+        this.#desk.user = undefined;
+      }
+      this.stroller.stop();
+    }
+    this.stroller.gait.radius = isOut ? OUT_RADIUS : RADIUS;
+    this.stroller.gait.acceleration = isOut ? 4 : MOL_GAIT.acceleration;
+    this.stroller.gait.maxTurn = isOut ? 4 : MOL_GAIT.maxTurn;
+    this.#callSpeed(false);
   }
 
   /** Mól zajmuje krzesło przy komputerze albo właśnie z niego wstaje. */
@@ -137,6 +206,18 @@ export class Mol {
   hurry(): void {
     this.#isHurried = true;
     this.#workLeft = 0;
+    const task = this.#task;
+    // Kto dopiero idzie do mebla, po prostu go zwalnia. Pix nie musi czekać, aż Mól dojdzie.
+    if (task !== undefined && this.#script === undefined && CASUAL.includes(task.id)) {
+      this.cancel(task);
+      this.#isHurried = false;
+    }
+  }
+
+  /** Tak szybko idzie, gdy woła go Pix, w m/s. */
+  #callSpeed(isCalled: boolean): void {
+    const own = this.#legs.kind === 'new' ? LONG_SPEED : MOL.walkSpeed;
+    this.stroller.gait.speed = isCalled ? Math.max(own, 0.75) : own;
   }
 
   /** Wysyła Móla od razu do podanego zajęcia. Zwraca false, gdy siedzi, leży albo pracuje. */
@@ -153,6 +234,7 @@ export class Mol {
     this.#task = task;
     this.#retries = task.retries;
     this.#untilTask = 0;
+    this.#callSpeed(true);
     return true;
   }
 
@@ -177,7 +259,7 @@ export class Mol {
     this.#yaw = from.yaw;
     this.#gait.reset();
     this.#task = { id: 'story', spot: from, retries: 0, play, onEnd: () => undefined };
-    this.#script = play({ who: 'mol', puppet: this.#puppet, body: STORY_BODY });
+    this.#script = play({ who: 'mol', puppet: this.#puppet, body: { ...this.#body, walkSpeed: STORY_SPEED } });
   }
 
   /** Odwołuje Móla, który jest jeszcze w drodze do podanego zajęcia. */
@@ -239,6 +321,9 @@ export class Mol {
       const wanted = Math.atan2(this.#partner.x - walker.x, this.#partner.z - walker.z);
       const turn = shortestAngle(walker.yaw, wanted);
       walker.yaw += Math.max(-FACE_RATE * dt, Math.min(FACE_RATE * dt, turn));
+    } else if (this.#isOut) {
+      this.guide?.(dt, view);
+      this.stroller.update(dt);
     } else {
       this.#considerTask(dt);
       if (this.#task === undefined) {
@@ -289,7 +374,8 @@ export class Mol {
     const { walker } = this.stroller;
     if (Math.hypot(task.spot.x - walker.x, task.spot.z - walker.z) < 0.35 * SIZE) {
       this.#isHurried = false;
-      this.#script = task.play({ who: 'mol', puppet: this.#puppet, body: MOL_BODY });
+      this.#callSpeed(false);
+      this.#script = task.play({ who: 'mol', puppet: this.#puppet, body: this.#body });
       return;
     }
     if (this.stroller.goTo(task.spot)) {
@@ -306,6 +392,7 @@ export class Mol {
   #dropTask(): void {
     const task = this.#task;
     this.#task = undefined;
+    this.#callSpeed(false);
     task?.onEnd(false);
   }
 
@@ -336,7 +423,8 @@ export class Mol {
   #sitDown(): void {
     this.#workLeft = between(this.#random, MOL.deskTime);
     const { pose, walker } = this.#puppet;
-    this.#script = workAtDesk(this.#puppet, this.#desk, MOL_FIT, {
+    const { seatBase, hopTime, walkSpeed } = this.#body;
+    this.#script = workAtDesk(this.#puppet, this.#desk, { ...MOL_FIT, seatBase, hopTime, walkSpeed }, {
       onSeated: () => {
         this.#desk.screen.show('typing', { author: 'mol' });
       },

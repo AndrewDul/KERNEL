@@ -1,5 +1,5 @@
 import { onLanguageChange, t } from '../../i18n/index.js';
-import { button, create, setText } from '../dom.js';
+import { button, create, setHidden, setText } from '../dom.js';
 import { CORNERS, loadMinimap, saveMinimap, type Corner } from './corner.js';
 import { mapFile, metresBetween, type MapPoint, type MapState } from './mapState.js';
 import { DISC_RADIUS, MinimapPainter } from './minimapPainter.js';
@@ -205,12 +205,13 @@ export class Minimap {
       const isNear =
         medusa !== undefined &&
         Math.hypot(medusa.x - pix.x, medusa.z - pix.z) < DISC_RADIUS;
-      element.hidden = !isNear;
+      setHidden(element, !isNear);
       if (isNear) {
         const at = toScreen(medusa.x - pix.x, medusa.y - pix.y, medusa.z - pix.z);
         const x = (DISC.x * this.#width) / BOX.width + at.x * scale;
         const y = (DISC.y * this.#width) / BOX.width + at.y * scale;
         element.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+        element.style.opacity = (medusa.fade ?? 1).toFixed(2);
       }
     }
   }
@@ -270,7 +271,7 @@ function showSign(
   goal: MapPoint | undefined,
 ): void {
   ring.style.display = arrow.style.display = 'none';
-  label.hidden = goal === undefined;
+  setHidden(label, goal === undefined);
   if (goal === undefined) {
     return;
   }

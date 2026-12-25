@@ -659,7 +659,7 @@ kbd {
 }
 
 /* Postacie mają ten sam zielonkawy odcień co ich kafelki w świecie. */
-#ui .dialog:is([data-speaker='mol'], [data-speaker='warden'], [data-speaker='printer']) {
+#ui .dialog:is([data-speaker='mol'], [data-speaker='warden'], [data-speaker='printer'], [data-speaker='calculator']) {
   --ink: #90ecd8;
 }
 

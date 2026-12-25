@@ -4,10 +4,11 @@ import type { StoryState } from '../game/story/state.js';
 import type { ToastTone } from '../game/story/storyUi.js';
 import type { TileView } from '../game/tiles.js';
 import { DASH } from '../game/dash.js';
+import { canCharge } from '../game/items/bag.js';
 import { HEALTH } from '../game/health.js';
 import { Avatar } from './avatar.js';
 import type { PixActivity } from './avatarClips.js';
-import { button, create, icon, setText, translate } from './dom.js';
+import { button, create, icon, setHidden, setText, translate } from './dom.js';
 import { drawing, holoIcon, projector } from './projector.js';
 import { TileBoard } from './tileBoard.js';
 
@@ -18,10 +19,22 @@ export interface GoalMark {
   metres: number;
 }
 
+/** EMP w dłoni i sowa Pixa. Undefined oznacza, że Pix tego nie ma. */
+export interface ToolState {
+  /** `mode` jest podany tylko wtedy, gdy da się go zmienić. */
+  emp: { wait: number; total: number; mode: 'pulse' | 'beam' | undefined } | undefined;
+  owl: { isActive: boolean } | undefined;
+}
+
+export type AlertState = 'none' | 'noticed' | 'search' | 'chase' | 'shock';
+
 export interface HudActions {
   toggleRun: () => void;
   dash: () => void;
   useBattery: () => void;
+  useEmp: () => void;
+  switchEmp: () => void;
+  toggleOwl: () => void;
   resetCamera: () => void;
   openInventory: () => void;
   openMissions: () => void;
@@ -48,6 +61,15 @@ export class Hud {
   readonly #run: HTMLButtonElement;
   readonly #dash: HTMLButtonElement;
   readonly #dashWait = create('span', 'hud-wait');
+  /** EMP w dłoni i sowa. Pojawiają się dopiero, gdy Pix je ma. */
+  readonly #emp: HTMLButtonElement;
+  readonly #empWait = create('span', 'hud-wait');
+  /** Przełącznik trybu nad ikoną EMP. */
+  readonly #empMode: HTMLButtonElement;
+  readonly #modeName = create('span');
+  readonly #empTool: HTMLElement;
+  #shownMode: string | undefined;
+  readonly #owl: HTMLButtonElement;
   readonly #avatar = new Avatar();
   readonly #points = create('b', 'hud-points');
   readonly #life = create(
@@ -55,6 +77,14 @@ export class Hud {
     'hud-life',
     ...Array.from({ length: SEGMENTS }, () => create('i')),
   );
+  /** Zapas powerbanku. Widać go tylko wtedy, gdy Pix ma powerbank na plecach. */
+  readonly #shieldBar = create('div', 'hud-shield-bar');
+  readonly #shieldPoints = create('b', 'hud-points');
+  readonly #shield = create('div', 'hud-shield', this.#shieldBar, this.#shieldPoints);
+  readonly #healText = create('span');
+  /** Ostrzeżenie o Medusach na środku u góry ekranu. */
+  readonly #alert = create('p', 'hud-alert');
+  #alertState: AlertState = 'none';
   /** Leczenie baterią. Widać je, gdy Pixowi brakuje życia i ma czym je uzupełnić. */
   readonly #heal: HTMLButtonElement;
   readonly #batteries = create('b');
@@ -92,7 +122,18 @@ export class Hud {
     this.#dash.classList.add('orange');
     this.#dashWait.hidden = true;
     this.#dash.append(this.#dashWait);
-    const moves = create('div', 'hud-moves', this.#run, this.#dash);
+    this.#emp = holoIcon({ picture: 'emp', label: 'hud.emp', key: { text: 'F' }, onClick: actions.useEmp });
+    this.#emp.classList.add('cyan');
+    this.#emp.append(this.#empWait);
+    this.#owl = holoIcon({ picture: 'owl', label: 'hud.owl', key: { text: 'O' }, onClick: actions.toggleOwl });
+    this.#owl.classList.add('orange');
+    this.#empMode = button('glass hud-mode', undefined, actions.switchEmp);
+    this.#empMode.append(create('kbd', '', 'G'), this.#modeName);
+    this.#empTool = create('div', 'hud-tool', this.#emp, this.#empMode);
+    this.#empMode.hidden = true;
+    this.#empTool.hidden = true;
+    this.#owl.hidden = true;
+    const moves = create('div', 'hud-moves', this.#run, this.#dash, this.#empTool, this.#owl);
     this.#menu = createMenu(actions, (isOpen) => {
       if (isOpen) {
         this.#avatar.look('menu', true);
@@ -104,7 +145,7 @@ export class Hud {
     this.#heal.append(
       drawing('battery'),
       this.#batteries,
-      setText(create('span'), 'hud.heal'),
+      this.#healText,
       create('kbd', 'for-mouse', 'H'),
     );
     const status = this.#createStatus(actions);
@@ -117,6 +158,7 @@ export class Hud {
     this.#arrow.append(this.#pointer, this.#distance);
     this.#arrow.hidden = true;
     this.#toasts.setAttribute('role', 'status');
+    this.#alert.hidden = true;
     this.#blocks = [status, moves, this.#menu];
     this.element.append(
       this.#arrow,
@@ -124,6 +166,7 @@ export class Hud {
       this.#menu,
       moves,
       this.#toasts,
+      this.#alert,
       create('div', 'hud-bottom', this.#tiles.element, this.#help),
     );
     new ResizeObserver(([entry]) => {
@@ -144,7 +187,8 @@ export class Hud {
     const objective = button('hud-objective', undefined, actions.openMissions);
     objective.append(create('span', '', this.#objective, this.#count));
     const life = create('div', 'hud-life-row', this.#life, this.#points, this.#heal);
-    return create('header', 'hud-status', figure, life, bits, objective);
+    this.#shield.setAttribute('role', 'img');
+    return create('header', 'hud-status', figure, life, this.#shield, bits, objective);
   }
 
   refresh(): void {
@@ -166,8 +210,32 @@ export class Hud {
 
   #updateHeal(): void {
     const { batteries, health: life } = this.#state;
-    this.#heal.hidden = batteries === 0 || life >= LIFE || life <= 0;
+    const isCharging = life >= LIFE && canCharge(this.#state);
+    setHidden(this.#heal, batteries === 0 || (life >= LIFE && !isCharging) || life <= 0);
+    setText(this.#healText, isCharging ? 'hud.charge' : 'hud.heal');
+    const { isOn, charge } = this.#state.bin.powerbank;
+    setHidden(this.#shield, !isOn);
+    this.#shieldBar.style.setProperty('--fill', `${String((charge / HEALTH.shield) * 100)}%`);
+    this.#shieldPoints.textContent = String(charge);
+    if (isOn) {
+      translate(this.#shield, () => {
+        this.#shield.setAttribute('aria-label', t('hud.shield', { n: charge }));
+      });
+    }
     this.#batteries.textContent = `×${String(batteries)}`;
+  }
+
+  /** Co wiedzą Medusy: nic, coś zauważyły, szukają albo gonią. */
+  setAlert(state: AlertState): void {
+    if (state === this.#alertState) {
+      return;
+    }
+    this.#alertState = state;
+    setHidden(this.#alert, state === 'none');
+    if (state !== 'none') {
+      this.#alert.dataset['state'] = state;
+      setText(this.#alert, `alert.${state}`);
+    }
   }
 
   /** Cel śledzonej misji pobocznej. Bez niego widać najbliższy krok misji głównej. */
@@ -224,7 +292,7 @@ export class Hud {
       this.#avatar.look('moves');
     }
     this.#dash.classList.toggle('waiting', isWaiting);
-    this.#dashWait.hidden = !isWaiting;
+    setHidden(this.#dashWait, !isWaiting);
     if (isWaiting) {
       const text = String(Math.ceil(seconds));
       if (this.#dashWait.textContent !== text) {
@@ -232,6 +300,32 @@ export class Hud {
       }
       const share = (1 - seconds / DASH.cooldown).toFixed(2);
       this.#dash.style.setProperty('--ready', share);
+    }
+  }
+
+  setTools({ emp, owl }: ToolState): void {
+    setHidden(this.#empTool, emp === undefined);
+    if (this.#shownMode !== emp?.mode) {
+      this.#shownMode = emp?.mode;
+      setHidden(this.#empMode, emp?.mode === undefined);
+      setText(this.#modeName, emp?.mode === 'pulse' ? 'hud.empWide' : 'hud.empNarrow');
+    }
+    setHidden(this.#owl, owl === undefined);
+    if (emp !== undefined) {
+      const isWaiting = emp.wait > 0;
+      this.#emp.classList.toggle('waiting', isWaiting);
+      setHidden(this.#empWait, !isWaiting);
+      if (isWaiting) {
+        const text = String(Math.ceil(emp.wait));
+        if (this.#empWait.textContent !== text) {
+          this.#empWait.textContent = text;
+        }
+        this.#emp.style.setProperty('--ready', (1 - emp.wait / emp.total).toFixed(2));
+      }
+    }
+    const pressed = String(owl?.isActive === true);
+    if (this.#owl.getAttribute('aria-pressed') !== pressed) {
+      this.#owl.setAttribute('aria-pressed', pressed);
     }
   }
 
@@ -262,8 +356,8 @@ export class Hud {
   isCovered: (x: number, y: number) => boolean = () => false;
 
   setGoal(goal: GoalMark | undefined): void {
-    this.#arrow.hidden = goal === undefined || !this.isArrowOn;
     if (goal === undefined || !this.isArrowOn) {
+      setHidden(this.#arrow, true);
       return;
     }
     const { width, height } = this.#size;
@@ -277,9 +371,10 @@ export class Hud {
     }
     if (isOff && this.isCovered(left, top)) {
       // Mini mapka pokazuje kierunek sama, a dwie strzałki w jednym miejscu są nieczytelne.
-      this.#arrow.hidden = true;
+      setHidden(this.#arrow, true);
       return;
     }
+    setHidden(this.#arrow, false);
     // Poza kadrem strzałka leży na jego brzegu i obraca się w stronę celu.
     const angle = isOff ? Math.atan2(y - top, x - left) - Math.PI / 2 : 0;
     this.#arrow.classList.toggle('off', isOff);

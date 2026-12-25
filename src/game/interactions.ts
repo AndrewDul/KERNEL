@@ -57,6 +57,11 @@ export class Interactions {
     return this.#items.get(id);
   }
 
+  /** Miejsca wszystkich obiektów, żeby nic na nie nie spadło. */
+  get spots(): Vec2[] {
+    return [...this.#items.values()].flatMap((item) => [item, item.approach ?? item]);
+  }
+
   /** Najbliższy obiekt, w którego obszar trafia wskazany punkt. `isHidden` pomija zakryte. */
   pick(
     point: PickPoint,

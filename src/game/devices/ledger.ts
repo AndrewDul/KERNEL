@@ -121,6 +121,16 @@ export class DeviceDesk {
     return payout;
   }
 
+  /** Jednorazowa nagroda bez automatu. Drugie wywołanie nic nie daje. */
+  redeem(id: string): boolean {
+    if (this.isRedeemed(id)) {
+      return false;
+    }
+    this.#ledger.redeemed.push(id);
+    this.#save();
+    return true;
+  }
+
   isRedeemed(id: string): boolean {
     return this.#ledger.redeemed.includes(id);
   }
@@ -134,14 +144,14 @@ export class DeviceDesk {
     return now - (this.#rejectedAt.get(machine) ?? -Infinity) < DEVICE_TIMES.reject;
   }
 
-  /** Zleca drukarce wydruk o niepowtarzalnym numerze. */
-  feed(id: string, now: number): boolean {
+  /** Zleca drukarce wydruk o niepowtarzalnym numerze. `done` to sekundy już wykonanej pracy. */
+  feed(id: string, now: number, done = 0): boolean {
     const ledger = this.#ledger;
     if (id === '' || ledger.print !== null || ledger.printed.includes(id)) {
       return false;
     }
     ledger.print = id;
-    this.#fedAt = now;
+    this.#fedAt = now - done;
     this.#cutAt = undefined;
     this.#save();
     return true;

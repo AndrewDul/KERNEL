@@ -1,44 +1,100 @@
-import { HEALTH } from '../game/health.js';
-import { inventory, type Item } from '../game/story/quests.js';
+import {
+  actionsFor,
+  bagEntries,
+  NOWHERE,
+  type ActionState,
+  type BagAction,
+  type BagContext,
+  type BagEntry,
+} from '../game/items/bag.js';
+import { CATEGORIES, type Category } from '../game/items/defs.js';
+import { itemsIn } from '../game/items/store.js';
 import type { StoryState } from '../game/story/state.js';
-import { onLanguageChange, t } from '../i18n/index.js';
-import { button, create, setText } from './dom.js';
+import { onLanguageChange, t, type TextKey } from '../i18n/index.js';
+import { button, create, setText, translate } from './dom.js';
 import { stageLight } from './projector.js';
 
 /** Kolejność przedmiotów z wzorca. Nieznane przedmioty trafiają na koniec. */
 const ORDER = ['battery', 'frag1', 'frag2', 'block', 'cursor', 'notes', 'book', 'module'];
-/** Jedenaście rzędów po jedenaście pól. Na telefonie w pionie CSS ukrywa dwie kolumny. */
-const TILES = 121;
-/** Trzy złote kolumny na przedmioty z misji, tak samo wysokie. */
-const QUEST_TILES = 33;
+/** Sześć rzędów po siedem pól. Dalsze rzeczy dostają kolejne rzędy, a siatka się przewija. */
+const TILES = 42;
+/** Dwie złote kolumny na przedmioty z misji, tak samo wysokie. */
+const QUEST_TILES = 12;
+
+type Shelf = 'bag' | 'stash';
+
+/** Część gry, która wykonuje czynności wybrane w plecaku. */
+const WEAR_NAMES = ['wear.0', 'wear.1', 'wear.2'] as const;
+
+export interface BagActions {
+  context: () => BagContext;
+  perform: (action: BagAction, entry: BagEntry) => void;
+}
 
 /**
- * Ekwipunek: opis nad siatką przedmiotów, które Pix naprawdę ma. Przedmioty z misji mają
- * osobne złote kolumny, bo nie da się ich użyć, zgubić ani sprzedać.
+ * Ekwipunek: opis i czynności nad siatką przedmiotów, które Pix naprawdę ma. Przedmioty z misji
+ * mają osobne złote kolumny. Druga zakładka pokazuje schowek w domu Móla.
  */
 export class InventoryView {
   readonly element = create('section', 'kernel-bag');
   readonly #state: StoryState;
+  readonly #actions: BagActions;
   readonly #info = create('div', 'kernel-pane kernel-info');
   readonly #grid = create('div', 'kernel-pane kernel-grid');
   readonly #quest = create('div', 'kernel-pane kernel-grid quest');
   readonly #tiles = create('div', 'kernel-tiles', this.#grid, this.#quest);
-  readonly #useBattery: () => void;
+  readonly #filter: HTMLButtonElement;
+  readonly #choices = create('div', 'kernel-pane kernel-filter-list');
+  readonly #shelves: Readonly<Record<Shelf, HTMLButtonElement>>;
+  #shelf: Shelf = 'bag';
+  #category: Category | undefined;
   #chosen: string | undefined;
+  /** Czynność, która czeka na potwierdzenie. */
+  #asked: BagAction | undefined;
 
-  constructor(state: StoryState, useBattery: () => void) {
+  constructor(state: StoryState, actions: BagActions) {
     this.#state = state;
-    this.#useBattery = useBattery;
+    this.#actions = actions;
     this.#info.setAttribute('aria-live', 'polite');
+    this.#filter = button('kernel-filter', undefined, () => {
+      this.#choices.hidden = !this.#choices.hidden;
+    });
+    this.#choices.hidden = true;
+    this.#choices.append(
+      ...[undefined, ...CATEGORIES].map((category) =>
+        button('', `cat.${category ?? 'all'}`, () => {
+          this.#category = category;
+          this.#choices.hidden = true;
+          this.refresh();
+        }),
+      ),
+    );
+    const shelf = (id: Shelf): HTMLButtonElement =>
+      button('kernel-shelf', `inv.${id}`, () => {
+        this.show(id);
+      });
+    this.#shelves = { bag: shelf('bag'), stash: shelf('stash') };
     const name = (): void => {
-      this.#grid.setAttribute('aria-label', t('nav.inventory'));
+      this.#grid.setAttribute('aria-label', t(`inv.${this.#shelf}`));
       this.#quest.setAttribute('aria-label', t('inv.questItems'));
     };
     for (const grid of [this.#grid, this.#quest]) {
       grid.setAttribute('role', 'group');
     }
     name();
-    this.element.append(this.#info, this.#tiles, stageLight());
+    this.element.append(
+      this.#info,
+      create(
+        'div',
+        'kernel-bar',
+        this.#shelves.bag,
+        this.#shelves.stash,
+        this.#filter,
+        this.#choices,
+      ),
+      this.#tiles,
+      stageLight(),
+    );
     onLanguageChange(() => {
       name();
       if (!this.element.hidden) {
@@ -47,27 +103,52 @@ export class InventoryView {
     });
   }
 
-  refresh(): void {
-    const rank = ({ id }: Item): number =>
-      ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length;
-    const items = inventory(this.#state).sort((a, b) => rank(a) - rank(b));
-    const chosen = items.find(({ id }) => id === this.#chosen) ?? items[0];
-    this.#chosen = chosen?.id;
-    this.#describe(chosen);
+  show(shelf: Shelf): void {
+    this.#shelf = shelf;
+    this.#asked = undefined;
+    this.refresh();
+  }
 
-    const scroll = this.#tiles.scrollTop;
+  refresh(): void {
+    const rank = ({ key }: BagEntry): number =>
+      ORDER.includes(key) ? ORDER.indexOf(key) : ORDER.length;
+    const items = bagEntries(this.#state, this.#shelf)
+      .filter(({ category }) => this.#category === undefined || category === this.#category)
+      .sort(
+        (a, b) =>
+          rank(a) - rank(b) || CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category),
+      );
+    const chosen = items.find(({ key }) => key === this.#chosen) ?? items[0];
+    if (chosen?.key !== this.#chosen) {
+      this.#asked = undefined;
+    }
+    this.#chosen = chosen?.key;
+    this.#describe(chosen);
+    for (const [id, tab] of Object.entries(this.#shelves)) {
+      tab.setAttribute('aria-pressed', String(id === this.#shelf));
+    }
+    translate(this.#filter, () => {
+      this.#filter.textContent = `${t(`cat.${this.#category ?? 'all'}`)} ▾`;
+      this.#filter.title = t('inv.filter');
+    });
+    for (const [index, choice] of [...this.#choices.children].entries()) {
+      choice.setAttribute('aria-pressed', String(CATEGORIES[index - 1] === this.#category));
+    }
+
+    const scroll = [this.#grid.scrollTop, this.#quest.scrollTop] as const;
     const focused = document.activeElement?.getAttribute('data-item');
+    this.#quest.hidden = this.#shelf === 'stash';
     this.#fill(
       this.#grid,
-      items.filter(({ isQuest }) => isQuest !== true),
+      items.filter(({ isQuest }) => !isQuest),
       TILES,
     );
     this.#fill(
       this.#quest,
-      items.filter(({ isQuest }) => isQuest === true),
+      items.filter(({ isQuest }) => isQuest),
       QUEST_TILES,
     );
-    this.#tiles.scrollTop = scroll;
+    [this.#grid.scrollTop, this.#quest.scrollTop] = scroll;
     if (focused !== undefined && focused !== null) {
       this.#tiles
         .querySelector<HTMLElement>(`[data-item="${focused}"]`)
@@ -75,7 +156,7 @@ export class InventoryView {
     }
   }
 
-  #fill(grid: HTMLElement, items: readonly Item[], size: number): void {
+  #fill(grid: HTMLElement, items: readonly BagEntry[], size: number): void {
     grid.replaceChildren(
       ...items.map((item) => this.#tile(item)),
       ...Array.from({ length: Math.max(0, size - items.length) }, () => {
@@ -86,31 +167,47 @@ export class InventoryView {
     );
   }
 
-  #tile(item: Item): HTMLElement {
+  #tile(item: BagEntry): HTMLElement {
     const tile = create('button', 'kernel-tile', picture(item));
     tile.type = 'button';
-    tile.dataset['item'] = item.id;
-    tile.setAttribute('aria-pressed', String(item.id === this.#chosen));
+    tile.dataset['item'] = item.key;
+    if (item.wear !== undefined && this.#isKnown(item)) {
+      tile.dataset['wear'] = String(item.wear);
+    }
+    tile.setAttribute('aria-pressed', String(item.key === this.#chosen));
     const count = item.count > 1 ? `×${String(item.count)}` : '';
-    tile.setAttribute('aria-label', `${t(item.key)} ${count}`.trim());
+    tile.setAttribute('aria-label', `${t(item.name)} ${count}`.trim());
     if (count !== '') {
       tile.append(create('b', '', count));
     }
     tile.addEventListener('click', () => {
-      this.#chosen = item.id;
+      this.#chosen = item.key;
+      this.#asked = undefined;
       this.refresh();
     });
     return tile;
   }
 
-  #describe(item: Item | undefined): void {
+  /** Miernik pokazuje stan każdej części od razu, a bez niego trzeba ją zbadać. */
+  #isKnown({ uid }: BagEntry): boolean {
+    const { all } = this.#state.bin.store;
+    return (
+      (uid !== undefined && all[uid]?.isKnown === true) ||
+      Object.values(all).some(({ def }) => def === 'multimeter')
+    );
+  }
+
+  #describe(item: BagEntry | undefined): void {
     this.#info.classList.toggle('quest', item?.isQuest === true);
     const text = create('div', 'kernel-info-text');
     if (item === undefined) {
-      text.append(setText(create('p'), 'inv.empty'));
+      text.append(
+        setText(create('p'), this.#category === undefined ? 'inv.empty' : 'inv.none'),
+      );
     } else {
       text.append(
-        setText(create('h2', 'pane-title'), item.key),
+        setText(create('h2', 'pane-title'), item.name),
+        ...this.#condition(item),
         setText(create('p'), item.description, item.values),
       );
     }
@@ -124,14 +221,102 @@ export class InventoryView {
       create('div', 'kernel-info-picture', ...(item === undefined ? [] : [picture(item)])),
       text,
       bits,
-      ...(item?.id === 'battery' && this.#state.health < HEALTH.max
-        ? [button('glass accent kernel-use', 'inv.use', this.#useBattery)]
-        : []),
+      ...(item === undefined ? [] : [this.#buttons(item)]),
     );
+  }
+
+  /** Linijka o stanie rzeczy i o tym, ile części ma jeszcze w środku. */
+  #condition(item: BagEntry): HTMLElement[] {
+    const { uid, wear } = item;
+    const own = uid === undefined ? undefined : this.#state.bin.store.all[uid];
+    if (uid === undefined || own === undefined || wear === undefined) {
+      return [];
+    }
+    const inside = itemsIn(this.#state.bin.store, 'device').filter(
+      ([, { at }]) => at.in === 'device' && at.owner === uid,
+    ).length;
+    const key: TextKey =
+      own.isWreck === true
+        ? 'wear.wreck'
+        : this.#isKnown(item)
+          ? WEAR_NAMES[wear]
+          : 'wear.unknown';
+    const line = create('p', 'kernel-wear', setText(create('span'), key));
+    line.dataset['wear'] = this.#isKnown(item) ? String(wear) : 'unknown';
+    if (own.off !== undefined && inside > 0) {
+      line.append(' · ', setText(create('span'), 'inv.parts', { n: inside }));
+    }
+    return [line];
+  }
+
+  #buttons(item: BagEntry): HTMLElement {
+    const context = this.#actions.context();
+    const box = create('div', 'kernel-actions');
+    if (this.#asked !== undefined) {
+      const asked = actionsFor(this.#state, item, context, this.#shelf).find(
+        ({ id }) => id === this.#asked,
+      );
+      if (asked !== undefined && asked.reason === undefined) {
+        const isSale = asked.id === 'sell';
+        box.append(
+          setText(create('p'), isSale ? 'act.confirmSell' : 'act.confirmDrop', {
+            n: asked.value ?? 0,
+          }),
+          button('glass danger', 'act.yes', () => {
+            this.#asked = undefined;
+            this.#actions.perform(asked.id, item);
+            this.refresh();
+          }),
+          button('glass', 'act.no', () => {
+            this.#asked = undefined;
+            this.refresh();
+          }),
+        );
+        return box;
+      }
+      this.#asked = undefined;
+    }
+    const reason = create('p', 'kernel-reason');
+    const list = actionsFor(this.#state, item, context, this.#shelf);
+    box.append(...list.map((action) => this.#button(action, item, reason)), reason);
+    return box;
+  }
+
+  #button(action: ActionState, item: BagEntry, reason: HTMLElement): HTMLElement {
+    const { id, reason: why, value } = action;
+    const isPriced = id === 'sell' && value !== undefined && why === undefined;
+    const element = button('glass', undefined, () => {
+      if (why !== undefined) {
+        // Niedostępna czynność tłumaczy, czego brakuje, zamiast milczeć.
+        setText(reason, why);
+        reason.classList.add('on');
+        return;
+      }
+      if (id === 'sell' || id === 'drop') {
+        this.#asked = id;
+        this.refresh();
+        return;
+      }
+      this.#actions.perform(id, item);
+      this.refresh();
+    });
+    element.append(
+      setText(create('span'), isPriced ? 'act.sellFor' : `act.${id}`, { n: value ?? 0 }),
+    );
+    element.dataset['action'] = id;
+    element.classList.toggle('off', why !== undefined);
+    element.setAttribute('aria-disabled', String(why !== undefined));
+    if (why !== undefined) {
+      element.title = t(why);
+    }
+    return element;
   }
 }
 
-function picture({ icon }: Item): HTMLElement {
+/** Plecak bez gry pod spodem: czynności nic nie robią. */
+export const NO_ACTIONS: BagActions = { context: () => NOWHERE, perform: () => undefined };
+
+function picture({ icon }: BagEntry): HTMLElement {
   if (icon === undefined) {
     return create('span');
   }

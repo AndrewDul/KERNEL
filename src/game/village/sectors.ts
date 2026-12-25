@@ -5,9 +5,9 @@ import { floorHalfDepth, type ViewArea } from '../view.js';
 import { buildGround, SECTOR } from './terrain.js';
 import { frameQueue, jobs } from './villageLoader.js';
 
-/** Sektory grywalne mają numery 0–2. Pierścień −1 i 3 to krajobraz za granicą wsi. */
+/** Sektory grywalne mają numery 0–2. Reszta to krajobraz i jezioro z wyspą. */
 const FIRST = -1;
-const LAST = 3;
+const LAST = 4;
 const ORIGIN = -96;
 /** Sektor wczytuje się, zanim wejdzie w kadr, a znika dopiero dużo dalej. */
 const LOAD_MARGIN = 26;

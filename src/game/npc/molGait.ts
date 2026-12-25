@@ -1,16 +1,10 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { BodyPoser, createBodyPose, isNeutral } from '../animation/bodyPose.js';
-import { Legs, updateMatrices, type FloorHeight, type StepShape } from '../legs.js';
+import { Legs, updateMatrices, type FloorHeight } from '../legs.js';
 import { requireNode } from '../models.js';
+import { SHORT_GAIT, type LegGait } from './molLegs.js';
 
-/** Krótkie nogi Móla: droga ciała nad stopą, uniesienie stopy i ugięcie kolan w metrach. */
-const STEP: StepShape = { longestStance: 0.1, lift: 0.03, crouch: 0.026 };
-/**
- * Droga na dwa kroki w modelu w skali 1. Tempo kroków wynika z prędkości i skali Móla,
- * więc stopy się nie ślizgają.
- */
-const STRIDE = 0.2;
 const BLEND_RATE = 7;
 
 const X = new Vector3(1, 0, 0);
@@ -34,6 +28,8 @@ export class MolGait {
   readonly #root: TransformNode;
   readonly #cog: TransformNode;
   readonly #cogRest: Vector3;
+  /** Pion w układzie kości, na której wiszą biodra. */
+  readonly #up: Vector3;
   readonly #torso: Joint;
   readonly #neck: Joint;
   readonly #head: Joint;
@@ -52,6 +48,7 @@ export class MolGait {
   #look = 0;
   #turn = 0;
   readonly #size: number;
+  #shape: LegGait = SHORT_GAIT;
 
   /** `size` to skala modelu ustawiona na `root`. */
   constructor(root: TransformNode, nodes: ReadonlyMap<string, TransformNode>, size = 1) {
@@ -73,6 +70,11 @@ export class MolGait {
     };
     this.#cog = requireNode(nodes, 'COG');
     this.#cogRest = this.#cog.position.clone();
+    // W pliku pionem kości nad biodrami jest oś Z, a nie Y.
+    const above = this.#cog.parent as TransformNode;
+    this.#up = Vector3.Up().applyRotationQuaternion(
+      Quaternion.Inverse(above.absoluteRotationQuaternion).multiply(root.absoluteRotationQuaternion),
+    );
     this.#torso = joint('Torso');
     this.#neck = joint('Neck');
     this.#head = joint('Head');
@@ -93,7 +95,7 @@ export class MolGait {
       sole.setAbsolutePosition(under);
       soles.set(`Socket_Foot_${side}`, sole);
     }
-    this.#legs = new Legs((name) => soles.get(name) ?? requireNode(nodes, name), STEP, size);
+    this.#legs = new Legs((name) => soles.get(name) ?? requireNode(nodes, name), this.#shape.step, size);
     this.#poser = new BodyPoser(root, nodes);
   }
 
@@ -104,7 +106,7 @@ export class MolGait {
     const pace = Math.max(speed, Math.min(0.16 * size, Math.abs(turning) * 0.1 * size));
     const wanted = Math.min(1, pace / (0.12 * size));
     this.#weight += (wanted - this.#weight) * (1 - Math.exp(-BLEND_RATE * dt));
-    this.#rate = Math.max(0.9, pace / (STRIDE * size));
+    this.#rate = Math.max(0.9, pace / (this.#shape.stride * size));
     this.#phase = (this.#phase + dt * this.#rate) % 1;
     this.#turn += (turning - this.#turn) * (1 - Math.exp(-6 * dt));
     // Rozglądanie: suma dwóch powolnych fal nie powtarza się w zauważalnym rytmie.
@@ -117,6 +119,28 @@ export class MolGait {
     this.#legs.reset();
   }
 
+  /**
+   * Mól dostał nogi innej długości. Kości są już dłuższe, a ciało wyżej, więc trzeba od nowa
+   * zmierzyć nogi i zapamiętać wysokość bioder. Tempo kroków wynika z prędkości i długości nóg,
+   * więc stopy się nie ślizgają.
+   */
+  refit(shape: LegGait, rise: number): void {
+    if (this.#isPosed) {
+      this.#poser.restore();
+      this.#isPosed = false;
+    }
+    this.#shape = shape;
+    this.#legs.shape = shape.step;
+    this.#cogRest.addInPlace(this.#up.scale(rise));
+    this.#cog.position.copyFrom(this.#cogRest);
+    for (const { node, rest } of this.#legJoints) {
+      node.rotationQuaternion?.copyFrom(rest);
+    }
+    updateMatrices(this.#root);
+    this.#poser.measure();
+    this.reset();
+  }
+
   /** Zapisuje pozę. Wywoływać po ustawieniu położenia modelu w tej klatce. */
   apply(velocityX: number, velocityZ: number, floorAt: FloorHeight): void {
     if (this.#isPosed) {
@@ -127,8 +151,8 @@ export class MolGait {
     const step = this.#phase * 2 * Math.PI;
     const breath = Math.sin(this.#time * 1.7);
     this.#cog.position.copyFrom(this.#cogRest);
-    this.#cog.position.y +=
-      -this.#legs.crouch(w) + Math.cos(step * 2) * 0.006 * w + breath * 0.0025 * (1 - w);
+    const rise = -this.#legs.crouch(w) + Math.cos(step * 2) * 0.006 * w + breath * 0.0025 * (1 - w);
+    this.#cog.position.addInPlace(this.#up.scale(rise));
     for (const { node, rest } of this.#legJoints) {
       node.rotationQuaternion?.copyFrom(rest);
     }

@@ -1,0 +1,165 @@
+/* Automat: obraz gry zostaje czysty, a sterowanie jest przy brzegach ekranu. */
+#ui.arcade-on > :not(.arcade-pad, .blackout) {
+  visibility: hidden;
+}
+
+.arcade-pad {
+  position: absolute;
+  inset: 0;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.arcade-pad[hidden] {
+  display: none;
+}
+
+#ui .arcade-back {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 48px;
+  padding: 0 1.1rem;
+  border: 1px solid rgb(120 220 255 / 65%);
+  border-radius: 0.5rem;
+  background: rgb(8 18 34 / 82%);
+  box-shadow: 0 0 14px rgb(69 224 255 / 30%);
+  color: #e6faff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.arcade-keys {
+  position: absolute;
+  top: max(20px, env(safe-area-inset-top));
+  left: max(22px, env(safe-area-inset-left));
+  margin: 0;
+  color: #cfe9ff;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: pre-line;
+  text-shadow: 0 1px 6px #000, 0 0 12px #000;
+  pointer-events: none;
+}
+
+.arcade-cross,
+.arcade-buttons,
+#ui .arcade-start {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .arcade-cross {
+    position: absolute;
+    bottom: max(26px, env(safe-area-inset-bottom) + 14px);
+    left: max(18px, env(safe-area-inset-left) + 8px);
+    display: block;
+    width: 164px;
+    height: 164px;
+    pointer-events: auto;
+    border: 1px solid rgb(120 220 255 / 45%);
+    border-radius: 50%;
+    background: radial-gradient(circle, rgb(20 44 74 / 82%) 24%, rgb(8 18 34 / 72%) 25%);
+  }
+
+  .arcade-arrow {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    color: #8fe6ff;
+    pointer-events: none;
+  }
+
+  .arcade-arrow svg {
+    width: 34px;
+    height: 34px;
+  }
+
+  .arcade-arrow.up {
+    top: 0;
+    left: 54px;
+    rotate: 180deg;
+  }
+
+  .arcade-arrow.down {
+    bottom: 0;
+    left: 54px;
+  }
+
+  .arcade-arrow.left {
+    top: 54px;
+    left: 0;
+    rotate: 90deg;
+  }
+
+  .arcade-arrow.right {
+    top: 54px;
+    right: 0;
+    rotate: -90deg;
+  }
+
+  .arcade-cross:is(.up) .up,
+  .arcade-cross:is(.down) .down,
+  .arcade-cross:is(.left) .left,
+  .arcade-cross:is(.right) .right {
+    color: #fff;
+    filter: drop-shadow(0 0 10px #45e0ff);
+  }
+
+  .arcade-buttons {
+    position: absolute;
+    right: max(18px, env(safe-area-inset-right) + 8px);
+    bottom: max(34px, env(safe-area-inset-bottom) + 22px);
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+  }
+
+  #ui .arcade-key {
+    width: 76px;
+    height: 76px;
+    border: 2px solid #ffc04a;
+    border-radius: 50%;
+    background: rgb(60 38 6 / 80%);
+    color: #ffe2a6;
+    font-size: 1.6rem;
+    font-weight: 700;
+  }
+
+  #ui .arcade-key.a {
+    width: 92px;
+    height: 92px;
+    margin-bottom: 26px;
+    border-color: #ff6a5a;
+    background: rgb(66 14 12 / 82%);
+    color: #ffd6d0;
+  }
+
+  #ui .arcade-key.held {
+    filter: brightness(1.7);
+    transform: scale(0.94);
+  }
+
+  #ui .arcade-start {
+    position: absolute;
+    top: max(18px, env(safe-area-inset-top));
+    left: max(18px, env(safe-area-inset-left));
+    display: block;
+    min-height: 48px;
+    padding: 0 1.1rem;
+    border: 1px solid rgb(255 255 255 / 50%);
+    border-radius: 0.5rem;
+    background: rgb(20 26 40 / 82%);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+}

@@ -11,13 +11,15 @@ import type { Scene } from '@babylonjs/core/scene.js';
 import { createEnvironment } from './environment.js';
 import type { LocalLight } from './layout.js';
 import type { Quality } from './quality.js';
-import { floorHalfDepth, type ViewArea } from './view.js';
+import { floorHalfDepth, isNearFrame, type ViewArea } from './view.js';
 
 const SHADOW_DISTANCE = 60;
 /** Dostępne połowy boku obszaru cienia. Stałe stopnie zapobiegają drganiu krawędzi. */
 const SHADOW_AREAS = [9, 14, 22, 34, 52] as const;
 /** Ściany o wysokości 13 m rzucają cień z daleka, dlatego obszar jest większy od kadru. */
 const SHADOW_MARGIN = 5;
+/** Najdłuższy cień rzucany w stronę kadru, w metrach, ponad zapas z isNearFrame. */
+const SHADOW_REACH = 4;
 
 const LAMP_INTENSITY = 17;
 const LAMP_RANGE = 9;
@@ -41,6 +43,7 @@ export class Lighting {
   readonly #up: Vector3;
   readonly #shadowSize: number;
   readonly #shadowEvery: number;
+  #view: ViewArea | undefined;
   #frame = 0;
 
   private constructor(
@@ -83,7 +86,7 @@ export class Lighting {
         this.#casters.length = 0;
         for (const mesh of this.#characters) {
           // Zanikający dach kontenera nie zaciemnia odsłoniętego wnętrza.
-          if (mesh.visibility > 0.5) {
+          if (mesh.visibility > 0.5 && this.#isNear(mesh)) {
             this.#casters.push(mesh);
           }
         }
@@ -140,7 +143,17 @@ export class Lighting {
     }
   }
 
+  /** Cień rzeczy daleko poza kadrem i tak nie sięga do obrazu. */
+  #isNear(mesh: AbstractMesh): boolean {
+    if (this.#view === undefined || !mesh.isEnabled()) {
+      return this.#view === undefined;
+    }
+    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+    return isNearFrame(this.#view, centerWorld, radiusWorld + SHADOW_REACH);
+  }
+
   update(view: ViewArea, hero: Vector3, elapsed: number): void {
+    this.#view = view;
     // Cień korzysta z położenia światła z chwili rysowania, więc oba zmieniają się razem.
     if (this.#frame++ % this.#shadowEvery === this.#shadowEvery - 1 || this.#frame <= 2) {
       this.#followView(view);

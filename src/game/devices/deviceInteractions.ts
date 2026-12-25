@@ -15,6 +15,7 @@ import {
   type DeviceModel,
 } from './devices.config.js';
 import { TALK_TIME, type Devices } from './devices.js';
+import { CALCULATOR_REWARD, playPuzzle } from './calculatorPuzzle.js';
 import type { DeviceDesk, Payout, VendingId } from './ledger.js';
 
 export interface DeviceWorld {
@@ -22,7 +23,9 @@ export interface DeviceWorld {
   desk: DeviceDesk;
   interactions: Interactions;
   director: Director;
-  ui: Pick<StoryUi, 'say' | 'toast'>;
+  ui: Pick<StoryUi, 'say' | 'ask' | 'toast'>;
+  /** Zwykłe baterie za zagadkę kalkulatora. */
+  onBatteries?: (count: number) => void;
   /** Wykonuje jedną akcję naraz i zapisuje po niej grę. */
   run: (action: () => Promise<void>) => void;
   frame: (shot?: Shot) => void;
@@ -143,8 +146,21 @@ async function use(world: DeviceWorld, { id, model }: DeviceConfig): Promise<voi
       return;
     }
     case 'NPC_Calculator':
-      devices.talk(id);
-      await director.play(during(TALK_TIME.NPC_Calculator));
+      await playPuzzle({
+        ui,
+        think: async () => {
+          devices.talk(id);
+          await director.play(during(TALK_TIME.NPC_Calculator * 0.7));
+        },
+        isSolved: () => desk.isRedeemed(CALCULATOR_REWARD.id),
+        reward: () => {
+          const isFirst = desk.redeem(CALCULATOR_REWARD.id);
+          if (isFirst) {
+            world.onBatteries?.(CALCULATOR_REWARD.batteries);
+          }
+          return isFirst;
+        },
+      });
       return;
     case 'Vending': {
       const machine = id as VendingId;

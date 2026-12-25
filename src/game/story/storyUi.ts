@@ -1,6 +1,7 @@
 import type { TextKey, TextValues } from '../../i18n/index.js';
+import type { FreeArea } from '../framing.js';
 
-export type Speaker = 'mol' | 'pix' | 'warden' | 'printer' | 'system';
+export type Speaker = 'mol' | 'pix' | 'warden' | 'printer' | 'calculator' | 'merchant' | 'host' | 'system';
 
 export interface Line {
   speaker: Speaker;
@@ -11,6 +12,28 @@ export interface Line {
 export interface Choice {
   id: string;
   key: TextKey;
+  values?: TextValues;
+}
+
+/** Mały panel z listą i przyciskami: ładowarka i modyfikacja Móla. */
+export interface CardView {
+  title: string;
+  status?: string;
+  /** Słupek ładunku od 0 do 100. */
+  level?: number;
+  /** Sylwetka Móla: stan jego części według nazwy miejsca. */
+  marks?: Readonly<Record<string, 'good' | 'bad' | 'off'>>;
+  rows: readonly { icon?: string; label: string; value: string; tone: 'good' | 'bad' | 'off' }[];
+  note?: string;
+  /** Ostatni przycisk zamyka panel także klawiszem Escape. */
+  buttons: readonly { id: string; key: TextKey; values?: TextValues; isOff?: boolean; tone?: 'good' }[];
+}
+
+/** Panel zostaje na ekranie między wyborami, aż do `close`. */
+export interface CardScreen {
+  show: (view: CardView) => Promise<string>;
+  close: () => void;
+  readonly area: FreeArea;
 }
 
 export type ToastTone = 'info' | 'reward' | 'quest';

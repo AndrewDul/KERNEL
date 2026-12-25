@@ -10,6 +10,7 @@ import { MEDUSA } from '../population.config.js';
 import type { Random } from '../random.js';
 import { LodSwitch } from '../sharedBody.js';
 import { isInFrame, type ViewArea } from '../view.js';
+import { isInSight, MedusaBrain, type Sighting } from './medusaBrain.js';
 import { MedusaHunter } from './medusaHunter.js';
 import type { MedusaPatrol } from './medusaPatrol.js';
 import { BORDER, type ScanEffects } from './scanEffects.js';
@@ -81,6 +82,7 @@ const pitch = new Quaternion();
 /** Widoczna część jednej MEDUSY: animacja, wariant modelu i promienie skanera. */
 export class MedusaUnit {
   readonly patrol: MedusaPatrol;
+  readonly brain: MedusaBrain;
   readonly node: TransformNode;
   readonly #mixer: ClipMixer;
   readonly #lod: LodSwitch;
@@ -94,6 +96,7 @@ export class MedusaUnit {
   #flash = 0;
   #range: number = MEDUSA.laser.detectRange;
   #scan = 0;
+  #shock = 0;
 
   /** `levels` to siatki wariantów modelu od najdokładniejszego. */
   constructor(
@@ -104,6 +107,7 @@ export class MedusaUnit {
     clips: ClipLibrary,
   ) {
     this.patrol = patrol;
+    this.brain = new MedusaBrain(random);
     this.node = node;
     this.#lod = new LodSwitch(levels, LOD_PIXELS);
     const nodes = nodesByName([node]);
@@ -128,16 +132,54 @@ export class MedusaUnit {
    * Szuka Pixa i celuje do niego. `prey` to jego tułów albo undefined, gdy nie można go
    * teraz atakować. Zwraca true w chwili trafienia.
    */
-  hunt(dt: number, prey: Vector3 | undefined, heightAt: SurfaceHeight): boolean {
-    const { patrol } = this;
+  hunt(
+    dt: number,
+    prey: Vector3 | undefined,
+    heightAt: SurfaceHeight,
+    velocity: { x: number; z: number } = { x: 0, z: 0 },
+    decoy?: { at: Vector3; hit: () => void },
+  ): boolean {
+    const { patrol, brain } = this;
     this.#flash = Math.max(0, this.#flash - dt / LASER.time);
     let distance: number | undefined;
-    if (prey !== undefined) {
+    let seen: Sighting | undefined;
+    const isScanning = this.#scan >= DETECTING;
+    if (prey !== undefined && !brain.isStunned) {
       const flat = Math.hypot(prey.x - patrol.x, prey.z - patrol.z);
       const isNear = flat <= MEDUSA.laser.escapeRange;
-      distance = !isNear || this.#sees(prey, heightAt) ? flat : undefined;
+      const isLooking = isInSight(patrol, prey, brain.mode, isScanning, MEDUSA.laser.detectRange);
+      const isVisible = (isNear || isLooking) && this.#sees(prey, heightAt);
+      distance = !isNear || isVisible ? flat : undefined;
+      if (isVisible && isLooking) {
+        seen = { x: prey.x, z: prey.z, vx: velocity.x, vz: velocity.z, distance: flat };
+      }
     }
-    const isShot = this.#hunter.update(dt, distance, this.#scan >= DETECTING);
+    patrol.order = brain.update(dt, {
+      x: patrol.x,
+      z: patrol.z,
+      seen,
+      hasArrived: patrol.hasArrived && patrol.isAway,
+    });
+    if (brain.mode === 'lured' && decoy !== undefined) {
+      this.#attack(dt, decoy);
+      return false;
+    }
+    if (!patrol.isAway) {
+      brain.settle();
+    }
+    patrol.isStunned = brain.isStunned;
+    if (brain.isStunned) {
+      this.#hunter.reset();
+      patrol.prey = undefined;
+      return false;
+    }
+    // W pościgu laser namierza też bez skanu, ale nadal tylko w swoim zasięgu.
+    const isShot = this.#hunter.update(
+      dt,
+      distance,
+      isScanning || brain.isHunting,
+      brain.isHunting ? MEDUSA.laser.escapeRange - 0.6 : MEDUSA.laser.detectRange,
+    );
     const { isLocked } = this.#hunter;
     patrol.prey = isLocked ? prey : undefined;
     if (prey !== undefined && isLocked) {
@@ -149,6 +191,23 @@ export class MedusaUnit {
     const range = isLocked ? MEDUSA.laser.escapeRange : MEDUSA.laser.detectRange;
     this.#range += (range - this.#range) * (1 - Math.exp(-8 * dt));
     return isShot;
+  }
+
+  /** Strzela do grającego radia, gdy ma je w zasięgu. */
+  #attack(dt: number, { at, hit: strike }: { at: Vector3; hit: () => void }): void {
+    const { patrol } = this;
+    const flat = Math.hypot(at.x - patrol.x, at.z - patrol.z);
+    const isShot = this.#hunter.update(dt, flat, true, MEDUSA.laser.detectRange);
+    const { isLocked } = this.#hunter;
+    patrol.prey = isLocked ? at : undefined;
+    if (isLocked) {
+      this.#aim.copyFrom(at);
+    }
+    this.#range += (MEDUSA.laser.detectRange - this.#range) * (1 - Math.exp(-8 * dt));
+    if (isShot) {
+      this.#flash = 1;
+      strike();
+    }
   }
 
   /** Czy sterta, ściana albo dach nie zasłania Pixa. */
@@ -167,7 +226,8 @@ export class MedusaUnit {
     if (this.#mixer.current !== patrol.activity) {
       this.#mixer.play(patrol.activity, { fade: CLIP_FADE, speed: this.#tempo });
     }
-    this.#mixer.advance(dt);
+    // Ogłuszona jednostka zastyga w pół ruchu i tylko lekko się kiwa.
+    this.#mixer.advance(dt * (1 - patrol.limp));
     const change = dt / BEAM_FADE;
     this.#scan =
       patrol.activity === 'SCAN'
@@ -176,6 +236,9 @@ export class MedusaUnit {
 
     node.position.set(patrol.x, patrol.y, patrol.z);
     node.rotation.y = patrol.yaw;
+    this.#shock += dt;
+    node.rotation.x = patrol.limp * (0.42 + 0.05 * Math.sin(this.#shock * 1.7));
+    node.rotation.z = patrol.limp * (0.16 + 0.04 * Math.sin(this.#shock * 2.3));
     const isVisible = isInFrame(view, patrol, VIEW_MARGIN);
     node.setEnabled(isVisible);
     if (isVisible) {

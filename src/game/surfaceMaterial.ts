@@ -7,8 +7,9 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { SubMesh } from '@babylonjs/core/Meshes/subMesh.js';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
 import type { Scene } from '@babylonjs/core/scene.js';
-import { FOG_COLOR, type Atmosphere } from './atmosphere.js';
+import { CAVE_AREAS, FOG_COLOR, type Atmosphere } from './atmosphere.js';
 import { HOME_AREA, HOME_LIGHTS } from './home/homeLights.js';
+import { CUTS } from './office/wing.js';
 
 export type SurfaceKind = 'map' | 'wet-floor' | 'character' | 'scrap';
 
@@ -30,9 +31,10 @@ export const INDOOR_FLOOR = { reflection: 0.3, roughness: 0.3, diffuse: 0.62, to
 const DEFINITIONS = `
 uniform vec4 kScene;      // czas, deszcz, szerokość kadru w metrach, promień odsłonięcia Pixa
 uniform vec3 kFocus;
+uniform vec3 kLook;       // kierunek patrzenia kamery
 uniform vec3 kHero;
-uniform vec4 kCaveAreas[6];
-uniform vec4 kCaveOpen;
+uniform vec4 kCaveAreas[KERNEL_CAVES];
+uniform vec4 kCaveOpen[2];
 uniform vec4 kHomeLights[KERNEL_HOME_LIGHTS];
 uniform vec4 kHomeColours[KERNEL_HOME_LIGHTS];
 uniform sampler2D kSpillMap;
@@ -91,14 +93,25 @@ vec3 kHomeLight(vec3 p, vec3 normal){
 float kVisible(vec3 p){
   float visible = visibility;
 #ifdef KERNEL_MAP
+#ifndef KERNEL_DAY
+  // Hałda i ściana mapy ustępują miejsca korytarzowi i gabinetowi, także gdy są zamknięte.
+  if (KERNEL_CUT) { return 0.0; }
+#endif
   // Miejsce podłogi zasłonięte przez ten punkt, bo kamera patrzy wzdłuż (-1, -1, -1).
   vec2 behind = p.xz - p.y;
+  // W zbliżeniach przy konsoli kamera patrzy z innej strony niż w zwykłym widoku.
+  vec2 seen = p.xz - p.y * kLook.xz / min(kLook.y, -0.2);
   if (p.y > 1.0) {
     // Zostają ściany w głębi pokoju, a przy krawędziach bliższych kamerze znika wszystko.
-    for (int i = 0; i < 6; i++) {
-      float open = i < 2 ? kCaveOpen.x : (i < 4 ? kCaveOpen.y : kCaveOpen.z);
-      if (open > 0.0 && kInside(behind, kCaveAreas[i], 0.2)
-          && !(p.y < 3.8 && kInside(p.xz + 0.25, kCaveAreas[i], 0.2))) {
+    for (int i = 0; i < KERNEL_CAVES; i++) {
+      float open = i < 4 ? kCaveOpen[0][i] : kCaveOpen[1][i - 4];
+      vec4 area = kCaveAreas[i];
+      // Korytarz i gabinet mają własne ściany w głębi, więc znika wszystko, co stoi przed nimi.
+      bool covers = i < 6
+        ? kInside(behind, area, 0.2) && !(p.y < 3.8 && kInside(p.xz + 0.25, area, 0.2))
+        : all(greaterThan(seen, area.xy - 3.3)) && all(lessThan(seen, area.zw + 0.2))
+          && all(greaterThan(p.xz, area.xy - 0.1));
+      if (open > 0.0 && covers) {
         visible = min(visible, 1.0 - open);
       }
     }
@@ -124,7 +137,7 @@ float kVisible(vec3 p){
  */
 float kIndoor(vec2 p){
   float inside = 0.0;
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < KERNEL_CAVES; i++) {
     vec4 area = kCaveAreas[i];
     vec2 depth = min(p - area.xy, area.zw - p);
     inside = max(inside, smoothstep(-0.3, 0.6, min(depth.x, depth.y)));
@@ -225,7 +238,7 @@ finalColor.rgb = mix(finalColor.rgb, KERNEL_FOG + kSpillAt(vPositionW.xz) * 0.12
 #endif
 // Głębia względem punktu obserwacji, potrzebna do okluzji otoczenia.
 #ifndef KERNEL_BLEND
-finalColor.a = dot(vPositionW - kFocus, vec3(-0.57735));
+finalColor.a = dot(vPositionW - kFocus, kLook);
 #endif
 `;
 
@@ -284,6 +297,7 @@ export class SurfacePlugin extends MaterialPluginBase {
       externalUniforms: [
         'kScene',
         'kFocus',
+        'kLook',
         'kHero',
         'kCaveAreas',
         'kCaveOpen',
@@ -322,6 +336,7 @@ export class SurfacePlugin extends MaterialPluginBase {
     SENT.set(effect, { frame, state });
     effect.setFloat4('kScene', state.time, state.rain, state.viewWidth, state.heroRadius);
     effect.setVector3('kFocus', state.focus);
+    effect.setVector3('kLook', state.look);
     effect.setVector3('kHero', state.hero);
     effect.setFloatArray4('kCaveAreas', state.caveAreas);
     effect.setFloatArray4('kCaveOpen', state.caveOpen);
@@ -339,6 +354,8 @@ export class SurfacePlugin extends MaterialPluginBase {
     }
     const constants = `
 #define KERNEL_FOG vec3(${FOG_COLOR.join(', ')})
+#define KERNEL_CAVES ${String(CAVE_AREAS)}
+#define KERNEL_CUT (${CUTS.map(({ minX, maxX, minZ, maxZ, top, bottom = -9 }) => `(p.y > ${bottom.toFixed(2)} && p.y < ${top.toFixed(2)} && kInside(p.xz, vec4(${[minX, minZ, maxX, maxZ].map((value) => value.toFixed(2)).join(', ')}), 0.0))`).join(' || ')})
 #define KERNEL_HOME_LIGHTS ${String(HOME_LIGHTS)}
 #define KERNEL_HOME_AREA vec4(${[HOME_AREA.minX, HOME_AREA.minZ, HOME_AREA.maxX, HOME_AREA.maxZ].map((value) => value.toFixed(2)).join(', ')})
 #define KERNEL_SPILL ${SPILL[this.kind]}

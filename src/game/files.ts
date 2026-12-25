@@ -8,6 +8,7 @@ import { shapeOnly } from './glb.js';
 import type { BinLayout } from './layout.js';
 import type { ClipInfo } from './npc/characters/storyCharacter.js';
 import type { ScrapZone } from './scrap/zones.js';
+import SALVAGE_FILES from './salvage/files.json';
 import THE_BIN_FILES from './theBinFiles.json';
 
 const MODELS = `${import.meta.env.BASE_URL}assets/models/`;
@@ -66,6 +67,7 @@ const FILE_SIZES = {
   'characters/Innkeeper_LOD2.glb': 0.45,
   'characters/Innkeeper_Clips.glb': 0.75,
   ...THE_BIN_FILES,
+  ...SALVAGE_FILES,
 } as const;
 
 export type ModelFile = keyof typeof FILE_SIZES;

@@ -1,6 +1,7 @@
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { TextKey } from '../../i18n/index.js';
+import { handsBusy } from '../items/bag.js';
 import {
   DESK_YAW,
   deskSpot,
@@ -16,7 +17,7 @@ import { GAME_SCALE } from '../gameScale.js';
 import { DESK_SCALE, DRAWERS, type DrawerIndex } from '../home/workstation.js';
 import type { Vec2 } from '../movement.js';
 import type { CatId } from '../population.config.js';
-import { BLOCK_COUNT, type StoryState } from './state.js';
+import type { StoryState } from './state.js';
 import type { StoryWorld } from './story.js';
 
 type Action = () => Promise<void>;
@@ -27,10 +28,7 @@ export interface StoryActions {
   talkToMol: Action;
   useGuardian: Action;
   takeNote: Action;
-  takeBlock: (index: number) => Promise<void>;
-  placeBlock: Action;
   useLock: Action;
-  takeModule: Action;
   takeBattery: (index: number) => Promise<void>;
   meetCat: (id: CatId) => Promise<void>;
   useComputer: Action;
@@ -75,7 +73,7 @@ function beside(walker: Vec2, target: Vec2, distance: number): Vec2 & { yaw: num
 }
 
 function addCharacters(
-  { interactions, population, desk, director }: StoryWorld,
+  { interactions, population, desk, director, arc }: StoryWorld,
   state: StoryState,
   actions: StoryActions,
 ): void {
@@ -110,7 +108,8 @@ function addCharacters(
       const spot = deskSpot(desk, { x: 1.05, z: 1 });
       return { ...spot, yaw: Math.atan2(molPlace.x - spot.x, molPlace.z - spot.z) };
     },
-    label: () => 'prompt.talk',
+    // Poza domem ten sam kafelek pokazuje polecenia (molOrders.ts).
+    label: () => (state.arc.mol.isOut ? undefined : 'prompt.talk'),
     onSelect: (isSelected) => {
       mol.attend(isSelected ? walker : undefined);
     },
@@ -121,20 +120,27 @@ function addCharacters(
 
   const body = guardian.model.node.position;
   const front = { x: body.x + 0.2 * GUARDIAN, z: body.z + 1.5 * GUARDIAN };
+  const seat = { ...front, yaw: Math.atan2(body.x - front.x, body.z - front.z) };
   interactions.add({
     id: 'guardian',
     kind: 'npc',
     subject: { id: 'guardian', name: 'name.guardian' },
-    x: body.x,
-    y: body.y + 0.6 * GUARDIAN,
-    z: body.z,
+    // Uwolniony Strażnik chodzi, więc jego miejsce trzeba czytać na bieżąco.
+    get x() {
+      return body.x;
+    },
+    get y() {
+      return body.y + 0.6 * GUARDIAN;
+    },
+    get z() {
+      return body.z;
+    },
     pickRadius: 0.75 * GUARDIAN,
     reach: 2 * REACH,
-    approach: { ...front, yaw: Math.atan2(body.x - front.x, body.z - front.z) },
-    label: () =>
-      state.blocksPlaced.length >= BLOCK_COUNT && !state.frag2
-        ? 'prompt.plug'
-        : 'prompt.warden',
+    get approach() {
+      return state.arc.vault.isFree ? beside(walker, body, 2) : seat;
+    },
+    label: () => (handsBusy(state) ? undefined : arc().guardian.label()),
     perform: () => {
       actions.run(actions.useGuardian);
     },
@@ -224,19 +230,6 @@ function addMissionItems(
     () => (state.frag1 ? undefined : 'prompt.pickup'),
     actions.takeNote,
   );
-  for (const [index, block] of props.blocks.entries()) {
-    onFloor(
-      `block ${String(index)}`,
-      'inv.block',
-      block,
-      small,
-      () =>
-        state.carriedBlock === null && !state.blocksPlaced.includes(index)
-          ? 'prompt.pickup'
-          : undefined,
-      () => actions.takeBlock(index),
-    );
-  }
   for (const [index, battery] of props.batteries.entries()) {
     onFloor(
       `battery ${String(index)}`,
@@ -247,16 +240,7 @@ function addMissionItems(
       () => actions.takeBattery(index),
     );
   }
-  onFloor(
-    'plate',
-    'map.goal.plate',
-    props.plate,
-    { distance: 0.6, pickRadius: 0.65 },
-    () => (state.carriedBlock === null ? undefined : 'prompt.place'),
-    actions.placeBlock,
-  );
-
-  const { lockSpot, moduleSpot, modulePoint } = container;
+  const { lockSpot } = container;
   interactions.add({
     id: 'lock',
     kind: 'door',
@@ -270,19 +254,6 @@ function addMissionItems(
     label: () => (state.containerOpen ? undefined : 'prompt.lock'),
     perform: () => {
       actions.run(actions.useLock);
-    },
-  });
-  interactions.add({
-    id: 'module',
-    kind: 'item',
-    subject: { id: 'module', name: 'inv.module' },
-    ...modulePoint,
-    pickRadius: 0.4 * GAME_SCALE.restoreModule,
-    reach: 1.5 * REACH,
-    approach: moduleSpot,
-    label: () => (container.isOpen && !state.hasModule ? 'prompt.module' : undefined),
-    perform: () => {
-      actions.run(actions.takeModule);
     },
   });
 }
@@ -310,8 +281,8 @@ function addDesk(
       z,
       pickRadius: pickRadius * DESK_SCALE,
       approach: { ...deskSpot(desk, spot), yaw: spot.yaw },
-      // Z blokiem w rękach Pix nie ma czym sięgnąć do biurka.
-      label: () => (state.carriedBlock === null ? label() : undefined),
+      // Z ciężarem w rękach Pix nie ma czym sięgnąć do biurka.
+      label: () => (!handsBusy(state) ? label() : undefined),
       get reach() {
         return (reach() ?? 0) * REACH;
       },

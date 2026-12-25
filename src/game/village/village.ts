@@ -2,7 +2,9 @@ import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
+import type { ISmartArrayLike } from '@babylonjs/core/Misc/smartArray.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { Atmosphere } from '../atmosphere.js';
 import { CameraRig, type WorldBounds } from '../cameraRig.js';
@@ -11,7 +13,7 @@ import { Dash, DASH_GAIT } from '../dash.js';
 import { WorldClock } from '../daytime/worldClock.js';
 import { downloadModels, parseModel, parsePix } from '../files.js';
 import { FixedStep } from '../fixedStep.js';
-import type { Game, GameScreen } from '../game.js';
+import type { Game } from '../game.js';
 import { GAME_SCALE } from '../gameScale.js';
 import { pickGround, type GroundHit, type PickRange } from '../groundPick.js';
 import { GameInput, type Point } from '../input.js';
@@ -26,8 +28,9 @@ import {
   WALK_SPEED,
   type WalkGrid,
 } from '../movement.js';
+import { PixBody } from '../pixBody.js';
 import { Navigator } from '../navigator.js';
-import { Pathfinder } from '../pathfinder.js';
+import { Pathfinder, WALK_CLEARANCE } from '../pathfinder.js';
 import { HOME_LIGHTS } from '../home/homeLights.js';
 import { createPostProcessing } from '../postprocess.js';
 import type { Quality } from '../quality.js';
@@ -36,16 +39,29 @@ import { TargetMarker } from '../targetMarker.js';
 import { InteractionTiles, NO_TILES } from '../tiles.js';
 import { Interactions, type Interactable } from '../interactions.js';
 import { Boat } from './boat.js';
+import { Props } from './life/props.js';
+import { VillageStage } from './life/stage.js';
+import { Zoo } from './animals/zoo.js';
+import type { Surroundings } from './animals/creature.js';
+import { VillageLife } from './life/villageLife.js';
+import { KNOCK_DOORS, Moments } from './life/moments.js';
+import { VillageOwl } from './life/villageOwl.js';
+import type { LifeWorld, VillageUi } from './life/world.js';
 import { Buildings } from './buildings.js';
+import { loadLongLeg } from '../npc/molLegs.js';
 import { Companion } from './companion.js';
-import { Climate } from './climate.js';
+import { Climate, WATER_LEVEL } from './climate.js';
 import { DAY_LOOK, DayLight, lookOf } from './dayLight.js';
 import { Effects } from './effects.js';
 import { Gates } from './gates.js';
+import { Interior, InteriorPlan, Interiors, loadInteriors } from './interiors.js';
 import { createGroundMap } from './groundMap.js';
-import { Lamps } from './lamps.js';
-import { lanternLamps, Villagers } from './villagers.js';
-import { loadDawn, loadGates, saveVillage, START } from './save.js';
+import { boatLamps, Lamps } from './lamps.js';
+import { lanternLamps, postsOf, Villagers } from './villagers.js';
+import { loadDawn, loadGates, loadLife, saveVillage, shareStory, START } from './save.js';
+import { launch } from '../../launch.js';
+import { returnToBin } from '../chapter.js';
+import { VillageBag } from './villageBag.js';
 import { sagging, Strand } from './strand.js';
 import { Flora, loadPlants } from './flora.js';
 import { Instances } from './instances.js';
@@ -53,8 +69,9 @@ import { createMaterials, loadLeaves } from './materials.js';
 import { SectorManager } from './sectors.js';
 import { GROUND_LAYERS, loadLayers, SOLID_LAYERS } from './textures.js';
 import { forgetModels } from './villageGlb.js';
+import { spendBattery } from '../health.js';
 import { frameQueue, jobs } from './villageLoader.js';
-import { VillageGrid, VILLAGE_SIZE } from './villageGrid.js';
+import { VillageGrid, WALK_ORIGIN, WALK_SIZE } from './villageGrid.js';
 import { VILLAGE_PROFILES } from './villageQuality.js';
 import { createWaterMaterial } from './waterMaterial.js';
 import { WaterMirror } from './waterMirror.js';
@@ -77,6 +94,10 @@ const AFTERSHOCK = 2.2;
 const GATE_REFRESH = 4;
 /** Metry od Pixa, w których korony odsłaniają mieszkańca wsi. */
 const GUEST_REACH = 14;
+/** Z tej odległości Pix handluje z Szóstką przez ladę. */
+const TRADE_REACH = 3.6;
+/** Czas gaśnięcia ekranu przed powrotem do Kosza w milisekundach. */
+const PASSAGE_TIME = 700;
 /** Miedziany przewód między słupami. */
 const WIRE = { layer: 'metal', tint: [0.95, 0.5, 0.3], radius: 0.016 } as const;
 
@@ -86,7 +107,7 @@ export async function createVillage(
   canvas: HTMLCanvasElement,
   quality: Quality,
   state: StoryState,
-  ui: GameScreen,
+  ui: VillageUi,
   onProgress: (fraction: number) => void,
 ): Promise<Game> {
   const scene = new Scene(engine);
@@ -102,7 +123,7 @@ export async function createVillage(
       onProgress(Math.min(1, done / steps));
     };
     const bytesOf = downloadModels([quality.pix, quality.mol], () => undefined);
-    const [solid, ground, grid, pixModel, molModel, world, leaves, plants] =
+    const [solid, ground, grid, pixModel, molModel, world, leaves, plants, rooms] =
       await Promise.all([
         loadLayers(scene, 'bryly', SOLID_LAYERS, settings.textures, advance),
         loadLayers(scene, 'teren', GROUND_LAYERS, settings.textures, advance),
@@ -112,13 +133,21 @@ export async function createVillage(
         loadWorld(),
         loadLeaves(scene, settings.textures === 512 ? 2048 : 4096, advance),
         loadPlants(),
+        loadInteriors(),
       ]);
+    const interiorPlans = world.budynki
+      .filter(({ id }) => id in rooms)
+      .map((plan) => new InteriorPlan(plan, rooms));
+    for (const { solids } of interiorPlans) {
+      grid.carve(solids);
+    }
     const floorAt = (x: number, z: number): number => grid.floorHeight(x, z) ?? 0;
 
     const clock = new WorldClock(loadDawn());
     const climate = new Climate();
     climate.setHour(clock.hour);
-    const lamps = new Lamps(scene, world, lanternLamps(world, grid));
+    const { lantern, beam } = boatLamps(world);
+    const lamps = new Lamps(scene, world, [lantern, beam, ...lanternLamps(world, grid)]);
     lamps.update(climate.sky);
     climate.maps = {
       cells: lamps.cells,
@@ -166,6 +195,10 @@ export async function createVillage(
     for (const gate of gates.all) {
       grid.addStructure(gate.structure);
     }
+    const interiors = new Interiors(
+      interiorPlans.map((plan) => new Interior(plan, scene, materials, settings.firstLod)),
+      world.budynki,
+    );
     const boat = new Boat(scene, world.lodka, materials, settings.firstLod);
     const effects = new Effects(scene, climate, world, settings.particles);
     for (const [index, [from, to]] of world.przewody.entries()) {
@@ -181,22 +214,25 @@ export async function createVillage(
     const sectors = new SectorManager(
       scene,
       { terrain: materials.terrain, water: waterMaterial },
-      [buildings.load, instances.load, flora.load, gates.load, boat.load],
+      [buildings.load, interiors.load, instances.load, flora.load, gates.load, boat.load],
     );
     light.casters.push(() => sectors.terrains, buildings.casters, instances.casters);
-    light.casters.push(gates.casters, boat.casters);
+    light.casters.push(gates.casters, boat.casters, interiors.casters);
 
     const pix = new Character('Pix', pixModel, scene, () => atmosphere, GAME_SCALE.pix);
     for (const mesh of pix.meshes) {
       mesh.receiveShadows = true;
     }
     light.casters.push(() => pix.meshes);
+    const body = new PixBody(pix, scene, () => atmosphere);
     let silhouetteNight = -1;
 
-    const pathfinder = new Pathfinder(grid, VILLAGE_SIZE);
+    const pathfinder = new Pathfinder(grid, WALK_SIZE, WALK_CLEARANCE, WALK_ORIGIN);
     const navigator = new Navigator(pathfinder);
     const start = state.pix ?? START;
-    const walker = createWalker(grid, start.x, start.z, start.yaw);
+    // Po rozbudowie domów dawne miejsce z zapisu może leżeć w meblu albo w ścianie.
+    const free = freePlace(grid, buildings, start);
+    const walker = createWalker(grid, free.x, free.z, start.yaw);
     const mol = new Companion(
       molModel,
       scene,
@@ -206,6 +242,14 @@ export async function createVillage(
       walker,
     );
     light.casters.push(() => mol.casters);
+    if (state.arc.legs.isDone) {
+      try {
+        mol.wearLongLegs(await loadLongLeg(scene, () => atmosphere, quality.name === 'low'));
+      } catch (error) {
+        // Bez pliku nóg Mól idzie na starych. Rozdział działa dalej.
+        console.error('Nie udało się założyć Mólowi nowych nóg.', error);
+      }
+    }
     // Echo, handlarka i karczmarz. Pobierają się dopiero, gdy Pix jest w pobliżu.
     const villagers = new Villagers(scene, quality.name, grid, world, atmosphere);
     const cast = villagers.preload();
@@ -218,6 +262,9 @@ export async function createVillage(
       () => pix.meshes,
       () => mol.casters,
     );
+    const props = new Props(scene);
+    await props.load(materials.room);
+    light.casters.push(props.casters);
     let previous = { ...walker };
     const focus = new Vector3(walker.x, walker.y + FOCUS_HEIGHT, walker.z);
     const aspect = (): number => engine.getRenderWidth() / engine.getRenderHeight();
@@ -253,16 +300,123 @@ export async function createVillage(
         pathfinder.refresh(plan, GATE_REFRESH);
       },
     );
+    /** Pierwsze przyjście z Kosza. Tylko wtedy pojawia się nazwa rozdziału. */
+    const isFirstVisit = clock.dawn.isStarted && !clock.dawn.isCompleted && clock.dawn.elapsed < 1;
+    let isLeaving = false;
+    const lifeState = loadLife();
+    const save = (): void => {
+      const { x, z, yaw } = life.savedSpot ?? walker;
+      saveVillage({ pix: { x, z, yaw }, furtki: gates.state, zycie: lifeState }, clock.dawn);
+      if (!isLeaving) {
+        shareStory(state);
+      }
+    };
+    await body.apply(lifeState.body);
+    const stage = new VillageStage(walker, pix, rig, props, navigator);
+    const lifeWorld: LifeWorld = { scene, grid, pathfinder, materials, climate, clock, interiors, interactions, stage, state, life: lifeState, ui, save, aspect };
+    const life: VillageLife = new VillageLife(
+      lifeWorld,
+      mol,
+      body,
+      boat,
+      new Moments(
+        lifeWorld,
+        mol,
+        gates,
+        ({ plan }) => {
+          pathfinder.refresh(plan, GATE_REFRESH);
+        },
+        world.budynki
+          .filter(({ id }) => KNOCK_DOORS.some((door) => door === id))
+          .flatMap(({ id, doors, floor, yaw }) => doors.slice(0, 1).map((door) => ({
+            id, ...door, y: floor, yaw: (yaw * Math.PI) / 180,
+            shut: (isShut) => {
+              buildings.shut(id, isShut);
+            },
+          }))),
+      ),
+    );
+    const around: Surroundings = {
+      floor: floorAt,
+      clearance: (x, z) => grid.clearance(x, z),
+      water: WATER_LEVEL,
+      hour: clock.hour,
+      night: climate.sky.nightFactor,
+      time: 0,
+      pix: { x: walker.x, y: walker.y, z: walker.z, speed: 0 },
+      boat: { x: 0, z: 0, speed: 0 },
+      bait: undefined,
+      ripple: (x, z, size, power) => {
+        life.ripples.add(x, z, size, 1.5, power);
+      },
+      random: Math.random,
+    };
+    const owl = new VillageOwl(lifeWorld, life.sailing, () => atmosphere, quality.name === 'low', (x, z) => buildings.at(x, z) !== undefined);
+    light.casters.push(() => owl.meshes);
+    const zoo = await Zoo.load(scene, materials.room, around);
+    life.zoo = zoo;
+    light.casters.push(zoo.casters);
+    const merchant = postsOf(world).find(({ id }) => id === 'merchant');
+    ui.bag = new VillageBag({
+      state,
+      ui,
+      save,
+      shop: lifeState.shop,
+      isAtTrader: () =>
+        merchant !== undefined && Math.hypot(merchant.x - walker.x, merchant.z - walker.z) < TRADE_REACH,
+    });
+    // Do Kosza wraca się tylko przejściem, którym Pix i Mól z niego uciekli.
+    const cabinet = world.miejsca.find(({ id }) => id === MAP_PLACES.cabinet);
+    if (cabinet !== undefined) {
+      interactions.add({
+        id: 'passage',
+        kind: 'door',
+        subject: { id: 'passage', name: 'name.passage' },
+        x: cabinet.x,
+        y: floorAt(cabinet.x, cabinet.z) + 1,
+        z: cabinet.z,
+        pickRadius: 1.4,
+        reach: 3.2,
+        label: () => (state.escaped ? 'chapter.back' : undefined),
+        perform: () => {
+          if (!isLeaving) {
+            save();
+            isLeaving = true;
+            aftershock = 1;
+            ui.leave();
+            ui.setBlackout(true);
+            window.setTimeout(() => {
+              returnToBin(state);
+              launch('continue');
+            }, PASSAGE_TIME);
+          }
+        },
+      });
+    }
     const tiles = new InteractionTiles(interactions, {
       choose: (item) => {
-        item.perform();
+        approach(item);
       },
       hold: () => undefined,
     });
     /** Furtka, do której Pix idzie, żeby ją przestawić. */
     let pending: Interactable | undefined;
-    const isClose = (item: Interactable): boolean =>
-      Math.hypot(item.x - walker.x, item.z - walker.z) <= (item.reach ?? 0);
+    const isClose = ({ x, z, reach = 0, approach: spot }: Interactable): boolean =>
+      spot === undefined
+        ? Math.hypot(x - walker.x, z - walker.z) <= reach
+        : Math.hypot(spot.x - walker.x, spot.z - walker.z) <= APPROACHED;
+    /** Prowadzi Pixa na miejsce, z którego da się coś zrobić, i dopiero tam to robi. */
+    const approach = (item: Interactable): void => {
+      if (isClose(item)) {
+        stop();
+        item.perform();
+        return;
+      }
+      if (navigator.goTo(walker, item.approach ?? item) !== undefined) {
+        pending = item;
+        showGoal(true);
+      }
+    };
     const stop = (): void => {
       navigator.cancel();
       marker.hideGoal();
@@ -289,6 +443,10 @@ export async function createVillage(
       }
       if (!isNew && Math.hypot(hit.x - walker.x, hit.z - walker.z) < STEERING_DEAD_ZONE) {
         stop();
+        return;
+      }
+      if (isNew && pending?.approach !== undefined) {
+        approach(pending);
         return;
       }
       const route = navigator.goTo(walker, hit);
@@ -335,13 +493,28 @@ export async function createVillage(
       onDash: startDash,
     });
     scene.onAfterAnimationsObservable.add(() => {
-      const { lift } = dash;
-      pix.placeFeet(walker.velocityX, walker.velocityZ, (x, z) => floorAt(x, z) + lift);
+      const lift = dash.lift + stage.puppet.lift;
+      pix.placeFeet(walker.velocityX, walker.velocityZ, (x, z) => stage.footing?.(x, z) ?? floorAt(x, z) + lift);
     });
 
+    // Silnik sprawdza gotowość każdej siatki, także ukrytej. We wsi jest ich ponad tysiąc, a widać około
+    // stu, więc dostaje od razu listę włączonych.
+    const candidates: ISmartArrayLike<AbstractMesh> = { data: [], length: 0 };
+    scene.getActiveMeshCandidates = () => {
+      candidates.length = 0;
+      for (const mesh of scene.meshes) {
+        if (mesh.isEnabled()) {
+          candidates.data[candidates.length++] = mesh;
+        }
+      }
+      return candidates;
+    };
+    let wasBusy = false;
     let isFetching = false;
+    /** Tylko w trybie deweloperskim: szybki przebieg reguł bez rysowania. */
+    let isBlind = false;
     const update = (elapsed: number): void => {
-      const isFree = ui.isPlaying;
+      const isFree = ui.isPlaying && !stage.isBusy;
       input.isActive = isFree;
       if (!isFree && navigator.isActive) {
         stop();
@@ -356,11 +529,12 @@ export async function createVillage(
         aim(input.held, false);
       }
       const manual = screenToWorld(keys.x, keys.y);
-      const gait = input.isRunning ? PIX_RUN_GAIT : PIX_GAIT;
+      const base = input.isRunning ? PIX_RUN_GAIT : PIX_GAIT;
+      const gait = { ...base, speed: base.speed * life.workshop.pace };
       if (!isFree) {
         dash.stop();
       }
-      const blend = simulation.advance(elapsed, (dt) => {
+      const blend = stage.isBusy ? 1 : simulation.advance(elapsed, (dt) => {
         previous = { ...walker };
         const way = usesKeyboard ? manual : navigator.steer(walker, dt);
         const isLeap = dash.isActive && !navigator.isActive && !usesKeyboard;
@@ -374,10 +548,15 @@ export async function createVillage(
         );
         dash.update(dt);
       });
-      if (pending !== undefined && isClose(pending)) {
-        stop();
-        pending.perform();
+      life.update(elapsed);
+      if (stage.isBusy) {
+        previous = { ...walker };
+      }
+      if (pending !== undefined && (isClose(pending) || (!navigator.isActive && isBeside(pending, walker)))) {
+        const item = pending;
         pending = undefined;
+        stop();
+        item.perform();
       }
       if (!navigator.isActive) {
         marker.hideGoal();
@@ -386,7 +565,7 @@ export async function createVillage(
       const mix = (from: number, to: number): number => from + (to - from) * blend;
       pix.node.position.set(
         mix(previous.x, walker.x),
-        mix(previous.y, walker.y) + dash.lift,
+        mix(previous.y, walker.y) + dash.lift + stage.puppet.lift,
         mix(previous.z, walker.z),
       );
       pix.node.rotation.y =
@@ -405,6 +584,8 @@ export async function createVillage(
       climate.time += elapsed;
       clock.update(elapsed, isFree);
       climate.setHour(clock.hour);
+      life.sailing.shine(lantern, beam);
+      lamps.follow();
       lamps.update(climate.sky);
       lamps.gather(focus, atmosphere.homeLights, atmosphere.homeColours, HOME_LIGHTS - 1);
       glowOfPix(
@@ -464,9 +645,25 @@ export async function createVillage(
         lamps,
       );
       buildings.update(elapsed, pix.node.position, rig.view, climate.shade);
+      for (const interior of interiors.all) {
+        interior.update(buildings.openness(interior.plan.house), climate.pixelSize);
+      }
+      around.hour = clock.hour;
+      around.night = climate.sky.nightFactor;
+      around.time = climate.time;
+      Object.assign(around.pix, { x: walker.x, y: walker.y, z: walker.z, speed: Math.hypot(walker.velocityX, walker.velocityZ) });
+      Object.assign(around.boat, { x: life.sailing.motion.x, z: life.sailing.motion.z, speed: Math.abs(life.sailing.motion.speed) });
+      around.bait = life.angling.bait;
+      owl.update(elapsed, rig.view, engine.getRenderHeight());
+      zoo.update(elapsed, around, rig.view, climate.pixelSize, settings.firstLod);
       instances.update(elapsed, rig.view, climate.pixelSize, climate.shade);
       gates.update(elapsed, rig.view);
       boat.update(climate, rig.view);
+      // Znacznik na mapie przeskakuje co kilka metrów, żeby nie przebudowywać listy w każdej klatce.
+      if (Math.hypot(boatAt.x - life.sailing.motion.x, boatAt.z - life.sailing.motion.z) > 3) {
+        boatAt = { x: life.sailing.motion.x, z: life.sailing.motion.z };
+        showBoat();
+      }
       effects.update(rig.view);
       flora.update(rig.view, climate);
       light.update(rig.view, climate.sky);
@@ -481,6 +678,10 @@ export async function createVillage(
         },
         elapsed,
       );
+      if (stage.isBusy !== wasBusy) {
+        wasBusy = stage.isBusy;
+        ui.setStage(wasBusy);
+      }
       ui.setRunning(input.isRunning);
       ui.setDashWait(dash.wait);
       ui.setTiles(isFree ? tiles.update(walker) : NO_TILES);
@@ -490,10 +691,18 @@ export async function createVillage(
         medusas: [],
       });
       marker.update(elapsed, climate.time);
-      scene.render();
+      if (!isBlind) {
+        scene.render();
+      }
     };
 
-    ui.setPlaces(placesOf(world));
+    const places = placesOf(world);
+    const showBoat = (): void => {
+      const { x, z } = life.sailing.motion;
+      ui.setPlaces({ ...places, boat: { x, y: WATER_LEVEL, z } });
+    };
+    showBoat();
+    let boatAt = { x: life.sailing.motion.x, z: life.sailing.motion.z };
     await sectors.update(rig.view);
     advance(20);
     update(0);
@@ -505,6 +714,11 @@ export async function createVillage(
       cast,
     ]);
     drop.dispose();
+    if (lifeState.boat.mooring !== 'pier') {
+      await boat.summon();
+    }
+    life.employ(villagers);
+    life.sailing.resume();
     villagers.rehearse(pix.node.position, () => {
       update(0);
     });
@@ -532,8 +746,36 @@ export async function createVillage(
       });
       Object.assign(window, {
         village: {
+          /** Przesuwa grę o podany czas od razu. `onStep` dostaje sekundy od początku. */
+          advance: (seconds: number, onStep?: (time: number) => void, isDrawn = false, rate = 30) => {
+            isBlind = !isDrawn;
+            for (let time = 0; time < seconds; time += 1 / rate) {
+              update(1 / rate);
+              onStep?.(time);
+            }
+            isBlind = false;
+          },
+          /** Ta sama droga co kliknięcie: Pix idzie na miejsce i dopiero tam zaczyna. */
+          act: (id: string) => {
+            const item = interactions.get(id);
+            const label = item?.label?.();
+            if (item !== undefined && label !== undefined) {
+              approach(item);
+            }
+            return label;
+          },
+          interactions,
+          zoo,
+          owl,
+          around,
           mol,
+          life,
+          lifeState,
+          stage,
+          state,
+          ui,
           villagers,
+          interiors,
           scene,
           rig,
           walker,
@@ -574,7 +816,11 @@ export async function createVillage(
         input.isRunLocked = !input.isRunLocked;
       },
       dash: startDash,
-      useBattery: () => undefined,
+      useBattery: () => {
+        if (spendBattery(state, ui)) {
+          save();
+        }
+      },
       inspect: () => ({
         scene,
         postProcessing,
@@ -585,17 +831,17 @@ export async function createVillage(
         postProcessing.setDetail(detail, scale);
       },
       resetCamera,
-      save: () => {
-        const { x, z, yaw } = walker;
-        saveVillage({ pix: { x, z, yaw }, furtki: gates.state }, clock.dawn);
-      },
+      save,
       arrive: () => {
         aftershock = 1;
-        ui.toast('toast.chapter', 'reward');
-        ui.toast('toast.chapter2', 'quest');
+        if (isFirstVisit) {
+          ui.toast('toast.chapter', 'reward');
+          ui.toast('toast.chapter2', 'quest');
+        }
       },
       dispose: () => {
         input.dispose();
+        life.dispose();
         scene.dispose();
         forgetModels();
         jobs.stop();
@@ -610,6 +856,27 @@ export async function createVillage(
   }
 }
 
+/** Z tej odległości od punktu podejścia Pix zaczyna czynność. */
+const APPROACHED = 0.3;
+
+/** Trasa kończy się czasem tuż przed punktem podejścia, bo wymaga większego odstępu od mebli. */
+const isBeside = ({ approach }: Interactable, { x, z }: { x: number; z: number }): boolean =>
+  approach !== undefined && Math.hypot(approach.x - x, approach.z - z) < 0.95;
+
+/** Najbliższe wolne miejsce, w tym samym domu albo poza domami, tak jak w zapisie. */
+function freePlace(grid: VillageGrid, buildings: Buildings, { x, z }: { x: number; z: number }): { x: number; z: number } {
+  const house = buildings.at(x, z)?.id;
+  for (let radius = 0; radius < 12; radius += 0.25) {
+    for (let k = 0; k < (radius === 0 ? 1 : 24); k++) {
+      const spot = { x: x + Math.sin((k / 24) * 2 * Math.PI) * radius, z: z + Math.cos((k / 24) * 2 * Math.PI) * radius };
+      if (grid.clearance(spot.x, spot.z) > 0.66 && (buildings.at(spot.x, spot.z)?.id === house || radius > 6)) {
+        return spot;
+      }
+    }
+  }
+  return { x, z };
+}
+
 /** Miejsca podpisane na mapie i ich identyfikatory w swiat.json. */
 const MAP_PLACES = {
   cabinet: 'miejsce-szafa',
@@ -617,10 +884,13 @@ const MAP_PLACES = {
   well: 'miejsce-dane',
   inn: 'miejsce-gospoda',
   shop: 'miejsce-sklep',
+  workshop: 'miejsce-pracownia',
+  farm: 'budynek-C',
   mill: 'miejsce-mlyn',
   echo: 'miejsce-dom_echo',
   pier: 'miejsce-pomost',
   bakery: 'budynek-A',
+  island: 'miejsce-wyspa',
 } as const satisfies Partial<Record<PlaceId, string>>;
 
 function placesOf({ miejsca, budynki }: VillageWorld): MapPlaces {

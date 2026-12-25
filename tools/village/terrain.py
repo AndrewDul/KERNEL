@@ -194,7 +194,8 @@ if __name__ == '__main__':
     work.mkdir(parents=True, exist_ok=True)
     x, z, h, ds, lake, pads = build()
     splat, dp, forest, stream, lakef = materials(h)
-    np.savez(work / 'teren.npz', height=h, splat=(splat * 255 + .5).astype('u1'), path=dp, forest=forest,
+    # Płaskie place pod rozbudowanymi domami dokłada expand.py i on zapisuje teren.npz.
+    np.savez(work / 'teren_baza.npz', height=h, splat=(splat * 255 + .5).astype('u1'), path=dp, forest=forest,
              stream=stream.astype('f4'), lake=lakef, pads=np.array([pads[k] for k in BUILDINGS], 'f4'), keys=np.array(list(BUILDINGS)))
     print({k: round(v, 2) for k, v in pads.items()}, h.min(), h.max())
     tones = np.array([[96, 130, 44], [140, 150, 70], [170, 135, 95], [80, 62, 44], [215, 190, 150], [110, 76, 46], [90, 66, 46], [180, 172, 155]])

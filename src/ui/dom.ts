@@ -43,6 +43,13 @@ export function translate(element: HTMLElement, render: () => void): void {
 }
 
 /** Wpisuje tekst i odświeża go po zmianie języka, dopóki element jest na stronie. */
+/** Chowa albo pokazuje element. Bez zmiany nie dotyka strony, bo każdy zapis liczy style od nowa. */
+export function setHidden(element: HTMLElement, isHidden: boolean): void {
+  if (element.hidden !== isHidden) {
+    element.hidden = isHidden;
+  }
+}
+
 export function setText<Target extends HTMLElement>(
   element: Target,
   key: TextKey,

@@ -3,7 +3,7 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import type { Scene } from '@babylonjs/core/scene.js';
-import type { Atmosphere } from './atmosphere.js';
+import { CAVE_AREAS, type Atmosphere } from './atmosphere.js';
 import type { Quality } from './quality.js';
 import { floorHalfDepth, type ViewArea } from './view.js';
 
@@ -17,8 +17,8 @@ attribute vec4 color;      // cztery liczby losowe
 uniform mat4 viewProjection;
 uniform vec3 focus;
 uniform vec4 extent;       // połowa szerokości i głębokości obszaru, rozmiar piksela, czas
-uniform vec4 caveAreas[6];
-uniform vec4 caveOpen;
+uniform vec4 caveAreas[${String(CAVE_AREAS)}];
+uniform vec4 caveOpen[2];
 uniform sampler2D surfaceMap;
 varying vec2 vPoint;
 varying float vFade;
@@ -35,8 +35,8 @@ vec2 wrapped(vec2 seed){
 }
 
 bool overOpenCave(vec2 p){
-  for (int i = 0; i < 6; i++) {
-    float open = i < 2 ? caveOpen.x : (i < 4 ? caveOpen.y : caveOpen.z);
+  for (int i = 0; i < ${String(CAVE_AREAS)}; i++) {
+    float open = i < 4 ? caveOpen[0][i] : caveOpen[1][i - 4];
     vec4 area = caveAreas[i];
     if (open > 0.01 && all(greaterThan(p, area.xy - 0.2)) && all(lessThan(p, area.zw + 0.2))) {
       return true;
@@ -46,7 +46,7 @@ bool overOpenCave(vec2 p){
 }
 
 bool inCave(vec2 p){
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < ${String(CAVE_AREAS)}; i++) {
     vec4 area = caveAreas[i];
     if (all(greaterThan(p, area.xy - 0.2)) && all(lessThan(p, area.zw + 0.2))) {
       return true;

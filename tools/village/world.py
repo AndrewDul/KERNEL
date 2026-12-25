@@ -23,7 +23,8 @@ from terrain import CELL, footprint, garden_beds
 
 class Ground:
     def __init__(self, work):
-        self.data = np.load(work / 'teren.npz')
+        base = work / 'teren_baza.npz'
+        self.data = np.load(base if base.exists() else work / 'teren.npz')
         self.h = self.data['height']
 
     def y(self, x, z):
@@ -58,15 +59,25 @@ class Collisions:
             self.floors.append(dict(f, x=x + dx, z=z + dz, y=f['y'] + y, yaw=f.get('yaw', 0) + yaw))
 
 
+#: Dawne bryły domów, według których rozlosowano rośliny. Nowe obrysy wstawia expand.py.
+BASE = Path(__file__).resolve().parent / 'uklad_bazowy'
+
+
 def buildings(work, ground, hits):
+    return house_plans(work / 'modele', BUILDINGS, lambda key, x, z: float(ground.y(x, z)), hits, BASE)
+
+
+def house_plans(folder, chosen, level, hits, base=None):
     out = []
-    for key, b in BUILDINGS.items():
-        file = work / 'modele' / f'dom_{key}.json'
+    for key, b in chosen.items():
+        file = folder / f'dom_{key}.json'
+        if base is not None and (base / file.name).exists():
+            file = base / file.name
         if not file.exists():
             continue
         m = json.loads(file.read_text('utf8'))
         x, z = (float(v) for v in world(b['srodek']))
-        y = float(ground.y(x, z))
+        y = float(level(key, x, z))
         yaw = FRONT_YAW[b['front']]
         hits.add(m, x, y, z, yaw)
         c = [turn(m['interior'][i], m['interior'][k], yaw) for i in (0, 2) for k in (1, 3)]
@@ -79,7 +90,9 @@ def buildings(work, ground, hits):
                 doors.append(dict(x=at[0], z=at[2]))
             spots.append(dict({k: v for k, v in a.items() if k not in ('at', 'yaw')}, at=at, yaw=round((a['yaw'] + yaw) % 360, 1)))
         w, d = b['rozmiar']
-        out.append(dict(id=f'budynek-{key}', model=f'dom_{key}', sector=sector(x, z), x=x, y=round(y, 3), z=z, yaw=yaw, radius=round(float(np.hypot(w, d)) / 2 + 1, 2),
+        # Kadr obejmuje całą bryłę, a ta bywa większa niż prostokąt z planu i nie leży na jego środku.
+        far = max(np.hypot(p, q) for p in m['body'][::2] for q in m['body'][1::2]) if base is None else 0
+        out.append(dict(id=f'budynek-{key}', model=f'dom_{key}', sector=sector(x, z), x=x, y=round(y, 3), z=z, yaw=yaw, radius=round(max(float(np.hypot(w, d)) / 2, float(far)) + 1, 2),
                         height=9, interior=[round(v, 3) for v in area], floor=round(y + m['floor'], 3), doors=doors, points=spots))
     return out
 
@@ -665,6 +678,8 @@ def main(work, out):
     print('przedmioty', count, 'kępy', tufts, 'MB', round(total / 1e6, 2))
     (work / 'kolizje.json').write_text(json.dumps(dict(floors=hits.floors, solids=hits.solids, circles=hits.circles)), 'utf8')
     (out / 'swiat.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), 'utf8')
+    import expand
+    expand.main(work, out)
     publish(work, out)
     print('budynki', len(data['budynki']), 'bryły', len(hits.solids), 'podłogi', len(hits.floors))
 

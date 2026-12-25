@@ -2,6 +2,10 @@ import './style.css';
 import './ui/hud.css';
 import './ui/holoPane.css';
 import './ui/kernel.css';
+import './ui/bag.css';
+import './ui/work.css';
+import './ui/village.css';
+import './ui/arcade.css';
 import { startEngine } from './engine.js';
 import type { Game } from './game/game.js';
 import {
@@ -64,6 +68,13 @@ async function start(): Promise<void> {
   if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('postacie')) {
     const { openCharacterViewer } = await import('./dev/characterViewer.js');
     await openCharacterViewer(canvas);
+    overlay.hidden = true;
+    root.hidden = true;
+    return;
+  }
+  if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('odzysk')) {
+    const { openSalvageViewer } = await import('./dev/salvageViewer.js');
+    await openSalvageViewer(canvas);
     overlay.hidden = true;
     root.hidden = true;
     return;
@@ -189,6 +200,9 @@ async function start(): Promise<void> {
     toggleRun: () => game?.toggleRun(),
     dash: () => game?.dash(),
     useBattery: () => game?.useBattery(),
+    useEmp: () => game?.useEmp?.(),
+    switchEmp: () => game?.switchEmp?.(),
+    toggleOwl: () => game?.toggleOwl?.(),
     resetCamera: () => game?.resetCamera(),
     save,
     newGame: () => {

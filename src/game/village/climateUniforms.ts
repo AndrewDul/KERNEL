@@ -13,6 +13,7 @@ export const CLIMATE_UNIFORMS = [
   'vDetail',
   'vFriend',
   'vGuest',
+  'vHull',
   'vSwap',
   'vLeaves',
   ...SKY_UNIFORMS,
@@ -43,6 +44,7 @@ export function bindClimate(effect: Effect, climate: Climate): void {
   effect.setFloat4('vDetail', calm, plants.share, plants.grow, samples);
   effect.setVector3('vFriend', friend);
   effect.setVector3('vGuest', climate.guest);
+  effect.setFloat4('vHull', ...climate.boat);
   // Ten sam wzór powiększenia ma `grown` w trees.py.
   effect.setFloat3(
     'vLeaves',

@@ -17,6 +17,7 @@ import {
   sideTasks,
 } from '../src/game/story/quests.js';
 import { newStory, parseStory, type StoryState } from '../src/game/story/state.js';
+import { createItem } from '../src/game/items/store.js';
 import { Trail } from '../src/game/story/trail.js';
 import { chooseReducedMotion } from '../src/ui/motion.js';
 
@@ -47,20 +48,29 @@ describe('misje', () => {
     expect(goal()).toBe('note');
     expect(currentHint(story)).toBe('hint.frag1');
     story.frag1 = true;
-    expect(goal()).toBe('block');
-    story.carriedBlock = 1;
-    expect(goal()).toBe('plate');
-    story.carriedBlock = null;
-    story.blocksPlaced = [0, 1, 2];
     expect(goal()).toBe('guardian');
-    expect(currentHint(story)).toBe('hint.frag2b');
+    expect(currentHint(story)).toBe('hint.vault');
+    story.arc.vault.isExamined = true;
+    expect(goal()).toBe('bench');
+    expect(currentHint(story)).toBe('hint.vault2');
+    story.arc.vault.isAwake = true;
     story.frag2 = true;
     expect(goal()).toBe('container');
     expect(currentHint(story)).toBe('hint.lock1');
     story.knowsLock = true;
     expect(currentHint(story)).toBe('hint.lock2');
     story.containerOpen = true;
+    // Moduł trzyma rama z dwoma stanowiskami, więc najpierw potrzebny jest Mól i jego nowe nogi.
     expect(goal()).toBe('module');
+    story.arc.triedAlone = true;
+    expect(currentObjective(story)).toMatchObject({ goal: 'mol', key: 'obj.askMolFrame' });
+    story.arc.legs.isAsked = true;
+    expect(currentObjective(story)).toMatchObject({ goal: 'mol', key: 'obj.legs' });
+    story.arc.legs.isDone = true;
+    expect(currentObjective(story)).toMatchObject({ goal: 'mol', key: 'obj.takeMol' });
+    story.arc.mol.isOut = true;
+    expect(goal()).toBe('module');
+    story.arc.mol.isOut = false;
     story.hasModule = true;
     expect(goal()).toBe('mol');
     story.returned = true;
@@ -147,13 +157,12 @@ describe('dziennik misji i plecak', () => {
     Object.assign(story, {
       talkedMol: true,
       frag1: true,
-      blocksPlaced: [0],
       catQuest: true,
       catsHome: ['CAT_01', 'CAT_02'],
       fileFound: true,
     });
     const [escape, cats, file] = quests(story);
-    expect(escape?.tasks.find(({ key }) => key === 'task.blocks')?.progress?.n).toBe(1);
+    expect(escape?.tasks.some(({ key }) => key === 'task.frag1')).toBe(true);
     expect(cats?.tasks[0]?.progress).toEqual({ n: 2, total: 6 });
     expect(file?.tasks.map(({ isDone }) => isDone)).toEqual([true, false]);
     expect([escape, cats, file].some((quest) => quest?.isDone)).toBe(false);
@@ -213,7 +222,6 @@ describe('dziennik misji i plecak', () => {
     Object.assign(story, {
       frag1: true,
       frag2: true,
-      carriedBlock: 0,
       hasModule: true,
       readNotes: true,
       hasCursor: true,
@@ -277,26 +285,42 @@ describe('misja drukarki', () => {
     return [quest?.tasks.find(({ isDone }) => !isDone)?.key, questSpot(story)];
   };
 
-  it('prowadzi od kartek przez stertę do walizki', () => {
+  it('prowadzi od kartek przez wydruki, EMP i tusz do ostatniego schematu', () => {
     const story = newStory();
-    expect(step(story)).toEqual([undefined, undefined]);
+    const { arc } = story;
+    const next = (): string | undefined => step(story)[0];
+    expect(next()).toBeUndefined();
     story.printerQuest = true;
     story.sheetsTaken = [2, 0, 1];
-    expect(step(story)).toEqual(['task.paper', undefined]);
+    expect(next()).toBe('task.paper');
     story.sheetsGiven = true;
-    expect(step(story)).toEqual(['task.printout', undefined]);
-    story.hasMap = true;
-    expect(step(story)).toEqual(['task.heap', 'heap']);
-    story.heapSearched = true;
-    // Walizki, której Pix jeszcze nie widział, mapa nie zdradza.
-    expect(step(story)).toEqual(['task.pendrive', undefined]);
-    story.caseSeen = true;
-    expect(step(story)).toEqual(['task.pendrive', 'suitcase']);
-    story.caseOpen = true;
-    expect(step(story)).toEqual(['task.case', 'suitcase']);
-    story.caseEmptied = true;
-    expect(step(story)).toEqual([undefined, undefined]);
+    arc.spare = 'kept';
+    expect(next()).toBe('task.takeMap');
+    arc.docs = ['mountainMap'];
+    expect(next()).toBe('task.takePlan');
+    arc.docs = ['mountainMap', 'empPlan'];
+    expect(next()).toBe('task.buildEmp');
+    const emp = createItem(story.bin.store, 'emp', { in: 'bag' }, { missing: ['focus'] });
+    story.bin.emp.isFlashed = true;
+    expect(story.bin.store.all[emp]).toBeDefined();
+    arc.shock = 'said';
+    expect(next()).toBe('task.tellPrinter');
+    arc.shock = 'told';
+    arc.spare = 'stuck';
+    expect(next()).toBe('task.ink');
+    arc.ink.isTaken = true;
+    expect(next()).toBe('task.giveInk');
+    arc.ink.isGiven = true;
+    expect(next()).toBe('task.takeFocus');
+    arc.docs = ['mountainMap', 'empPlan', 'focusPlan'];
     expect(quests(story).find(({ id }) => id === 'printer')?.isDone).toBe(true);
+  });
+
+  it('mapa gór nie stawia żadnego znacznika w Koszu', () => {
+    const story = newStory();
+    Object.assign(story, { printerQuest: true, sheetsGiven: true });
+    story.arc.docs = ['mountainMap'];
+    expect(questSpot(story)).toBeUndefined();
   });
 
   it('przedmioty misji są oznaczone i nie zajmują miejsca w plecaku', () => {

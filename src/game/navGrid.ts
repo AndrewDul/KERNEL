@@ -15,6 +15,8 @@ export interface NavGridOptions {
   sizeZ: number;
   /** Bok komórki w metrach. */
   cell: number;
+  /** Miejsca, z których wycięto ściany i hałdy mapy, więc tam nic nie blokuje. */
+  isCut?: (x: number, z: number) => boolean;
 }
 
 export interface NavGridInput {
@@ -196,7 +198,7 @@ export class NavGrid {
   }
 
   #markSolid(triangles: Float32Array, blocked: Uint8Array): void {
-    const { minX, minZ, cell } = this.#options;
+    const { minX, minZ, cell, isCut } = this.#options;
     // Kilka milionów próbek przy wczytywaniu gry, stąd zmienne lokalne zamiast pól klasy.
     const heights = this.#height;
     const columns = this.#columns;
@@ -229,6 +231,9 @@ export class NavGrid {
           const row = Math.floor((az + v * (bz - az) + w * (cz - az) - minZ) / cell);
           const index = row * columns + column;
           if (column < 0 || column >= columns || row < 0 || row >= rows || blocked[index] === 1) {
+            continue;
+          }
+          if (isCut?.(minX + (column + 0.5) * cell, minZ + (row + 0.5) * cell) === true) {
             continue;
           }
           const above = ay + v * (by - ay) + w * (cy - ay) - (heights[index] ?? Number.NaN);

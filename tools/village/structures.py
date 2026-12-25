@@ -196,6 +196,9 @@ def boat(level):
         for t in np.linspace(-.8, .72, (9, 9, 4)[level]):
             s = np.linspace(.0, .97, 8)
             m.tube(hull_point(np.full(8, t), s, sign, .05), .026, WOOD, 6, tint=(.78, .64, .5))
+    # Dno między burtami. Bez niego przez szpary w podłodze widać wodę.
+    for inset, down in ((0., True), (.035, False)):
+        m.grid(np.array([hull_point(T, np.zeros(len(T)), -1, inset), hull_point(T, np.zeros(len(T)), 1, inset)]), WOOD, (.72, .6, .48), flip=down)
     # Pawęż.
     s = np.linspace(0, 1, 8)
     ta = np.full(8, -1.)

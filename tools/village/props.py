@@ -394,8 +394,186 @@ def bale(level):
     return m
 
 
+def coop(level):
+    """Kurnik z obudowy starego komputera: grzęda, wejście z rampą i dioda nad drzwiami. Wejście po stronie +Z."""
+    m = Model('kurnik', level)
+    side = lin(.5, .13, .07)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.box((sx * .78, .28, sz * .55), (.12, .7, .12), WOOD, .014, tint=GREY)
+    m.box((0, .56, 0), (1.8, .08, 1.34), WOOD, .012, tint=GREY)
+    m.box((0, 1.04, -.6), (1.7, .9, .06), WOOD, .01, tint=(1.0, .5, .38), grain=0)
+    for s in (-1, 1):
+        m.box((s * .84, 1.04, 0), (.06, .9, 1.24), WOOD, .01, tint=(1.0, .5, .38), grain=2)
+        plates(m, [(s * .875, 1.1, .1)], (0, 0, -s), (0, 1, 0), (s, 0, 0), .8, .5, .012, 'server', crop=(.03, .02, .97, .7), flat=level == 2)
+        m.box((s * .56, 1.04, .6), (.54, .9, .06), WOOD, .01, tint=(1.0, .5, .38), grain=1)
+    m.box((0, 1.36, .6), (.62, .26, .06), WOOD, .01, tint=(1.0, .5, .38), grain=0)
+    m.box((0, .92, .3), (.6, .62, .5), PLASTIC, .01, tint=(.05, .05, .055))
+    m.box((0, 1.27, .64), (.12, .05, .03), GLOW, .01, tint=np.array(AMBER) * .8)
+    for s in (-1, 1):
+        m.box((0, 1.72, s * .38), (2.06, .06, .96), WOOD, .012, a=(s * 32, 0, 0), tint=(.72, .62, .55), grain=0)
+        plates(m, [(0, 1.765, s * .4)], (1, 0, 0), (0, np.sin(np.radians(32)), -s * np.cos(np.radians(32))), (0, np.cos(np.radians(32)), s * np.sin(np.radians(32))), 1.7, .62, .02, 'server', crop=(.03, .02, .97, .98), flat=True)
+    m.box((0, .3, 1.04), (.44, .04, 1.0), WOOD, .008, a=(31, 0, 0), tint=GREY, grain=2)
+    if level < 2:
+        for k in range(5):
+            t = -.36 + k * .18
+            m.box((0, .33 - t * np.sin(np.radians(31)), 1.04 + t * np.cos(np.radians(31))), (.42, .03, .035), WOOD, .006, a=(31, 0, 0), tint=(1.1, .9, .7))
+    m.solid((0, .8, 0), (1.9, 1.6, 1.4), tag='prop')
+    m.solid((0, .3, 1.05), (.5, .5, .9), tag='prop')
+    m.data.update(height=2.2)
+    return m
+
+
+def kennel(level):
+    """Buda z poszycia szafy serwerowej. Wejście po stronie +Z."""
+    m = Model('buda', level)
+    tone = lin(.05, .15, .19)
+    m.box((0, .06, 0), (1.34, .12, 1.6), WOOD, .014, tint=GREY)
+    m.box((0, .62, -.72), (1.2, 1.0, .07), WOOD, .01, tint=(.55, .8, .86), grain=0)
+    for s in (-1, 1):
+        m.box((s * .6, .62, 0), (.07, 1.0, 1.44), WOOD, .01, tint=(.55, .8, .86), grain=2)
+        plates(m, [(s * .64, .64, 0)], (0, 0, -s), (0, 1, 0), (s, 0, 0), 1.1, .6, .012, 'server', crop=(.03, .02, .97, .8), flat=level == 2)
+        m.box((s * .47, .56, .72), (.27, .88, .07), WOOD, .01, tint=(.55, .8, .86), grain=1)
+        m.box((s * .38, 1.32, 0), (.96, .07, 1.78), WOOD, .012, a=(0, 0, -s * 34), tint=(.72, .5, .4), grain=2)
+    m.box((0, 1.12, .72), (1.2, .26, .07), WOOD, .01, tint=(.55, .8, .86), grain=0)
+    m.sheet([(-.56, 1.24), (.56, 1.24), (0, 1.62)], .07, WOOD, tint=(.55, .8, .86))
+    m.box((0, .56, -.1), (.62, .8, 1.1), PLASTIC, .01, tint=(.045, .045, .05))
+    # Tabliczka z kością i miska.
+    m.box((0, 1.16, .765), (.36, .09, .02), METAL, .02, tint=BRASS)
+    for s in (-1, 1):
+        for q in (-1, 1):
+            m.tube([(s * .18, 1.16 + q * .045, .755), (s * .18, 1.16 + q * .045, .775)], .05, METAL, 10, tint=BRASS)
+    with m.at((.95, 0, .95)):
+        m.lathe([(0, .02), (.17, 0), (.21, .02), (.18, .13), (.155, .13), (.15, .05), (0, .05)], METAL, 18, tint=lin(.4, .41, .42))
+    m.solid((0, .6, 0), (1.4, 1.3, 1.7), tag='prop')
+    m.data.update(height=1.7)
+    return m
+
+
+def trough(level):
+    """Poidło z przeciętej obudowy zbiornika, z zaworem na końcu."""
+    m = Model('poidlo', level)
+    for x in (-.7, .7):
+        m.box((x, .16, 0), (.1, .34, .62), WOOD, .012, tint=GREY)
+    m.box((0, .34, 0), (1.9, .06, .56), METAL, .012, tint=lin(.3, .32, .34))
+    for s in (-1, 1):
+        m.box((0, .52, s * .29), (1.9, .36, .05), METAL, .012, tint=lin(.3, .32, .34))
+        m.box((s * .94, .52, 0), (.05, .36, .6), METAL, .012, tint=lin(.3, .32, .34))
+        m.box((0, .7, s * .3), (1.98, .05, .09), METAL, .014, tint=BRASS)
+    m.box((0, .6, 0), (1.84, .02, .54), CHROME, .002, tint=(.25, .5, .62))
+    m.tube([(.86, .1, -.42), (.86, .95, -.42), (.86, 1.02, -.3), (.86, .9, -.12)], .028, METAL, 9, tint=COPPER, spline=14)
+    m.solid((0, .4, 0), (2, .9, .7), tag='prop')
+    return m
+
+
+def perch(level):
+    """Przęsło z płaską górną listwą. Kogut chwyta ją stopami."""
+    m = Model('plot_listwa', level)
+    for x in (-1, 1):
+        fence_post(m, x, .98, .12)
+    for y, h in ((.36, .09), (.66, .09)):
+        m.box((0, y, 0), (2.0, h, .045), WOOD, .008, tint=GREY, wobble=.004)
+    m.box((0, .97, 0), (1.92, .06, .09), WOOD, .014, tint=(1.05, .95, .84))
+    m.solid((0, .5, 0), (2.1, 1, .16), tag='fence')
+    return m
+
+
+def lookout(level):
+    """Podest widokowy z drabiną po stronie +Z. Pomost leży 2,2 m nad ziemią, a drabina wystaje ponad niego."""
+    m = Model('podest', level)
+    top = 2.2
+    for x in (-1.05, 1.05):
+        for z in (-1.05, 1.05):
+            m.box((x, 1.2 if z < 0 else 1.0, z), (.15, 3.1 if z < 0 else 2.7, .15), WOOD, .016, tint=GREY, grain=1)
+    for k in range(9 if level < 2 else 4):
+        n = 9 if level < 2 else 4
+        m.box((0, top - .03, -1.1 + (k + .5) * 2.2 / n), (2.3, .06, 2.2 / n - .02), WOOD, .008, tint=OAKY_, grain=0)
+    for z in (-1.05, 1.05):
+        m.box((0, top - .14, z), (2.24, .16, .09), WOOD, .01, tint=GREY)
+    for a, b in (((-1.05, .3, -1.05), (1.05, 1.9, -1.05)), ((-1.05, 1.9, -1.05), (-1.05, .3, 1.05)), ((1.05, .3, -1.05), (1.05, 1.9, 1.05))):
+        m.beam(a, b, .07, .05, WOOD, .008, tint=GREY)
+    # Barierka z trzech stron. Od strony drabiny jest przejście.
+    for y in (.5, .92):
+        m.box((0, top + y - .2, -1.05), (2.2, .08, .05), WOOD, .01, tint=GREY)
+        for s in (-1, 1):
+            m.box((s * 1.05, top + y - .2, -.05), (.05, .08, 2.0), WOOD, .01, tint=GREY)
+    for s in (-1, 1):
+        m.box((s * 1.05, top + .35, .95), (.1, .75, .1), WOOD, .012, tint=GREY, grain=1)
+        m.tube([(s * .3, -.1, 1.36), (s * .3, top + .85, 1.2)], .042, WOOD, 9, tint=OAKY_)
+    for k in range(8):
+        y = .28 * (k + 1)
+        z = 1.36 - .16 * (y + .1) / (top + .95)
+        m.tube([(-.33, y, z), (.33, y, z)], .034, WOOD, 8, tint=OAKY_)
+    if level < 2:
+        with m.at((0, top + .55, -1.0), (0, 0, 0)):
+            m.box((0, .02, 0), (.42, .04, .2), METAL, .008, a=(-24, 0, 0), tint=BRASS)
+            m.box((0, .045, 0), (.36, .01, .15), GLOW, 0, a=(-24, 0, 0), tint=np.array(TEAL) * .5)
+    m.solid((0, 1, 0), (2.3, 2, 2.3), tag='prop')
+    m.solid((0, .8, 1.32), (.8, 1.6, .2), tag='prop')
+    m.data.update(height=3.2)
+    return m
+
+
+def palm(variant):
+    """Palma z pnia splecionego z kabli i liści z taśm. Pień wygina się w stronę +X."""
+    def build(level):
+        m = Model(f'palma_{variant}', level)
+        r = np.random.default_rng(71 + variant)
+        h, lean = ((6.4, 1.5), (5.2, 1.0))[variant]
+        q = np.linspace(0, 1, 9)
+        path = np.stack([lean * q ** 1.8, h * q - .1, .25 * np.sin(q * 3)], -1)
+        thick = .27 - .12 * q + .12 * np.exp(-q * 14)
+        digital.braid(m, path, thick, [digital.CABLES[k] for k in ('brown', 'amber', 'brown', 'copper', 'brown')], 3.2, None, 6)
+        m.tube(path, thick * .72, PLASTIC, 7, tint=digital.CABLES['brown'], cap=False)
+        if level < 2:
+            # Opaski po dawnych liściach.
+            for k in np.linspace(.1, .95, 11):
+                c = np.array([np.interp(k, q, path[:, i]) for i in range(3)])
+                w = float(np.interp(k, q, thick)) * 1.06
+                m.tube([c, c + [0, .05, 0]], w, METAL, 10, tint=COPPER)
+        top = path[-1]
+        n = (15, 12, 9)[level]
+        for k in range(n):
+            a = k * 2.39996 + r.uniform(-.15, .15)
+            rise = (1.15, .62, .12)[k % 3] + r.uniform(-.08, .08)
+            L = r.uniform(2.5, 3.1) * (1, .92)[variant]
+            s = np.linspace(0, 1, (12, 8, 5)[level])
+            out, up = L * (s - .12 * s ** 2), L * (rise * s - (.72 + rise * .55) * s ** 2)
+            d, side = np.array([np.cos(a), 0, np.sin(a)]), np.array([-np.sin(a), 0, np.cos(a)])
+            spine = top + d * out[:, None] + np.array([0, 1, 0]) * up[:, None]
+            tone = digital.lin(*(np.array([.05, .26, .05]) * r.uniform(.8, 1.35) + [.03 * (k % 3 == 2), 0, 0]))
+            m.tube(spine, np.linspace(.035, .01, len(s)), PLASTIC, 5, tint=digital.CABLES['copper'], cap=False)
+            wide = .5 * np.sin(np.pi * np.clip(s * .92 + .08, 0, 1)) ** .7
+            if level == 2:
+                for sign in (-1, 1):
+                    edge = spine + side * (sign * wide)[:, None] - np.array([0, .16, 0])
+                    for flip in (False, True):
+                        m.grid(np.array([spine, edge]), PLASTIC, tone, flip=flip)
+                continue
+            leaflets = (26, 15)[level]
+            for t in np.linspace(.1, .99, leaflets):
+                c = np.array([np.interp(t, s, spine[:, i]) for i in range(3)])
+                b = np.array([np.interp(min(1, t + .035), s, spine[:, i]) for i in range(3)])
+                w = float(np.interp(t, s, wide)) + .08
+                for sign in (-1, 1):
+                    tip = c + side * sign * w + d * w * .55 - np.array([0, w * .42, 0])
+                    mid = (c + b) / 2 + (tip - c) * .55 + np.array([0, .03, 0])
+                    strip = np.array([[c, mid - d * .035, tip], [b, mid + d * .035, tip + d * .012]])
+                    for flip in (False, True):
+                        m.grid(strip, PLASTIC, tone * (1.0 + .12 * (sign > 0)), flip=flip)
+        for k in range(4):
+            a = k * 1.7 + variant
+            with m.at(top + np.array([np.cos(a) * .24, -.2 - .06 * (k % 2), np.sin(a) * .24])):
+                m.lathe([(0, -.15), (.1, -.11), (.14, 0), (.1, .11), (0, .15)], FABRIC, (10, 7, 5)[level], tint=(.52, .36, .24))
+        m.solid((.02, 1, 0), (.5, 2.2, .5), tag='prop')
+        m.data.update(height=h + 1.4, radius=3.4)
+        return m
+    return build
+
+
+OAKY_ = (1.02, .82, .62)
 MODELS = dict(plot_zerdzie=rails, plot_sztachety=pickets, plot_niski=lambda level: pickets(level, True), murek=wall_stones, furtka=gate, ul=hive, donica=pot, beczka=barrel,
-              drewno=firewood, kosz=basket, latarnia=lamp_post, slup=pole, gniazdo=nest, tyczki=tripod, pompa=pump, deski=oar_rack, pranie=laundry, kursor=cursor, bela=bale)
+              drewno=firewood, kosz=basket, latarnia=lamp_post, slup=pole, gniazdo=nest, tyczki=tripod, pompa=pump, deski=oar_rack, pranie=laundry, kursor=cursor, bela=bale, kurnik=coop, buda=kennel, poidlo=trough, plot_listwa=perch, podest=lookout, palma_0=palm(0), palma_1=palm(1))
 
 if __name__ == '__main__':
     from structures import export

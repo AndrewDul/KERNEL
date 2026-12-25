@@ -36,12 +36,18 @@ export class MedusaHunter {
 
   /**
    * `distance` to odległość widocznego Pixa albo undefined, gdy coś go zasłania. Wykryć go
-   * może tylko jednostka, która skanuje. Zwraca true w chwili strzału.
+   * może tylko jednostka, która skanuje. `reach` powiększa zasięg namierzania w pościgu.
+   * Zwraca true w chwili strzału.
    */
-  update(dt: number, distance: number | undefined, isScanning: boolean): boolean {
-    const { detectRange, escapeRange, aimTime, reloadTime, loseTime } = this.#config;
+  update(
+    dt: number,
+    distance: number | undefined,
+    isScanning: boolean,
+    reach: number = this.#config.detectRange,
+  ): boolean {
+    const { escapeRange, aimTime, reloadTime, loseTime } = this.#config;
     if (!this.#isLocked) {
-      if (isScanning && distance !== undefined && distance <= detectRange) {
+      if (isScanning && distance !== undefined && distance <= reach) {
         this.#isLocked = true;
         this.#unseen = 0;
         this.#load(aimTime);
@@ -61,6 +67,13 @@ export class MedusaHunter {
     }
     this.#load(reloadTime);
     return true;
+  }
+
+  /** Ogłuszenie gasi celownik razem z rozpoczętym ładowaniem. */
+  reset(): void {
+    this.#isLocked = false;
+    this.#untilShot = 0;
+    this.#unseen = 0;
   }
 
   #load(seconds: number): void {

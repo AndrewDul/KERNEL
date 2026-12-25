@@ -13,11 +13,14 @@ import numpy as np
 from scipy.ndimage import distance_transform_edt
 
 import pack
-from plan import HALF, WATER, WORLD
+from plan import HALF, SECTOR, WATER, WORLD
+import island
 from terrain import CELL
 
 STEP = .1
-SIZE = int(2 * HALF / STEP)
+#: Cztery sektory na bok: wieś 3 × 3 i jezioro z wyspą dalej na wschód i południe.
+SECTORS = 4
+SIZE = int(SECTORS * SECTOR / STEP)
 #: Wysokość ciała, z którą zderzają się bryły nad podłogą.
 BODY = (.28, 2.05)
 
@@ -71,6 +74,10 @@ def build(work):
         x, z = np.meshgrid((np.arange(x0, x1) + .5) * STEP - HALF - c['x'], (np.arange(z0, z1) + .5) * STEP - HALF - c['z'])
         # Kamień pod mostem nie zagradza przejścia po deskach.
         solid[z0:z1, x0:x1] |= (x * x + z * z <= c['r'] ** 2) & (floor[z0:z1, x0:x1] < c['top'])
+    # Poza dawnym planem wsi chodzi się tylko po wyspie. Reszta lądu to krajobraz.
+    a = (np.arange(SIZE) + .5) * STEP - HALF
+    x, z = np.meshgrid(a, a)
+    solid |= ((x > HALF - .8) | (z > HALF - .8)) & (island.inside(x, z) < -.2)
     m = 8
     solid[:m] = solid[-m:] = True
     solid[:, :m] = solid[:, -m:] = True
@@ -89,10 +96,10 @@ def build(work):
 if __name__ == '__main__':
     work, out = Path(sys.argv[1]), Path(sys.argv[2])
     floor, clear, solid = build(work)
-    n = SIZE // 3
+    n = SIZE // SECTORS
     total = 0
-    for r in range(3):
-        for c in range(3):
+    for r in range(SECTORS):
+        for c in range(SECTORS):
             s = slice(r * n, (r + 1) * n), slice(c * n, (c + 1) * n)
             total += pack.save(out / 'sektory' / f'ruch_{c}_{r}.dat', dict(id=f'{c}_{r}', x=c * 64 - 96, z=r * 64 - 96, step=STEP), dict(
                 floor=np.round(floor[s] * 500).astype('<i2'), clearance=np.round(np.minimum(clear[s], 2.55) * 100).astype('u1')))

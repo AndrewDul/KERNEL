@@ -7,7 +7,7 @@ describe('rzut mapy', () => {
   it.each(Object.values(MAP_SHEETS))(
     'środek kadru leży nad środkiem mapy $title',
     (sheet) => {
-      expect(toMap(sheet, 0, sheet.focusY, 0)).toEqual({ x: 0.5, y: 0.5 });
+      expect(toMap(sheet, sheet.middle, sheet.focusY, sheet.middle)).toEqual({ x: 0.5, y: 0.5 });
     },
   );
 

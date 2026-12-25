@@ -12,6 +12,7 @@ import type { TheBinModels } from '../theBinModels.js';
 import { isNearFrame, type ViewArea } from '../view.js';
 import { DeviceBody, DeviceSource } from './deviceModel.js';
 import { DeviceScreen, hasScreen } from './deviceScreen.js';
+import { PrinterPaper } from './printerPaper.js';
 import {
   DEVICES,
   DEVICE_SHAPES,
@@ -53,6 +54,10 @@ class Device {
   /** Rozmowa w oknie dialogu trwa tyle, ile czyta gracz. */
   isTalking = false;
   #pressedAt = -Infinity;
+  /** Papier drukarki: rysunek, zapasowy arkusz i lampka tuszu. */
+  readonly paper: PrinterPaper | undefined;
+  /** Chwila klipu Feed, w której papier utknął. Undefined oznacza pusty wylot. */
+  heldAt: number | undefined;
 
   constructor(
     config: DeviceConfig,
@@ -62,6 +67,7 @@ class Device {
     pointOf: (name: string) => Vector3,
     scene: Scene,
     heaps: ChipHeaps,
+    atmosphere: AtmosphereSource,
   ) {
     this.config = config;
     this.#desk = desk;
@@ -75,6 +81,15 @@ class Device {
       material.emissiveColor = Color3.White();
       material.emissiveIntensity = 1.15;
     }
+    if (config.model === 'NPC_Printer') {
+      const material = this.body.material('Paper');
+      this.paper = new PrinterPaper(
+        this.body.node,
+        { meshes: this.body.meshes.filter((mesh) => (mesh.material as unknown) === material), material },
+        scene,
+        atmosphere,
+      );
+    }
     if (config.model === 'Vending') {
       const amount = VENDING_BITS[config.id as VendingId];
       this.#tray = {
@@ -86,7 +101,11 @@ class Device {
   }
 
   get meshes(): readonly AbstractMesh[] {
-    return [...this.body.meshes, ...(this.#tray?.layers ?? []).flatMap(({ meshes }) => meshes)];
+    return [
+      ...this.body.meshes,
+      ...(this.paper?.meshes ?? []),
+      ...(this.#tray?.layers ?? []).flatMap(({ meshes }) => meshes),
+    ];
   }
 
   talk(now: number): void {
@@ -138,8 +157,9 @@ class Device {
     body.pose('Wake', now - this.#enteredAt);
     const print = this.#desk.printing(now);
     body.pose('Tear', 0);
+    body.part('Sheet').setEnabled(print !== undefined || this.heldAt !== undefined);
     if (print === undefined) {
-      body.pose('Feed', 0);
+      body.pose('Feed', this.heldAt ?? 0);
       body.pose('Talk', talk % 1.2);
     } else if (print.phase === 'cut') {
       body.pose('Feed', DEVICE_TIMES.feed);
@@ -243,6 +263,7 @@ export class Devices {
           (name) => sourceOf(config.model).point(name),
           scene,
           heaps,
+          atmosphere,
         );
         return [config.id, device];
       }),
@@ -253,6 +274,20 @@ export class Devices {
 
   get time(): number {
     return this.#time;
+  }
+
+  /** Papier drukarki NPC. */
+  get paper(): PrinterPaper {
+    const { paper } = this.#find('NPC_PRINTER');
+    if (paper === undefined) {
+      throw new Error('Drukarka nie ma papieru.');
+    }
+    return paper;
+  }
+
+  /** Zatrzymuje papier w mechanizmie w podanej chwili klipu Feed. */
+  holdPaper(at: number | undefined): void {
+    this.#find('NPC_PRINTER').heldAt = at;
   }
 
   /** Wysokość podłogi pod urządzeniem. */
@@ -278,6 +313,7 @@ export class Devices {
   }
 
   update(time: number, view: ViewArea, pixelsHigh: number, pix: Vec2): void {
+    this.paper.update(Math.min(0.1, Math.max(0, time - this.#time)));
     this.#time = time;
     this.#desk.update(time);
     for (const device of this.#devices.values()) {
