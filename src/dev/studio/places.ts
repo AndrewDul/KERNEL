@@ -8,7 +8,7 @@ export interface Place extends Vec2 {
 }
 
 export const PLACES: readonly Place[] = [
-  { id: 'A', label: 'A Przybycie, Pix i Mól', x: -73, z: 53.6 },
+  { id: 'A', label: 'A Przybycie, Pix i Patch', x: -73, z: 53.6 },
   { id: 'B', label: 'B Młyn i most', x: 34, z: -9 },
   { id: 'C', label: 'C Sad', x: -78, z: -66 },
   { id: 'D', label: 'D Gęsty las', x: -24, z: -88 },

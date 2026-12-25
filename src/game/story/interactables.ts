@@ -40,7 +40,7 @@ export interface StoryActions {
   run: (action: Action) => void;
 }
 
-/** Odległość, z której Pix rozmawia z Mólem. Rośnie razem z obiema postaciami. */
+/** Odległość, z której Pix rozmawia z Patchem. Rośnie razem z obiema postaciami. */
 const TALK_DISTANCE = (1.15 * (GAME_SCALE.pix + GAME_SCALE.mol)) / 2;
 /** Zasięgi przycisków akcji rosną razem z Pixem, bo to on podchodzi i sięga. */
 const REACH = GAME_SCALE.pix;

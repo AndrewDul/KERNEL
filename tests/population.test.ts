@@ -275,7 +275,7 @@ describe('koty', () => {
   });
 });
 
-describe('Mól', () => {
+describe('Patch', () => {
   it('odwiedza oba pokoje i nigdy nie opuszcza domu', () => {
     const [room] = home.rooms;
     expect(room).toBeDefined();

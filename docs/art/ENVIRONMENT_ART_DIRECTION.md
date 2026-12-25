@@ -43,7 +43,7 @@ szczegółów, silnej poświaty, kropek kwiatów rozsianych równo po całej ł�
 
 ## Czytelność Pixa
 
-- Nic nie zasłania Pixa, Móla ani pobliskiego mieszkańca: kępy przed nimi zwijają się do zera.
+- Nic nie zasłania Pixa, Patcha ani pobliskiego mieszkańca: kępy przed nimi zwijają się do zera.
 - Dom, który się odsłania, rozbiera się na sześciany od kalenicy w dół. Nie wolno wracać do kropek
   rozsianych po pikselach.
 - Za dachem i pniem widać jasną, niebieską sylwetkę Pixa.

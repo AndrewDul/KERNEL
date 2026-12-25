@@ -13,7 +13,7 @@ export interface HandTool {
 }
 
 /**
- * Miejsce pracy Pixa: stół Móla, otwarty terminal albo podłoga przy krześle. Pix jest po stronie
+ * Miejsce pracy Pixa: stół Patcha, otwarty terminal albo podłoga przy krześle. Pix jest po stronie
  * +Z i patrzy w stronę −Z, a +X to jego prawa ręka. Wszystkie wymiary są w metrach.
  */
 export interface WorkPlace {
@@ -66,7 +66,7 @@ export const CRATE_TOP = 0.392;
 /** Wysokość siedziska ponad zwykłą dla pracy na danej wysokości nad blatem. */
 export const seatRaise = (height: number): number => 0.48 + 0.9 * Math.max(0, Math.min(0.24, height - 0.18));
 
-/** Taboret przy stole Móla podjeżdża na kółkach tam, gdzie pracuje dłoń. */
+/** Taboret przy stole Patcha podjeżdża na kółkach tam, gdzie pracuje dłoń. */
 export function benchPlace(set: BenchSet): WorkPlace {
   const { bench, stool } = set;
   const carriage = stool.find('Carriage');
@@ -120,7 +120,7 @@ export class PropTool implements HandTool {
   }
 }
 
-/** Przestawione na czas pracy narzędzie Móla. Po niej wraca na swoje miejsce. */
+/** Przestawione na czas pracy narzędzie Patcha. Po niej wraca na swoje miejsce. */
 export function movedTool(piece: Furniture, home: () => ItemPose): HandTool {
   return {
     side: 'right',

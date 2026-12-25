@@ -244,7 +244,7 @@ export class ChargeStation {
       if (!isFull && state.batteries > 0) {
         buttons.push({ id: 'use', key: 'charger.use', values: { n: state.batteries }, tone: 'good' });
       } else if (!isFull) {
-        // Po zużyciu wszystkich baterii zostaje wolna sieć Móla, więc zadania nie da się zablokować.
+        // Po zużyciu wszystkich baterii zostaje wolna sieć Patcha, więc zadania nie da się zablokować.
         buttons.push({ id: 'slow', key: 'charger.slow', tone: 'good' });
       }
       const pick = await ui.card.show({

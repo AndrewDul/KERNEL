@@ -15,13 +15,13 @@ export interface Choice {
   values?: TextValues;
 }
 
-/** Mały panel z listą i przyciskami: ładowarka i modyfikacja Móla. */
+/** Mały panel z listą i przyciskami: ładowarka i modyfikacja Patcha. */
 export interface CardView {
   title: string;
   status?: string;
   /** Słupek ładunku od 0 do 100. */
   level?: number;
-  /** Sylwetka Móla: stan jego części według nazwy miejsca. */
+  /** Sylwetka Patcha: stan jego części według nazwy miejsca. */
   marks?: Readonly<Record<string, 'good' | 'bad' | 'off'>>;
   rows: readonly { icon?: string; label: string; value: string; tone: 'good' | 'bad' | 'off' }[];
   note?: string;

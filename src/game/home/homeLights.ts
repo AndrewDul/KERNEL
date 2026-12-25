@@ -3,12 +3,12 @@ import type { Atmosphere } from '../atmosphere.js';
 
 /**
  * Tyle lamp domu liczy shader. Prawdziwe światła punktowe silnika kosztują osobne przejście
- * przez cały materiał i jest ich najwyżej dwa na całą mapę, dlatego lampy domu Móla mają
+ * przez cały materiał i jest ich najwyżej dwa na całą mapę, dlatego lampy domu Patcha mają
  * własny, tani wzór: samo rozproszone światło bez połysku, tylko wewnątrz jaskini C01.
  */
 export const HOME_LIGHTS = 9;
 
-/** Pokoje domu Móla. Poza tym prostokątem lampy domu niczego nie oświetlają. */
+/** Pokoje domu Patcha. Poza tym prostokątem lampy domu niczego nie oświetlają. */
 export const HOME_AREA = { minX: -53.7, minZ: -59.7, maxX: -29.3, maxZ: -49.3 } as const;
 
 /** Lampa domu: miejsce, zasięg w metrach i barwa razem z siłą. */

@@ -14,7 +14,7 @@ import type { CompanionNews, MolCompanion } from '../npc/molCompanion.js';
 import { GAME_SCALE } from '../gameScale.js';
 import type { StoryUi } from './storyUi.js';
 
-/** Z tylu metrów można wydać Mólowi polecenie. */
+/** Z tylu metrów można wydać Patchowi polecenie. */
 const EARSHOT = 11;
 const DOTS = 28;
 const DOT_GAP = 0.7;
@@ -37,7 +37,7 @@ export interface OrdersWorld {
   helpHere: () => boolean;
 }
 
-/** Sześć poleceń Móla jako akcje na jego kafelku, wskazywanie miejsca i narysowana droga. */
+/** Sześć poleceń Patcha jako akcje na jego kafelku, wskazywanie miejsca i narysowana droga. */
 export class MolOrders {
   readonly #world: OrdersWorld;
   readonly #ring: Mesh;

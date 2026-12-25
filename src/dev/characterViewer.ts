@@ -38,7 +38,7 @@ import { DAY_LOOK, DayLight, lookOf } from '../game/village/dayLight.js';
 import { VILLAGE_QUALITY } from '../game/village/villageQuality.js';
 
 const ALL: readonly CharacterId[] = ['echo', 'merchant', 'innkeeper'];
-const NAMES = { echo: 'Echo', merchant: 'Handlarka', innkeeper: 'Karczmarz' } as const;
+const NAMES = { echo: 'Echo', merchant: 'Hex', innkeeper: 'Karczmarz' } as const;
 /** Podglądy map materiału z trybu diagnostycznego silnika. */
 const VIEWS = {
   'Obraz gry': 0,
@@ -500,7 +500,7 @@ function studio(sky: SkyState): void {
 }
 
 /**
- * Mapowanie tonów, w którym zatwierdzono Echo, Szóstkę i Hosta. Wieś ma dziś neutralne, więc bez
+ * Mapowanie tonów, w którym zatwierdzono Echo, Hex i Hosta. Wieś ma dziś neutralne, więc bez
  * tego parametru barwy w podglądzie są takie jak w grze, a nie jak na zdjęciach wzorcowych.
  */
 const APPROVED_TONES = 'aces';

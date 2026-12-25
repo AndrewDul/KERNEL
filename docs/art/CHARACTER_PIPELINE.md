@@ -1,5 +1,8 @@
 # Postacie fabularne: pliki, rig, ruchy i użycie w grze
 
+> **Imiona.** Od 25 grudnia 2026 oficjalne imiona to Patch (nazwa robocza: Mól, pliki `Mol*`) i Hex (nazwa robocza:
+> Szóstka albo Handlarka, pliki `Merchant*`). Starsze rendery, źródła i zlecenia używają nazw roboczych.
+
 Standard wyglądu jest w [CHARACTER_ART_DIRECTION.md](CHARACTER_ART_DIRECTION.md), a zatwierdzone wartości, spis
 plików i studio renderów w [APPROVED_CHARACTER_RENDERING_STANDARD.md](APPROVED_CHARACTER_RENDERING_STANDARD.md).
 
@@ -30,7 +33,7 @@ Potrzebny jest Blender 5.3. W folderze `tools/characters`:
 ./r.sh echo arkusz clips=Echo_Walk   # plansza klatek ruchu
 ```
 
-`bake`, `glb` i `blend` nadpisują pliki. Echo, Szóstka i Host są zatwierdzeni, więc nie uruchamia się ich dla tych
+`bake`, `glb` i `blend` nadpisują pliki. Echo, Hex i Host są zatwierdzeni, więc nie uruchamia się ich dla tych
 postaci bez decyzji reżysera artystycznego. Czy nic się nie zmieniło, sprawdza `node tools/characters/approved.ts`.
 
 Zmienna `KARTA=1` liczy na karcie graficznej, a `SZYBKO=1` rysuje podgląd w EEVEE. Kształt każdej postaci opisuje

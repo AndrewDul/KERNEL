@@ -1,4 +1,4 @@
-"""Stacja ładowania przy warsztacie Móla i rama z modułem w kontenerze RESTORE."""
+"""Stacja ładowania przy warsztacie Patcha i rama z modułem w kontenerze RESTORE."""
 from kit import *
 
 GUARD = (.394, .431, .082)

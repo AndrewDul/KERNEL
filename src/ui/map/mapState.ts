@@ -15,6 +15,10 @@ export interface MapState {
   quest?: (MapPoint & { name: TextKey }) | undefined;
   /** Medusy wykryte przez sowę. `fade` od 1 do 0 to świeżość znacznika. */
   medusas: readonly (MapPoint & { fade?: number })[];
+  /** Znacznik postawiony przez gracza na dużej mapie. */
+  waypoint?: MapPoint | undefined;
+  /** Wysokość podłogi. Dzięki niej znacznik staje dokładnie tam, gdzie kliknął gracz. */
+  floor?: (x: number, z: number) => number;
 }
 
 /** Miejsca podpisane na mapie: najpierw z The Bin, potem ze wsi. */

@@ -15,9 +15,9 @@ from scipy.ndimage import distance_transform_edt, label
 HERE = Path(__file__).resolve().parent
 S = 70
 STEP = .05
-NAMES = dict(G='Gospoda', S='Sklep Szóstki', W='Pracownia')
+NAMES = dict(G='Gospoda', S='Sklep Hex', W='Pracownia')
 #: Promień ciała w ruchu, w metrach. Tacę Host trzyma przed sobą i z boku.
-BODIES = dict(Pix=.64, Mól=.8, Szóstka=.4, Host=.54, Host_z_tacą=.72, Echo=.4)
+BODIES = dict(Pix=.64, Patch=.8, Hex=.4, Host=.54, Host_z_tacą=.72, Echo=.4)
 
 
 def boxes(img, box, value=True):

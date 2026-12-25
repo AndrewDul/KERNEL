@@ -6,7 +6,7 @@ import { newBin, parseBin, type BinState } from '../items/binState.js';
 import { ensureSites, newArc, parseArc, pastArc, type ArcState } from './arc.js';
 import { pastJournal, syncJournal, type JournalId } from './journal.js';
 
-/** Liczba kotów Móla. */
+/** Liczba kotów Patcha. */
 export const CAT_COUNT = 6;
 /** Tyle kartek potrzebuje drukarka. */
 export const SHEET_COUNT = 3;
@@ -22,7 +22,7 @@ export interface StoryState {
   containerOpen: boolean;
   hasModule: boolean;
   returned: boolean;
-  /** Pix i Mól przeszli przez szafę do rozdziału 2. */
+  /** Pix i Patch przeszli przez szafę do rozdziału 2. */
   escaped: boolean;
   catQuest: boolean;
   catsFollow: CatId[];
@@ -32,7 +32,7 @@ export interface StoryState {
   fileFixed: boolean;
   /** Wpisy w dzienniku w kolejności, w jakiej Pix je zapisał. */
   journal: JournalId[];
-  /** Zajrzenie do notatek Móla albo pomyłka przy zamku odblokowuje dokładniejszą podpowiedź. */
+  /** Zajrzenie do notatek Patcha albo pomyłka przy zamku odblokowuje dokładniejszą podpowiedź. */
   knowsLock: boolean;
   readNotes: boolean;
   hasCursor: boolean;
@@ -60,7 +60,7 @@ export interface StoryState {
   /** Pix zabrał z walizki bity, baterię i dysk SSD. */
   caseEmptied: boolean;
   isLampOn: boolean;
-  /** Zgaszone lampy i radio w domu Móla poza lampką na biurku. */
+  /** Zgaszone lampy i radio w domu Patcha poza lampką na biurku. */
   homeLightsOff: string[];
   /** Książka „Symulakry i symulacja” leży w ekwipunku, a nie na regale. */
   hasBook: boolean;
@@ -69,7 +69,7 @@ export interface StoryState {
   /** Wypłaty z automatów i wydruki, które czekają na odbiór albo są już odebrane. */
   devices: DeviceLedger;
   pix: { x: number; z: number; yaw: number } | null;
-  /** Drukarka, gabinet, Strażnik, kontener i Mól. */
+  /** Drukarka, gabinet, Strażnik, kontener i Patch. */
   arc: ArcState;
   /** Odzysk sprzętu, konstrukcje, sowa i EMP. Starszy zapis dostaje pusty stan. */
   bin: BinState;

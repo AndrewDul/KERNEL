@@ -94,7 +94,7 @@ export function* fallDown(
   yield* during(FADE_TIME);
 }
 
-/** Tułów leży i czeka na resztę ciała. `headShare` rośnie do 1, gdy Mól zakłada głowę. */
+/** Tułów leży i czeka na resztę ciała. `headShare` rośnie do 1, gdy Patch zakłada głowę. */
 export function* waitForParts(
   puppet: Puppet,
   parts: PixParts,

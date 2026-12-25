@@ -20,6 +20,8 @@ export interface BoatState {
   /** Kto płynie z Pixem. */
   crew: ('mol' | 'owl')[];
   charge: number;
+  /** Napęd wybrany przez gracza. Bez prądu i tak zostają wiosła. */
+  drive: 'motor' | 'oars';
   upgrades: Upgrade[];
   /** Numery ciężkich rzeczy wyciągniętych już z wody. */
   raised: number[];
@@ -27,7 +29,7 @@ export interface BoatState {
 }
 
 /** Miejsce przy pomoście zna swiat.json. Zera oznaczają, że łódka jeszcze nigdzie nie popłynęła. */
-export const newBoat = (): BoatState => ({ x: 0, z: 0, yaw: 0, mooring: 'pier', isAboard: false, crew: [], charge: 100, upgrades: [], raised: [] });
+export const newBoat = (): BoatState => ({ x: 0, z: 0, yaw: 0, mooring: 'pier', isAboard: false, crew: [], charge: 100, drive: 'motor', upgrades: [], raised: [] });
 
 const number = (value: unknown, low: number, high: number, fallback: number): number =>
   typeof value === 'number' && Number.isFinite(value) ? Math.max(low, Math.min(high, value)) : fallback;
@@ -44,13 +46,18 @@ export function parseBoat(value: unknown): BoatState {
     isAboard: saved['isAboard'] === true && (mooring === 'shore' || mooring === 'none'),
     crew: (['mol', 'owl'] as const).filter((name) => list('crew').includes(name)),
     charge: number(saved['charge'], 0, 100, 100),
+    drive: saved['drive'] === 'oars' ? 'oars' : 'motor',
     upgrades: UPGRADES.filter((name) => list('upgrades').includes(name)),
     raised: [...new Set(list('raised').filter((id): id is number => typeof id === 'number' && id >= 0 && id < 50))],
   };
 }
 
 /** Osiągi wynikają tylko z zamontowanych dodatków. Wartości robocze. */
-export const speedOf = ({ upgrades }: BoatState): number => (upgrades.includes('motor') ? 4.2 : 2.8);
+export const speedOf = ({ upgrades }: BoatState): number => (upgrades.includes('motor') ? 7 : 5);
+/** Czy łódkę napędzają teraz wiosła: z wyboru albo dlatego, że skończył się prąd. */
+export const isRowed = ({ drive, charge }: BoatState): boolean => drive === 'oars' || charge <= 0;
+/** Tempo wioślarza. Patch jest silniejszy od Pixa. */
+export const rowingOf = ({ crew }: BoatState): number => (crew.includes('mol') ? 3.4 : 2.8);
 /** Ile sekund pełnej mocy starcza akumulator. */
 export const rangeOf = ({ upgrades }: BoatState): number => (upgrades.includes('battery') ? 420 : 170);
 export const cargoOf = ({ upgrades }: BoatState): number => (upgrades.includes('chest') ? 10 : 3);

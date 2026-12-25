@@ -20,7 +20,7 @@ interface Joint {
 }
 
 /**
- * Ruch Móla. Jego paczka zawiera szkielet, ale nie ma ani jednego klipu, więc chód
+ * Ruch Patcha. Jego paczka zawiera szkielet, ale nie ma ani jednego klipu, więc chód
  * i odpoczynek powstają tutaj: kołysanie tułowia, wymach ramion, rozglądanie się i kroki
  * postawione na podłodze przez ten sam mechanizm, którego używa Pix.
  */
@@ -99,7 +99,7 @@ export class MolGait {
     this.#poser = new BodyPoser(root, nodes);
   }
 
-  /** `turning` to prędkość obrotu w rad/s. Przy obrocie w miejscu Mól też przestępuje. */
+  /** `turning` to prędkość obrotu w rad/s. Przy obrocie w miejscu Patch też przestępuje. */
   advance(dt: number, speed: number, turning: number): void {
     this.#time += dt;
     const size = this.#size;
@@ -114,13 +114,13 @@ export class MolGait {
     this.#look = glance * 0.32 * (1 - this.#weight) + this.#turn * 0.14;
   }
 
-  /** Wywoływać, gdy Mól wraca do kadru, żeby stopy nie sięgały do dawnego miejsca. */
+  /** Wywoływać, gdy Patch wraca do kadru, żeby stopy nie sięgały do dawnego miejsca. */
   reset(): void {
     this.#legs.reset();
   }
 
   /**
-   * Mól dostał nogi innej długości. Kości są już dłuższe, a ciało wyżej, więc trzeba od nowa
+   * Patch dostał nogi innej długości. Kości są już dłuższe, a ciało wyżej, więc trzeba od nowa
    * zmierzyć nogi i zapamiętać wysokość bioder. Tempo kroków wynika z prędkości i długości nóg,
    * więc stopy się nie ślizgają.
    */

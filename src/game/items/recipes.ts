@@ -16,7 +16,7 @@ export interface Recipe {
   /** Fragmenty, które razem dają cały schemat. */
   schematics: readonly ItemId[];
   needs: readonly Ingredient[];
-  /** Narzędzia ze stołu Móla w kolejności pracy. */
+  /** Narzędzia ze stołu Patcha w kolejności pracy. */
   tools: readonly Exclude<Tool, 'hand'>[];
   /**
    * Konstrukcja składana część po części na stole. Bez niej prostą rzecz Pix łączy za jednym razem.

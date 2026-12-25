@@ -24,7 +24,8 @@ import { StagePad, VillagePanel, type PadActions, type PanelActions, type PanelV
 import { Hud, type AlertState, type GoalMark, type ToolState } from './hud.js';
 import { LockPanel } from './lockPanel.js';
 import { Menu } from './menu.js';
-import type { MapPlaces, MapState } from './map/mapState.js';
+import type { MapPlaces, MapPoint, MapState } from './map/mapState.js';
+import { REACHED, Waypoint } from './map/waypoint.js';
 import { Minimap } from './map/minimap.js';
 import { MAP_SHEETS } from './map/projection.js';
 import type { MotionSetting } from './motion.js';
@@ -96,6 +97,7 @@ export class GameInterface implements StoryUi {
   #sideQuest: QuestId | undefined;
   #hasStarted = false;
   #map: MapState | undefined;
+  readonly #waypoint: Waypoint;
   /** Czynności plecaka podłącza świat, bo tylko on wie, gdzie stoi Pix. */
   bag: BagActions = NO_ACTIONS;
   /** Uzupełniane po uruchomieniu silnika. */
@@ -106,6 +108,7 @@ export class GameInterface implements StoryUi {
     this.#state = state;
     this.#onScreen = options.onScreen;
     const sheet = MAP_SHEETS[options.world];
+    this.#waypoint = new Waypoint(options.world);
     const onChange = (): void => {
       this.#updateScreen();
     };
@@ -125,6 +128,10 @@ export class GameInterface implements StoryUi {
       },
       onChange,
       mapState: () => this.#map,
+      setWaypoint: (point) => {
+        this.#waypoint.point = point;
+        this.#map = this.#map && { ...this.#map, waypoint: point };
+      },
       isTracked: (quest) => this.#isTracked(quest),
       toggle: (quest) => {
         this.#toggleTracking(quest);
@@ -155,7 +162,10 @@ export class GameInterface implements StoryUi {
             this.actions?.continueGame();
           }
         },
-        newGame: () => this.actions?.newGame(),
+        newGame: () => {
+          this.#waypoint.point = undefined;
+          this.actions?.newGame();
+        },
         setQuality: (name) => this.actions?.setQuality(name),
         setDynamic: (isOn) => this.actions?.setDynamic(isOn),
         setResolution: (resolution) => this.actions?.setResolution(resolution),
@@ -419,7 +429,19 @@ export class GameInterface implements StoryUi {
     this.#panels.places = places;
   }
 
-  setMap(state: MapState): void {
+  /** Strzałka do znacznika. Gdy Pix do niego dojdzie, znacznik znika. */
+  showWaypoint(mark: ((point: MapPoint) => GoalMark) | undefined): void {
+    const { point } = this.#waypoint;
+    const shown = point === undefined ? undefined : mark?.(point);
+    if (shown !== undefined && shown.metres < REACHED) {
+      this.#waypoint.point = undefined;
+      this.toast('map.reached');
+    }
+    this.#hud.setWaypoint(shown);
+  }
+
+  setMap(now: MapState): void {
+    const state = { ...now, waypoint: this.#waypoint.point };
     this.#map = state;
     if (this.#hasStarted) {
       this.#minimap.update(state);

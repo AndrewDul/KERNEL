@@ -77,7 +77,7 @@ export function owlHint(bin: BinState): OwlHint | undefined {
   return undefined;
 }
 
-/** Diagnostyka: Pix wie, czego brakuje, i dostaje gotowy program z archiwum Móla. */
+/** Diagnostyka: Pix wie, czego brakuje, i dostaje gotowy program z archiwum Patcha. */
 export function completeDiagnosis(bin: BinState): boolean {
   if (bin.owl.stage !== 'found' && bin.owl.stage !== 'none') {
     return false;

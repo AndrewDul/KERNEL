@@ -24,7 +24,7 @@ export interface LifeState {
   shop: ShopState;
   boat: BoatState;
   body: BodyState;
-  /** Rozmowa z Szóstką o słabym pakiecie VAULT-07. */
+  /** Rozmowa z Hex o słabym pakiecie VAULT-07. */
   knowsPack: boolean;
   /** Wydruk w drukarce pracowni i chwila, gdy będzie gotowy. */
   print: { item: ItemId; readyAt: number } | undefined;

@@ -57,19 +57,19 @@ export interface StoryWorld {
   /** Koniec przewodu Pixa. */
   plug: () => Vector3;
   setLight: (light: LocalLight, isOn: boolean) => void;
-  /** Kot zamieszkał u Móla i dostaje legowisko. */
+  /** Kot zamieszkał u Patcha i dostaje legowisko. */
   welcomeCat: (cat: Cat, how: Welcome) => void;
-  /** Miejsce Pixa przy szafie połączeniowej w domu Móla. */
+  /** Miejsce Pixa przy szafie połączeniowej w domu Patcha. */
   panel: Vec2;
-  /** Miejsce przed stołem warsztatowym Móla. */
+  /** Miejsce przed stołem warsztatowym Patcha. */
   bench: Vec2;
-  /** Diagnostyka i wgrywanie programów przy komputerze Móla. */
+  /** Diagnostyka i wgrywanie programów przy komputerze Patcha. */
   station: () => {
     choices: () => Choice[];
     perform: (id: string) => Promise<void>;
     work: (dt: number) => boolean;
   };
-  /** Strażnik, rama z modułem i Mól poza domem. */
+  /** Strażnik, rama z modułem i Patch poza domem. */
   arc: () => ArcScenes;
   /** Ustawia kadr scenki. Bez ujęcia wraca widok gracza. */
   frame: (shot?: Shot) => void;
@@ -79,7 +79,7 @@ export interface StoryWorld {
 export interface ArcScenes {
   guardian: { label: () => TextKey | undefined; use: () => Promise<void> };
   mol: {
-    /** Dodatkowe pytania w rozmowie z Mólem. */
+    /** Dodatkowe pytania w rozmowie z Patchem. */
     choices: () => Choice[];
     /** Undefined, gdy po odpowiedzi rozmowa się kończy, bo zaczyna się scena. */
     answer: (id: string) => Promise<readonly Line[] | undefined>;
@@ -106,7 +106,7 @@ const SAVE_EVERY = 4;
 const LOOK_EVERY = 0.5;
 /** Rozmiar kadru podczas pracy przy komputerze, żeby było widać dłonie i monitor. */
 const DESK_SIZE = 1.9 * DESK_SCALE;
-/** Rozmiar kadru podczas rozmowy z Mólem i z robotem. */
+/** Rozmiar kadru podczas rozmowy z Patchem i z robotem. */
 const TALK_SIZE = 3.6 * GAME_SCALE.pix;
 
 const line = (speaker: Speaker, key: Line['key'], values?: Line['values']): Line =>
@@ -508,7 +508,7 @@ export class Story {
     const number = Number(id.slice(-2)) - 1;
     const room = rooms[number % 2] ?? rooms[0];
     if (room === undefined) {
-      throw new Error('Dom Móla nie ma pokoi.');
+      throw new Error('Dom Patcha nie ma pokoi.');
     }
     return {
       x: (room.minX + room.maxX) / 2 + 0.6,
@@ -558,7 +558,7 @@ export class Story {
     this.learn();
   }
 
-  /** Zajmuje biurko na czas akcji. Gdy siedzi przy nim Mól, prosi go o zwolnienie krzesła. */
+  /** Zajmuje biurko na czas akcji. Gdy siedzi przy nim Patch, prosi go o zwolnienie krzesła. */
   async #atDesk(action: () => Promise<void>): Promise<void> {
     const { population, desk } = this.#world;
     if (!population.mol.yieldSeat()) {
@@ -658,7 +658,7 @@ export class Story {
     } else if (!state.hasModule) {
       await this.#ui.say([line('system', 'file.locked')]);
     }
-    // Po oddaniu modułu Mól trzyma go w domu, więc plik nadal da się naprawić.
+    // Po oddaniu modułu Patch trzyma go w domu, więc plik nadal da się naprawić.
     if (!state.hasModule) {
       return;
     }
@@ -778,7 +778,7 @@ export class Story {
     }
   }
 
-  /** Punkty na mapie w komputerze: MEDUSY, koty, Mól, Pix i bieżący cel. */
+  /** Punkty na mapie w komputerze: MEDUSY, koty, Patch, Pix i bieżący cel. */
   #blips(): Blip[] {
     const { population, director } = this.#world;
     const blip = (kind: Blip['kind'], { x, z }: Vec2): Blip => ({ kind, x, z });

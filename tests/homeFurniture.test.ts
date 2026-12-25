@@ -93,7 +93,7 @@ beforeEach(() => {
   room.actors = [];
 });
 
-it('Mól ma dość wolnej podłogi, żeby złożyć Pixa z części', () => {
+it('Patch ma dość wolnej podłogi, żeby złożyć Pixa z części', () => {
   const pix = { walker: { ...WORKPLACE, y: 0, velocityX: 0, velocityZ: 0 } } as Puppet;
   expect(grid.clearance(WORKPLACE.x, WORKPLACE.z)).toBeGreaterThan(1);
   for (const point of [MOL_START, ...ROUNDS.flatMap(({ path, near }) => [...path, near])]) {
@@ -102,7 +102,7 @@ it('Mól ma dość wolnej podłogi, żeby złożyć Pixa z części', () => {
   }
 });
 
-describe('meble w domu Móla', () => {
+describe('meble w domu Patcha', () => {
   it('każda rzecz z planu ma model, a każdy kot swoje legowisko', () => {
     for (const { id } of HOME_LAYOUT) {
       expect(room.get(id).id).toBe(id);

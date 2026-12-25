@@ -350,23 +350,91 @@ def radio(m, knob):
 
 
 def television(m, screen):
-    """Stary telewizor w drewnianej obudowie na nóżkach. Ekran jest osobną płaszczyzną dla obrazu z gry."""
+    """Telewizor z lat sześćdziesiątych: fornirowana skrzynia, kineskop w mosiężnej ramie, głośnik, pokrętła i antena.
+    Ekran jest osobną płaszczyzną dla obrazu z gry, więc jego środek i wymiary znają też television.ts i inn.ts."""
+    front = .235
+    # Podstawa: skośne nogi z mosiężnymi końcówkami i półka na gazety.
     for sx in (-1, 1):
         for sz in (-1, 1):
-            m.beam((sx * .4, .5, sz * .16), (sx * .5, 0, sz * .22), .05, .05, WOOD, .012, tint=DARK_)
-    m.box((0, .93, -.02), (1.28, .92, .5), WOOD, .06, tint=OAK_)
-    m.box((-.12, .95, .235), (.98, .76, .03), PLASTIC, .02, tint=RUBBER)
-    for y in (1.18, 1.02):
-        m.tube([(.5, y, .22), (.5, y, .28)], .045, METAL, 12, tint=BRASS)
-    m.boxes([(.5, y, .235) for y in np.arange(.62, .92, .045)], (.16, .018, .02), METAL, .004, tint=BRASS)
-    m.tube([(-.1, 1.38, -.1), (-.5, 1.95, -.16)], .008, CHROME, 5, tint=ALU)
-    m.tube([(.1, 1.38, -.1), (.44, 1.98, -.16)], .008, CHROME, 5, tint=ALU)
-    m.lathe([(.12, 1.38), (.1, 1.42), (0, 1.43)], PLASTIC, 12, tint=RUBBER)
+            top, foot = np.array([sx * .44, .5, sz * .15]), np.array([sx * .55, .0, sz * .23])
+            m.tube([top, top + (foot - top) * .82], [.03, .02], WOOD, 10, tint=DARK_)
+            m.tube([top + (foot - top) * .8, foot], [.021, .015], METAL, 10, tint=BRASS)
+        m.beam((sx * .5, .22, -.18), (sx * .5, .22, .18), .025, .025, WOOD, .006, tint=DARK_)
+    m.box((0, .22, 0), (1.0, .02, .32), WOOD, .006, tint=OAK_, grain=0)
+    for k, tone in enumerate(((.5, .12, .08), (.08, .22, .34), (.5, .42, .2))):
+        m.box((-.22 + k * .012, .238 + k * .013, .01), (.3, .012, .22), PAINT, .003, a=(0, 6 * k - 5, 0), tint=lin(*tone))
+    # Skrzynia: korpus, jaśniejszy front w listwach i zaokrąglone krawędzie z mosiężną żyłką.
+    m.box((0, .93, -.03), (1.3, .92, .46), WOOD, .05, tint=OAK_, grain=0)
+    m.box((0, 1.4, -.03), (1.34, .035, .5), WOOD, .014, tint=DARK_, grain=0)
+    m.box((0, .465, -.03), (1.34, .035, .5), WOOD, .014, tint=DARK_, grain=0)
+    m.box((0, .93, .2), (1.22, .84, .03), WOOD, .012, tint=(.98, .72, .48), grain=0)
+    for y in (.512, 1.348):
+        m.box((0, y, .218), (1.24, .012, .012), METAL, .003, tint=BRASS)
+    for x in (-.62, .62):
+        m.box((x, .93, .218), (.012, .848, .012), METAL, .003, tint=BRASS)
+    # Kineskop: ciemna maska, zaokrąglona rama z mosiądzu i gumowa uszczelka wokół szkła.
+    cx, cy, hw, hh = -.12, .95, .47, .36
+    q = np.linspace(0, 2 * np.pi, (49, 33, 17)[m.level])
+    ring = lambda w, h, z: np.stack([cx + w * np.sign(np.cos(q)) * np.abs(np.cos(q)) ** .32, cy + h * np.sign(np.sin(q)) * np.abs(np.sin(q)) ** .32, np.full(len(q), z)], -1)
+    m.grid(np.array([ring(hw + .035, hh + .035, front - .005), ring(hw + .02, hh + .02, front + .03)]), METAL, BRASS)
+    m.grid(np.array([ring(hw + .02, hh + .02, front + .03), ring(hw - .005, hh - .005, front + .028)]), METAL, BRASS)
+    m.grid(np.array([ring(hw - .005, hh - .005, front + .028), ring(.435, .325, front + .012)]), PLASTIC, RUBBER)
+    m.box((cx, cy, front - .012), (.93, .71, .02), PLASTIC, .004, tint=lin(.012, .016, .016))
+    # Kolumna po prawej: skala programów, dwa pokrętła, klawisze i tkanina głośnika za listwami.
+    px = .485
+    m.box((px, .93, front - .008), (.215, .8, .016), PLASTIC, .012, tint=lin(.03, .028, .026))
+    m.box((px, .93, front - .004), (.2, .785, .012), METAL, .008, tint=lin(.3, .27, .22))
+    for y, r in ((1.22, .062), (1.045, .05)):
+        m.tube([(px, y, front), (px, y, front + .012)], r + .014, METAL, 24, tint=BRASS)
+        m.tube([(px, y, front + .01), (px, y, front + .045)], [r, r * .86], PLASTIC, 24, tint=lin(.05, .035, .025))
+        m.tube([(px, y, front + .044), (px, y, front + .049)], r * .62, METAL, 20, tint=BRASS)
+        m.box((px + r * .42, y + r * .42, front + .05), (.008, r * .7, .006), GLOW, .001, a=(0, 0, -45), tint=np.array(AMBER) * .6)
+        if m.level < 2:
+            for k in range(12):
+                a = np.radians(210 - k * 240 / 11)
+                m.box((px + np.cos(a) * (r + .026), y + np.sin(a) * (r + .026), front + .004), (.005, .014, .004), METAL, .001, a=(0, 0, np.degrees(a) - 90), tint=(.95, .92, .84))
+    for k in range(4):
+        m.box((px - .066 + k * .044, .93, front + .012), (.034, .05, .026), PLASTIC, .006, tint=lin(.62, .56, .44) if k else lin(.4, .06, .03))
+    m.box((px + .078, .975, front + .006), (.012, .012, .008), GLOW, .003, tint=np.array(TEAL) * .9)
+    m.box((px, .715, front + .002), (.17, .3, .006), FABRIC, .002, tint=(.62, .5, .32))
+    for x in np.linspace(-.078, .078, (9, 5, 3)[m.level]):
+        m.box((px + x, .715, front + .01), (.007, .3, .014), WOOD, .002, tint=DARK_, grain=1)
+    m.box((px, .872, front + .008), (.18, .01, .012), METAL, .002, tint=BRASS)
+    m.box((px, .558, front + .008), (.18, .01, .012), METAL, .002, tint=BRASS)
+    # Tabliczka stacji pod ekranem.
+    m.box((cx, .548, front - .008), (.2, .036, .012), METAL, .004, tint=BRASS)
+    if m.level < 2:
+        for k, x in enumerate((-.06, -.03, 0, .03, .06)):
+            m.box((cx + x, .548, front), (.012 if k % 2 else .006, .018, .006), PLASTIC, .001, tint=lin(.05, .03, .02))
+    # Wierzch: serwetka, podstawka anteny z dwoma teleskopami i mała doniczka.
+    if m.level < 2:
+        c = np.linspace(0, 2 * np.pi, 33)
+        lace = np.stack([.24 * np.cos(c) * (1 + .06 * np.cos(c * 12)), np.full(33, 1.4205), -.03 + .17 * np.sin(c) * (1 + .06 * np.cos(c * 12))], -1)
+        m.add(np.r_[[[0, 1.4215, -.03]], lace], [(0, i + 1, i) for i in range(1, 33)], np.r_[[[0, 0]], lace[:, [0, 2]]] * 2, FABRIC, None, (1.05, 1.0, .9))
+    m.lathe_at((0, 0, -.03), [(.1, 1.42), (.105, 1.435), (.07, 1.465), (.03, 1.475), (0, 1.476)], PLASTIC, 20, RUBBER)
+    m.tube([(0, 1.44, -.03), (0, 1.446, -.03)], .107, METAL, 20, tint=BRASS)
+    for s in (-1, 1):
+        a, b = np.array([s * .03, 1.465, -.03]), np.array([s * .42, 2.03, -.1])
+        for k, r in enumerate((.0085, .0065, .0045)):
+            m.tube([a + (b - a) * k / 3, a + (b - a) * (k + 1) / 3], r, CHROME, 8, tint=ALU)
+        m.lathe_at(tuple(b), [(0, -.014), (.012, -.008), (.014, 0), (.012, .008), (0, .014)], METAL, 10, BRASS)
+    m.lathe_at((.45, 1.418, -.05), [(0, 0), (.05, 0), (.066, .085), (.07, .1), (.058, .1), (.054, .08), (0, .08)], CLAY, 16, (.95, .62, .45))
+    r = np.random.default_rng(8)
+    for k in range((11, 7, 4)[m.level]):
+        a, tilt = k * 2.4, r.uniform(.35, .85)
+        d = np.array([np.cos(a) * tilt, 1, np.sin(a) * tilt])
+        base = np.array([.45, 1.5, -.05])
+        m.tube([base, base + d * .07, base + d * np.array([1.5, .9, 1.5]) * .11], [.012, .013, .002], PLASTIC, 6, tint=lin(.06, .3 * r.uniform(.7, 1.2), .08))
+    # Tył: wypukła osłona kineskopu ze szczelinami i przewód do gniazdka.
+    m.box((-.05, .95, -.285), (.86, .62, .07), PLASTIC, .03, tint=lin(.06, .055, .05))
+    for y in np.arange(.74, 1.18, .055):
+        m.box((-.05, y, -.322), (.6, .014, .006), PLASTIC, .002, tint=lin(.008, .008, .008))
+    m.tube([(.4, .6, -.27), (.44, .3, -.33), (.42, .05, -.34), (.3, .02, -.36)], .011, PLASTIC, 7, tint=RUBBER, spline=14)
     m.solid((0, .7, 0), (1.3, 1.4, .56), tag='tv')
     with m.on(screen, (-.12, .95, .256)):
         n = 9
         u, v = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, n))
-        P = np.stack([-.12 + u * .44, .95 + v * .33, .256 + .03 * (1 - (u ** 2 + v ** 2) / 2)], -1)
+        P = np.stack([-.12 + u * .44, .95 + v * .33, .252 + .016 * (1 - (u ** 2 + v ** 2) / 2)], -1)
         m.grid(P, PLASTIC, lin(.02, .03, .03), uv=np.stack([(u + 1) / 2, (1 - v) / 2], -1))
 
 

@@ -124,7 +124,7 @@ describe('gabinet i skan', () => {
     expect(pl['scan.last']).toBe('Nie wykryto uszkodzeń mechanicznych złączy pamięci.');
   });
 
-  it('misja pamięci pojawia się raz, dopiero po rozmowie z Mólem, i zostaje po rozdziale', () => {
+  it('misja pamięci pojawia się raz, dopiero po rozmowie z Patchem, i zostaje po rozdziale', () => {
     const story = newStory();
     const memory = (): number => quests(story).filter(({ id }) => id === 'memory').length;
     story.arc.scan = 'done';
@@ -218,7 +218,7 @@ describe('VAULT-07', () => {
   });
 });
 
-describe('nogi Móla', () => {
+describe('nogi Patcha', () => {
   const stocked = (): { story: StoryState; hips: string } => {
     const story = newStory();
     const hips = site(story, 'molHips');
@@ -239,7 +239,7 @@ describe('nogi Móla', () => {
     }
   };
 
-  it('zakłada nową nogę zamiast starej i nie puszcza Móla w połowie', () => {
+  it('zakłada nową nogę zamiast starej i nie puszcza Patcha w połowie', () => {
     const { story, hips } = stocked();
     const { store } = story.bin;
     expect(hasAllLegParts(legStock(store, hips))).toBe(true);

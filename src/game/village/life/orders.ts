@@ -109,6 +109,17 @@ export function follow(book: OrderBook, guest: string, seat: string): void {
   }
 }
 
+/** Podane naczynia, od których gość się przesiadł. Host przenosi je do niego, jedno miejsce na raz. */
+export function nextMove(book: OrderBook, guest: string, seat: string | undefined): Order[] {
+  if (seat === undefined) {
+    return [];
+  }
+  const left = (order: Order): boolean => order.guest === guest && order.stage === 'served' && order.left > 0 && order.seat !== seat;
+  const first = book.all.find(left);
+  const room = SLOTS - seatOrders(book, seat).length;
+  return first === undefined || room <= 0 ? [] : book.all.filter((order) => left(order) && tableOf(order.seat) === tableOf(first.seat)).slice(0, room);
+}
+
 /** Następna partia: do trzech zamówień do jednego miejsca, najstarsze najpierw. */
 export function nextBatch(book: OrderBook): Order[] {
   const first = book.all.find(({ stage }) => stage === 'waiting');

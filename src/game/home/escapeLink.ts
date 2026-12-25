@@ -35,7 +35,7 @@ export type LinkState = 'off' | 'starting' | 'ready';
 
 /**
  * Stan szafy połączeniowej. Rozruch trwa tylko wtedy, gdy w tej samej chwili oba bolce Pixa
- * tkwią w gnieździe, a Mól trzyma opuszczoną dźwignię. Zgłasza gotowość raz na podłączenie.
+ * tkwią w gnieździe, a Patch trzyma opuszczoną dźwignię. Zgłasza gotowość raz na podłączenie.
  */
 export class EscapeLink {
   #state: LinkState = 'off';

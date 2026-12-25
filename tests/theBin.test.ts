@@ -197,7 +197,7 @@ describe('urządzenia', () => {
     }
   });
 
-  it('drukarka stoi blisko wejścia do domu Móla, ale poza jego drogą', () => {
+  it('drukarka stoi blisko wejścia do domu Patcha, ale poza jego drogą', () => {
     const printer = DEVICES.find(({ id }) => id === 'NPC_PRINTER');
     const entrance = { x: -42.1, z: -46.2 };
     const distance = Math.hypot((printer?.x ?? 0) - entrance.x, (printer?.z ?? 0) - entrance.z);

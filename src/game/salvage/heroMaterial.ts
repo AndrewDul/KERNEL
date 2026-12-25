@@ -10,7 +10,7 @@ export type Hero = 'owl' | 'emp' | 'arcade' | 'molLegs';
 
 export const heroOf = (model: string): Hero | undefined =>
   // Moduł skupiający ma własny kształt, ale te same tekstury co EMP.
-  // Nogi Móla mają tekstury wycięte z jego modelu.
+  // Nogi Patcha mają tekstury wycięte z jego modelu.
   model === 'empFocus'
     ? 'emp'
     : model.startsWith('molLeg') || model === 'molHips'

@@ -30,7 +30,7 @@ export class Atmosphere {
   readonly caveAreas = new Float32Array(CAVE_AREAS * 4);
   /** Odsłonięcie każdego prostokąta od 0 (zamknięty) do 1 (otwarty). */
   readonly caveOpen = new Float32Array(CAVE_AREAS);
-  /** Lampy w domu Móla: położenie i zasięg oraz barwa razem z bieżącą siłą. */
+  /** Lampy w domu Patcha: położenie i zasięg oraz barwa razem z bieżącą siłą. */
   readonly homeLights = new Float32Array(HOME_LIGHTS * 4);
   readonly homeColours = new Float32Array(HOME_LIGHTS * 4);
   readonly mirrorMatrices = [Matrix.Identity(), Matrix.Identity()] as const;

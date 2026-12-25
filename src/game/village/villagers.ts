@@ -264,7 +264,7 @@ export class Villagers {
       } else {
         person.agent.update(step);
       }
-      actor.gaze.isAttentive = false;
+      actor.gaze.isAttentive = person.agent?.isAttentive ?? false;
       actor.update(
         step,
         isSeen ? (height * renderHeight) / (view.halfHeight * 2) : undefined,

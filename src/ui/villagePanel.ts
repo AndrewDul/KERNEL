@@ -22,6 +22,17 @@ export interface PanelButton {
   tone?: 'main';
 }
 
+/** Półka z drobnymi kafelkami obok panelu, na przykład koszyk. Naciśnięcie kafelka z `id` wywołuje `drop`. */
+export interface PanelTray {
+  title: string;
+  empty: string;
+  /** Wiersze z ceną zamiast samych obrazków. */
+  isList?: boolean;
+  /** Podsumowanie pod wierszami: nazwa i kwota. */
+  total?: readonly [string, string];
+  items: readonly { id?: string; icon: string; name: string; n: number; note?: string; value?: string }[];
+}
+
 export interface PanelView {
   title: string;
   status?: string | undefined;
@@ -31,6 +42,7 @@ export interface PanelView {
   /** Tabela porównania: nazwa, teraz, potem. */
   facts?: readonly (readonly [string, string, string?])[];
   note?: string | undefined;
+  trays?: readonly PanelTray[];
   /** Zostawia miejsce na podgląd modelu, który rysuje świat za panelem. */
   buttons: readonly PanelButton[];
 }
@@ -38,6 +50,8 @@ export interface PanelView {
 export interface PanelActions {
   pick: (id: string) => void;
   tab?: (id: string) => void;
+  /** Zdejmuje rzecz z półki obok panelu. */
+  drop?: (id: string) => void;
   /** Przycisk na dole. `close` zamyka panel. */
   press: (id: string) => void;
   /** Przeciąganie po scenie obraca podgląd, a kółko go przybliża. */
@@ -50,13 +64,14 @@ export class VillagePanel {
   readonly element = create('div', 'vp');
   readonly #stage = create('div', 'vp-stage');
   readonly #pane = create('section', 'glass vp-pane');
+  readonly #side = create('aside', 'glass vp-side');
   readonly #body = create('div', 'vp-body');
   #actions: PanelActions | undefined;
   #scroll = 0;
   #drag: { id: number; x: number; y: number } | undefined;
 
   constructor() {
-    this.element.append(this.#stage, this.#pane);
+    this.element.append(this.#stage, this.#side, this.#pane);
     this.element.hidden = true;
     this.#pane.setAttribute('role', 'dialog');
     this.#stage.addEventListener('pointerdown', (event) => {
@@ -96,7 +111,7 @@ export class VillagePanel {
     }
     return box.width > w * 0.8
       ? { left: -1, right: 1, bottom: 1 - (2 * box.top) / h, top: 0.94 }
-      : { left: -1, right: (2 * box.left) / w - 1, bottom: -0.94, top: 0.94 };
+      : { left: this.#side.hidden ? -1 : (2 * this.#side.getBoundingClientRect().right) / w - 1, right: (2 * box.left) / w - 1, bottom: -0.94, top: 0.94 };
   }
 
   show(view: PanelView, actions: PanelActions): void {
@@ -157,7 +172,39 @@ export class VillagePanel {
       row.append(element);
     }
     this.#pane.append(row);
+    this.#side.replaceChildren(...(view.trays ?? []).map((tray) => this.#tray(tray, actions)));
+    setHidden(this.#side, view.trays === undefined);
     this.#body.scrollTop = this.#scroll;
+  }
+
+  #tray({ title, empty, items, isList = false, total }: PanelTray, actions: PanelActions): HTMLElement {
+    const head = create('h3', '', title);
+    const list = create('div', isList ? 'vp-chips list' : 'vp-chips');
+    for (const { id, icon, name, n, note, value } of items) {
+      const chip = id === undefined ? create('span', 'vp-chip') : button('vp-chip', undefined, () => actions.drop?.(id));
+      const image = create('img');
+      image.src = `${import.meta.env.BASE_URL}assets/icons/${icon}`;
+      image.alt = name;
+      image.width = 34;
+      image.height = 34;
+      chip.title = name;
+      chip.append(image, isList ? create('span', '', name, create('small', '', note ?? '')) : create('small', '', name));
+      if (value !== undefined) {
+        chip.append(create('strong', '', value));
+      }
+      if (n > 1 && !isList) {
+        chip.append(create('b', '', `×${String(n)}`));
+      }
+      if (id !== undefined) {
+        chip.append(create('i', '', '−'));
+      }
+      list.append(chip);
+    }
+    if (items.length === 0) {
+      list.append(create('p', '', empty));
+    }
+    const sum = total === undefined ? [] : [create('p', 'vp-total', create('span', '', total[0]), create('b', '', total[1]))];
+    return create('section', isList ? 'wide' : '', head, list, ...sum);
   }
 
   #card(card: PanelCard, actions: PanelActions): HTMLElement {
@@ -194,6 +241,7 @@ export class VillagePanel {
     this.#drag = undefined;
     setHidden(this.element, true);
     this.#pane.replaceChildren();
+    this.#side.replaceChildren();
   }
 }
 

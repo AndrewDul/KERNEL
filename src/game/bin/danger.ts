@@ -57,7 +57,7 @@ export class Danger {
     };
   }
 
-  /** W domu Móla i w innych wnętrzach nikt Pixa nie usłyszy. */
+  /** W domu Patcha i w innych wnętrzach nikt Pixa nie usłyszy. */
   noise(at: Vec2, radius: number, most = 1): number {
     return this.#isSafe(at) ? 0 : this.#swarm.noise(at, radius, most);
   }

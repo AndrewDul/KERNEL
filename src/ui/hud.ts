@@ -45,6 +45,23 @@ const TOAST_TIME = 3600;
 const HELP_TIME = 14000;
 /** Margines strzałki od brzegów ekranu w pikselach. */
 const EDGE = { x: 44, y: 96 };
+/** Najmniejszy odstęp dwóch strzałek na brzegu ekranu w pikselach. */
+const ARROWS_APART = 72;
+
+/** Strzałka z odległością, która prowadzi do celu także spoza kadru. */
+interface Arrow {
+  element: HTMLElement;
+  pointer: HTMLElement;
+  distance: HTMLElement;
+}
+
+function createArrow(name: string): Arrow {
+  const pointer = create('span', 'goal-pointer', icon('arrow'));
+  const distance = create('span', 'goal-distance');
+  const element = create('div', name, pointer, distance);
+  element.hidden = true;
+  return { element, pointer, distance };
+}
 /** Odstęp strzałki od hologramów i czas w milisekundach, po którym ich miejsca liczy się od nowa. */
 const ARROW_GAP = 30;
 const AREAS_AGE = 500;
@@ -91,9 +108,9 @@ export class Hud {
   readonly #menu: HTMLElement;
   readonly #tiles = new TileBoard();
   readonly #toasts = create('div', 'toasts');
-  readonly #arrow = create('div', 'goal');
-  readonly #pointer = create('span', 'goal-pointer', icon('arrow'));
-  readonly #distance = create('span', 'goal-distance');
+  readonly #arrow = createArrow('goal');
+  /** Znacznik gracza z dużej mapy. */
+  readonly #waypoint = createArrow('goal waypoint');
   readonly #help: HTMLElement;
   #blocks: readonly HTMLElement[] = [];
   #areas: readonly DOMRect[] = [];
@@ -101,6 +118,8 @@ export class Hud {
   /** Rozmiar ekranu. Odczyt w każdej klatce kazałby przeglądarce liczyć układ strony. */
   #size = { width: 0, height: 0 };
   isArrowOn = true;
+  /** Miejsce strzałki misji na ekranie. */
+  #goalAt: { left: number; top: number } | undefined;
   #sideTask: Task | undefined;
 
   constructor(state: StoryState, actions: HudActions) {
@@ -155,13 +174,12 @@ export class Hud {
       setText(create('span', 'for-mouse'), 'hud.helpMouse'),
       setText(create('span', 'for-touch'), 'hud.helpTouch'),
     );
-    this.#arrow.append(this.#pointer, this.#distance);
-    this.#arrow.hidden = true;
     this.#toasts.setAttribute('role', 'status');
     this.#alert.hidden = true;
     this.#blocks = [status, moves, this.#menu];
     this.element.append(
-      this.#arrow,
+      this.#arrow.element,
+      this.#waypoint.element,
       status,
       this.#menu,
       moves,
@@ -356,14 +374,27 @@ export class Hud {
   isCovered: (x: number, y: number) => boolean = () => false;
 
   setGoal(goal: GoalMark | undefined): void {
-    if (goal === undefined || !this.isArrowOn) {
-      setHidden(this.#arrow, true);
-      return;
+    this.#goalAt = this.#point(this.#arrow, this.isArrowOn ? goal : undefined);
+  }
+
+  setWaypoint(mark: GoalMark | undefined): void {
+    this.#point(this.#waypoint, mark, this.#goalAt);
+  }
+
+  /** Pokazuje strzałkę i zwraca jej miejsce. `other` to druga strzałka, na którą ta nie może wejść. */
+  #point(
+    { element, pointer, distance }: Arrow,
+    mark: GoalMark | undefined,
+    other?: { left: number; top: number },
+  ): { left: number; top: number } | undefined {
+    if (mark === undefined) {
+      setHidden(element, true);
+      return undefined;
     }
     const { width, height } = this.#size;
-    const x = ((goal.x + 1) / 2) * width;
-    const y = ((1 - goal.y) / 2) * height;
-    const left = Math.max(EDGE.x, Math.min(width - EDGE.x, x));
+    const x = ((mark.x + 1) / 2) * width;
+    const y = ((1 - mark.y) / 2) * height;
+    let left = Math.max(EDGE.x, Math.min(width - EDGE.x, x));
     let top = Math.max(EDGE.y, Math.min(height - EDGE.y, y));
     const isOff = left !== x || top !== y;
     if (isOff) {
@@ -371,19 +402,26 @@ export class Hud {
     }
     if (isOff && this.isCovered(left, top)) {
       // Mini mapka pokazuje kierunek sama, a dwie strzałki w jednym miejscu są nieczytelne.
-      setHidden(this.#arrow, true);
-      return;
+      setHidden(element, true);
+      return undefined;
     }
-    setHidden(this.#arrow, false);
+    if (isOff && other !== undefined && Math.hypot(other.left - left, other.top - top) < ARROWS_APART) {
+      // Oba cele w tym samym kierunku: strzałki stają obok siebie wzdłuż brzegu ekranu.
+      const isOnSide = left === EDGE.x || left === width - EDGE.x;
+      left = isOnSide ? left : other.left + (other.left > width / 2 ? -ARROWS_APART : ARROWS_APART);
+      top = isOnSide ? other.top + (other.top > height / 2 ? -ARROWS_APART : ARROWS_APART) : top;
+    }
+    setHidden(element, false);
     // Poza kadrem strzałka leży na jego brzegu i obraca się w stronę celu.
     const angle = isOff ? Math.atan2(y - top, x - left) - Math.PI / 2 : 0;
-    this.#arrow.classList.toggle('off', isOff);
-    this.#arrow.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
-    this.#pointer.style.transform = `rotate(${angle.toFixed(3)}rad)`;
-    const text = t('hud.meters', { n: Math.round(goal.metres) });
-    if (this.#distance.textContent !== text) {
-      this.#distance.textContent = text;
+    element.classList.toggle('off', isOff);
+    element.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+    pointer.style.transform = `rotate(${angle.toFixed(3)}rad)`;
+    const text = t('hud.meters', { n: Math.round(mark.metres) });
+    if (distance.textContent !== text) {
+      distance.textContent = text;
     }
+    return { left, top };
   }
 
   /** Przesuwa strzałkę z brzegu ekranu w pionie poza hologramy. */

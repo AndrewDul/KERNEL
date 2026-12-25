@@ -1,4 +1,4 @@
-import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
@@ -16,8 +16,10 @@ const ROPE = { layer: 'rope', tint: [1, 0.86, 0.66] as Spot, radius: 0.028 } as 
 const ROPE_SEGMENTS = 14;
 /** Kąt, o jaki wiosła w modelu są złożone wzdłuż burt. */
 const OAR_STOWED = (76 * Math.PI) / 180;
+/** O tyle radianów środek ruchu rękojeści leży przed dulkami. */
+const OAR_AHEAD = 0.14;
 
-/** Łódka Móla przy pomoście. Kołysze się na falach, a cumy poruszają się razem z nią. */
+/** Łódka Patcha przy pomoście. Kołysze się na falach, a cumy poruszają się razem z nią. */
 export class Boat {
   readonly plan: BoatPlan;
   readonly #scene: Scene;
@@ -95,6 +97,16 @@ export class Boat {
     return this.#node;
   }
 
+  /** Punkt wiosła w świecie, w metrach od dulki: ujemnie na rękojeści, dodatnio w stronę pióra. `side` to 1 po lewej burcie (dodatnie x) i −1 po prawej. */
+  oar(side: 1 | -1, along: number): Vector3 | undefined {
+    const mesh = this.#shown.find(({ name }) => name.endsWith(side > 0 ? 'Boat_RightOar' : 'Boat_LeftOar'));
+    if (mesh === undefined) {
+      return undefined;
+    }
+    const local = new Vector3(side * along * Math.cos(OAR_STOWED), 0, along * Math.sin(OAR_STOWED));
+    return Vector3.TransformCoordinates(local, mesh.computeWorldMatrix(true));
+  }
+
   readonly casters = (): readonly AbstractMesh[] => this.#shown;
 
   update(climate: Climate, view: ViewArea): void {
@@ -133,9 +145,10 @@ export class Boat {
     for (const mesh of this.#levels[level] ?? []) {
       const side = mesh.name.endsWith('Boat_LeftOar') ? 1 : mesh.name.endsWith('Boat_RightOar') ? -1 : 0;
       if (side !== 0) {
-        // Pióro zanurza się na czas pociągnięcia i wraca nad wodą.
-        mesh.rotation.y = -side * work * (OAR_STOWED + 0.5 * Math.sin(phase));
-        mesh.rotation.z = side * work * (0.06 + 0.2 * Math.cos(phase));
+        // Pióro zanurza się na czas pociągnięcia i wraca nad wodą. Rękojeść zostaje przed wioślarzem.
+        const swing = -side * work * (OAR_STOWED + OAR_AHEAD + 0.32 * Math.sin(phase));
+        const dip = side * work * (0.27 + 0.17 * Math.cos(phase));
+        mesh.rotationQuaternion = Quaternion.RotationAxis(Vector3.Backward(), -dip).multiply(Quaternion.RotationAxis(Vector3.Up(), swing));
       }
     }
     boat[0] = node.position.x;

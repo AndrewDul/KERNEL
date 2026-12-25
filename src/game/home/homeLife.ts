@@ -51,7 +51,7 @@ import {
   type Pickable,
 } from './storageScripts.js';
 
-/** Zdarzenia z domu Móla dla dalszej fabuły. */
+/** Zdarzenia z domu Patcha dla dalszej fabuły. */
 export type HomeEvent = 'escape_ready' | 'book_collected';
 
 /** Identyfikator książki z dokumentacji paczki. */
@@ -74,7 +74,7 @@ export interface HomeWorld {
   /** Wykonuje jedną akcję naraz, razem z zapisem postępu. */
   run: (action: () => Promise<void>) => void;
   save: () => void;
-  /** Moduł Przywróć, który Mól wkłada do szafy. */
+  /** Moduł Przywróć, który Patch wkłada do szafy. */
   module: Pick<ModuleProp, 'place' | 'hide'>;
   /** Przejście z Kosza do następnego rozdziału. Po nim strona wczytuje się od nowa. */
   depart: () => Promise<void>;
@@ -84,7 +84,7 @@ export interface HomeWorld {
   refreshPaths: (center: Vec2, radius: number) => void;
 }
 
-/** Jak kot zaczyna mieszkać w domu Móla. */
+/** Jak kot zaczyna mieszkać w domu Patcha. */
 export interface Welcome {
   /** Śpi już w legowisku, na przykład po wczytaniu zapisu. */
   isAsleep?: boolean;
@@ -115,9 +115,9 @@ const REACH = 2.4;
 /** Z tej odległości przechodzień porusza liśćmi i trąca runo dywanu. */
 const RUSTLE = 1.15;
 const RUG_RADIUS = 1.35;
-/** Najdłuższe czekanie na Móla przy szafie, w sekundach. */
+/** Najdłuższe czekanie na Patcha przy szafie, w sekundach. */
 const MOL_PATIENCE = 26;
-/** Najdłuższe czekanie, aż Mól puści dźwignię i odejdzie od szafy. */
+/** Najdłuższe czekanie, aż Patch puści dźwignię i odejdzie od szafy. */
 const MOL_LEAVING = 14;
 /** Jasność ekranu szafy, gdy nikt nie jest podłączony. */
 const PANEL_IDLE = 0.22;
@@ -188,7 +188,7 @@ const PICKABLE: readonly PickableSpec[] = [
   { id: 'wardrobe log', label: 'prompt.seeLog', inside: 'wardrobe Drawer2', text: 'home.log', height: 0.06 },
 ];
 
-/** Życie domu Móla: co Pix robi z meblami, co Mól robi sam i kto z czego teraz korzysta. */
+/** Życie domu Patcha: co Pix robi z meblami, co Patch robi sam i kto z czego teraz korzysta. */
 export class HomeLife {
   readonly link: EscapeLink;
   readonly reservations = new Reservations<Who>();
@@ -266,7 +266,7 @@ export class HomeLife {
   openable(id: string): Openable {
     const item = this.#openables.get(id);
     if (item === undefined) {
-      throw new Error(`W domu Móla nie otwiera się ${id}.`);
+      throw new Error(`W domu Patcha nie otwiera się ${id}.`);
     }
     return item;
   }
@@ -432,7 +432,7 @@ export class HomeLife {
     this.#smoke.source = from;
   };
 
-  /** Zajmuje stół na czas pracy. Mól najpierw kończy to, co przy nim robi. */
+  /** Zajmuje stół na czas pracy. Patch najpierw kończy to, co przy nim robi. */
   useStation(action: () => Promise<void>): Promise<void> {
     return this.#use('bench', action);
   }
@@ -454,7 +454,7 @@ export class HomeLife {
     return this.#world.director.play(script);
   }
 
-  /** Rezerwuje mebel na czas akcji. Gdy korzysta z niego Mól, prosi go, żeby kończył. */
+  /** Rezerwuje mebel na czas akcji. Gdy korzysta z niego Patch, prosi go, żeby kończył. */
   async #use(id: string, action: () => Promise<void>): Promise<void> {
     if (this.reservations.userOf(id) === 'mol') {
       this.#world.population.mol.hurry();
@@ -1013,7 +1013,7 @@ export class HomeLife {
         flags.isFar = true;
       },
     };
-    // Moduł ma tylko Mól, któremu Pix już go oddał. Bez modułu szafa działa jak dotąd.
+    // Moduł ma tylko Patch, któremu Pix już go oddał. Bez modułu szafa działa jak dotąd.
     const module: ModuleProp | undefined = state.returned
       ? {
           ...this.#world.module,
@@ -1044,7 +1044,7 @@ export class HomeLife {
         module?.hide();
       },
     };
-    // Mól najpierw kończy to, co robi, więc wołanie powtarza się aż do skutku.
+    // Patch najpierw kończy to, co robi, więc wołanie powtarza się aż do skutku.
     const call = (): void => {
       if (flags.mol === 'away' && !flags.isEnding && mol.send(task)) {
         flags.mol = 'coming';
@@ -1063,7 +1063,7 @@ export class HomeLife {
       flags.isEnding = true;
       unplugged.fire();
       mol.cancel(task);
-      // Skrzydło czeka, aż Mól odejdzie od dźwigni.
+      // Skrzydło czeka, aż Patch odejdzie od dźwigni.
       let waited = 0;
       while (flags.mol === 'there' && waited < MOL_LEAVING) {
         waited += yield;
@@ -1231,7 +1231,7 @@ export class HomeLife {
     }
   }
 
-  // Własne zajęcia Móla
+  // Własne zajęcia Patcha
 
   #isBenchTaken(): boolean {
     return Object.values(this.#world.state.bin.store.all).some(({ at }) => at.in === 'bench');
@@ -1243,10 +1243,10 @@ export class HomeLife {
     );
   }
 
-  /** Mól co jakiś czas sam pracuje przy warsztacie, odpoczywa albo czyta. */
+  /** Patch co jakiś czas sam pracuje przy warsztacie, odpoczywa albo czyta. */
   #chooseMolTask(): MolTask | undefined {
     const roll = this.#random();
-    // Na stole może leżeć rozebrany sprzęt Pixa. Mól go wtedy nie rusza.
+    // Na stole może leżeć rozebrany sprzęt Pixa. Patch go wtedy nie rusza.
     if (roll < 0.45 && !this.#isBenchTaken() && this.#claimForMol('bench')) {
       return this.#molAtBench();
     }
@@ -1339,7 +1339,7 @@ export class HomeLife {
     const { room, population } = this.#world;
     const { mol } = population;
     const piece = room.get('read');
-    // Trasa kończy się dalej od regału, a do półki Mól dochodzi już w samej scence.
+    // Trasa kończy się dalej od regału, a do półki Patch dochodzi już w samej scence.
     const at = (z: number): Spot =>
       frontSpot(room.get('bookcase'), piece.placement.position[0] + 0.2, z);
     const spot = at(1.2);

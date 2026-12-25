@@ -408,7 +408,7 @@ export class Moments {
   }
 
   // --- ruch ---
-  /** Miejsce lądowania sprawdza się przed odbiciem. Zajęte przez konia albo Móla przerywa skok. */
+  /** Miejsce lądowania sprawdza się przed odbiciem. Zajęte przez konia albo Patcha przerywa skok. */
   async #hopOver(side: 1 | -1): Promise<void> {
     const { stage, grid, pathfinder, ui } = this.#world;
     const { puppet } = stage;
@@ -867,7 +867,7 @@ export class Moments {
   }
 
   // --- towarzysze i emocje ---
-  /** Przybicie dłoni na wysokości, do której sięga Pix i do której sięga Mól na obecnych nogach. */
+  /** Przybicie dłoni na wysokości, do której sięga Pix i do której sięga Patch na obecnych nogach. */
   async #greetMol(): Promise<void> {
     const { stage } = this.#world;
     const mol = this.#mol;
@@ -885,7 +885,7 @@ export class Moments {
     if (this.#world.grid.clearance(spot.x, spot.z) > 0.5) {
       await stage.play(stepTo(puppet, spot, yaw, actor.body.walkSpeed));
     }
-    // Wspólna wysokość: bark Pixa z zapasem, ale nie wyżej niż bark Móla na obecnych nogach.
+    // Wspólna wysokość: bark Pixa z zapasem, ale nie wyżej niż bark Patcha na obecnych nogach.
     const reachOf = (who: typeof actor): number => who.puppet.walker.y + who.body.shoulderY * who.body.size * 1.32;
     const high = Math.min(reachOf(actor), reachOf(mol.actor));
     const middle = new Vector3(mix(walker.x, at.x, 0.44), high, mix(walker.z, at.z, 0.44));

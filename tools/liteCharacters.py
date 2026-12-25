@@ -1,4 +1,4 @@
-"""Lekkie wersje Pixa i Móla dla telefonów: ta sama siatka i ruchy, tekstury o połowę mniejsze.
+"""Lekkie wersje Pixa i Patcha dla telefonów: ta sama siatka i ruchy, tekstury o połowę mniejsze.
 
     py -3.11 tools/liteCharacters.py
 

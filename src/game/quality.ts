@@ -24,7 +24,7 @@ export interface Quality {
   /** Postacie. Lekkie mają te same siatki i ruchy, a tekstury 1024 zamiast 2048. */
   pix: 'Pix.glb' | 'Pix_Lite.glb';
   mol: 'Mol.glb' | 'Mol_Lite.glb';
-  /** Meble domu Móla. Plik lekki ma tekstury o połowę mniejsze i prostsze siatki. */
+  /** Meble domu Patcha. Plik lekki ma tekstury o połowę mniejsze i prostsze siatki. */
   home: 'home/Mol_Home.glb' | 'home/Mol_Home_Lite.glb';
   plants: 'home/Plants.glb' | 'home/Plants_Lite.glb';
   /** Warianty stert i urządzeń od najdokładniejszego. LOD0 ma tekstury 2048, pozostałe 1024. */

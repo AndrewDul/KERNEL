@@ -281,6 +281,11 @@ kbd {
   filter: drop-shadow(0 0 0.4rem rgb(0 0 0 / 80%));
 }
 
+/* Znacznik postawiony przez gracza na dużej mapie. */
+.goal.waypoint {
+  color: #4aa8ff;
+}
+
 .goal-pointer {
   position: absolute;
   top: -2.1rem;
@@ -460,6 +465,20 @@ kbd {
   text-shadow: 0 0 4px #000, 0 0 4px #000;
   white-space: nowrap;
   transform: translate(-50%, -50%);
+}
+
+.minimap-goal.waypoint {
+  fill: #4aa8ff;
+  stroke: #dff0ff;
+}
+
+.minimap-goal.waypoint ellipse {
+  fill: rgb(74 168 255 / 30%);
+  stroke: #4aa8ff;
+}
+
+.minimap-metres.waypoint {
+  color: #7cc2ff;
 }
 
 .minimap-metres.quest {

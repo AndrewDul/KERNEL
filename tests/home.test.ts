@@ -52,7 +52,7 @@ beforeAll(async () => {
   pathfinder.setObstacles([{ x, z, radius: GUARDIAN.obstacleRadius }]);
   const cave = readCaves(layout).find(({ id }) => id === MOL.cave);
   if (cave === undefined) {
-    throw new Error('Brak domu Móla.');
+    throw new Error('Brak domu Patcha.');
   }
   home = cave;
   engine.dispose();
@@ -60,7 +60,7 @@ beforeAll(async () => {
 
 const atDesk = ({ x, z }: Vec2): Vec2 => toWorld(WORKSTATION, x * DESK_SCALE, z * DESK_SCALE);
 
-describe('dom Móla', () => {
+describe('dom Patcha', () => {
   it('biurko stoi w lewej części jaskini i blokuje przejście', () => {
     const [room] = home.rooms;
     expect(room).toBeDefined();
@@ -71,7 +71,7 @@ describe('dom Móla', () => {
     expect(grid.clearance(WORKSTATION.x, WORKSTATION.z)).toBeLessThan(PIX_RADIUS);
   });
 
-  it('Pix i Mól mają dokąd podejść do każdego przedmiotu', () => {
+  it('Pix i Patch mają dokąd podejść do każdego przedmiotu', () => {
     const spots = [PIX_FIT, LAMP_SPOT, MUG_SPOT, DRAWER_SPOT].map(({ approach }) => approach);
     for (const spot of spots) {
       const { x, z } = atDesk(spot);

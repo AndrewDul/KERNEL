@@ -29,7 +29,7 @@ export interface CastMember {
   fade: number;
 }
 
-/** Osobowości: Echo jest spokojny, Szóstka bystra i szybka, Host serdeczny i ciężki. */
+/** Osobowości: Echo jest spokojny, Hex bystra i szybka, Host serdeczny i ciężki. */
 export const CAST: Readonly<Record<CharacterId, CastMember>> = {
   echo: {
     id: 'echo',

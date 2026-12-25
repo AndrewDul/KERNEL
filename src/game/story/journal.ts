@@ -91,7 +91,7 @@ interface EntryConfig extends JournalEntry {
 
 /** Bez warunku i z warunkiem. Wpisy z tej samej chwili trafiają do dziennika w tej kolejności. */
 const ENTRIES = {
-  // Pierwsza rozmowa z Mólem.
+  // Pierwsza rozmowa z Patchem.
   bin: {
     subject: 'bin',
     title: 'journal.binTitle',
@@ -134,7 +134,7 @@ const ENTRIES = {
     text: 'journal.medusas',
     when: (story) => story.talkedMol,
   },
-  // Pytania do Móla.
+  // Pytania do Patcha.
   dump: { subject: 'bin', title: 'journal.dumpTitle', text: 'journal.dump' },
   waves: { subject: 'bin', title: 'journal.wavesTitle', text: 'journal.waves' },
   optyma: { subject: 'optyma', title: 'journal.optymaTitle', text: 'journal.optyma' },
@@ -245,7 +245,7 @@ const ENTRIES = {
     text: 'journal.random',
     when: (story) => story.catsDone,
   },
-  // Komputer Móla.
+  // Komputer Patcha.
   computer: {
     subject: 'computer',
     title: 'journal.computerTitle',
@@ -483,7 +483,7 @@ export type JournalId = keyof typeof ENTRIES;
 const CONFIGS: Readonly<Record<JournalId, EntryConfig>> = ENTRIES;
 const IDS = Object.keys(ENTRIES) as JournalId[];
 
-/** Odpowiedzi Móla, których zapis sprzed dziennika nie pamięta. */
+/** Odpowiedzi Patcha, których zapis sprzed dziennika nie pamięta. */
 const ANSWERS: ReadonlySet<JournalId> = new Set<JournalId>(['dump', 'waves', 'optyma', 'who']);
 
 /** Odkryte tematy z wpisami. Zapis może zawierać nieznane numery, więc są pomijane. */
@@ -559,7 +559,7 @@ export function syncJournal(story: StoryState): boolean {
 }
 
 /**
- * Dziennik dla zapisu, który go jeszcze nie miał. Taki zapis nie pamięta, o co Pix pytał Móla,
+ * Dziennik dla zapisu, który go jeszcze nie miał. Taki zapis nie pamięta, o co Pix pytał Patcha,
  * więc po pierwszej rozmowie dostaje odpowiedzi na wszystkie pytania o świat.
  */
 export function pastJournal(story: StoryState): JournalId[] {

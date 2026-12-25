@@ -37,7 +37,7 @@ export interface LegsWorld {
   connect: (from: Vector3, to: Vector3) => void;
   disconnect: () => void;
   orbit: (view: { yaw: number; pitch: number; points: readonly Vector3[]; least: number } | undefined) => void;
-  /** Nowe nogi dla modelu Móla. Wczytują się dopiero przed wymianą. */
+  /** Nowe nogi dla modelu Patcha. Wczytują się dopiero przed wymianą. */
   loadLegs: () => Promise<void>;
   learn: () => void;
   save: () => void;
@@ -61,7 +61,7 @@ export function hipState(store: ItemStore, hips: string, side: LegSide): HipStat
   return def === `molLegOld${side}` && off.every((id) => id.startsWith('servo') || id.startsWith('adapter')) ? 'old' : 'mixed';
 }
 
-/** Dopóki jedna noga jest nowa albo rozkręcona, Mól nie może wstać. */
+/** Dopóki jedna noga jest nowa albo rozkręcona, Patch nie może wstać. */
 export function isHalfway(store: ItemStore, hips: string): boolean {
   const states = SIDES.map((side) => hipState(store, hips, side));
   return !states.every((state) => state === 'old') && !states.every((state) => state === 'new');
@@ -94,14 +94,14 @@ export function legStock(store: ItemStore, hips: string): LegStock {
 export const hasAllLegParts = ({ legL, legR, servos, adapters, wires }: LegStock): boolean =>
   legL && legR && servos === 2 && adapters === 2 && wires === 2;
 
-/** Dłuższy krok: Mól siedzi na krześle przy warsztacie, a Pix kuca obok i wymienia mu nogi. */
+/** Dłuższy krok: Patch siedzi na krześle przy warsztacie, a Pix kuca obok i wymienia mu nogi. */
 export class LegsScene {
   readonly #world: LegsWorld;
   readonly #hips: FixedModel;
   #side: Side | undefined;
   #isEnding = false;
   #task: MolTask | undefined;
-  /** Trwa scena, więc Mól nie może iść gdzie indziej. */
+  /** Trwa scena, więc Patch nie może iść gdzie indziej. */
   isOn = false;
 
   constructor(world: LegsWorld) {
@@ -120,7 +120,7 @@ export class LegsScene {
     return uid !== undefined && !this.#world.state.arc.legs.isDone && isHalfway(this.#world.state.bin.store, uid);
   }
 
-  /** Po wczytaniu: Mól z nowymi nogami albo siedzący na krześle w połowie wymiany. */
+  /** Po wczytaniu: Patch z nowymi nogami albo siedzący na krześle w połowie wymiany. */
   async restore(): Promise<void> {
     const { state, mol, loadLegs } = this.#world;
     if (state.arc.legs.isDone) {
@@ -133,7 +133,7 @@ export class LegsScene {
     }
   }
 
-  /** Środek bioder siedzącego Móla. */
+  /** Środek bioder siedzącego Patcha. */
   #pose(): ItemPose {
     const { mol } = this.#world;
     const position = mol.bone('Thigh_L').add(mol.bone('Thigh_R')).scaleInPlace(0.5);
@@ -188,7 +188,7 @@ export class LegsScene {
     return pick === 'begin';
   }
 
-  /** Pix odchodzi sprzed stołu, żeby Mól miał wolną drogę do krzesła. */
+  /** Pix odchodzi sprzed stołu, żeby Patch miał wolną drogę do krzesła. */
   async #stepAside(): Promise<void> {
     const { home, director } = this.#world;
     const { bench } = home.benchSet;
@@ -202,7 +202,7 @@ export class LegsScene {
     }
   }
 
-  /** Mól siada na krześle. Zajęcie trwa, dopóki `#isEnding` go nie zakończy. */
+  /** Patch siada na krześle. Zajęcie trwa, dopóki `#isEnding` go nie zakończy. */
   #sit(isSeated: boolean): Promise<void> {
     const { mol, home } = this.#world;
     const set = home.benchSet;
@@ -210,7 +210,7 @@ export class LegsScene {
     return new Promise((resolve) => {
       const invite = (): void => {
         const call = window.setInterval(() => {
-          // Mól najpierw kończy to, co robi.
+          // Patch najpierw kończy to, co robi.
           if (mol.send(task)) {
             window.clearInterval(call);
           }
@@ -223,7 +223,7 @@ export class LegsScene {
         retries: 40,
         play: (actor) => this.#sitting(actor, isSeated, resolve),
         onEnd: (hasPlayed) => {
-          // Mól nie doszedł, bo coś zastawiło mu drogę. Próbuje od nowa, aż usiądzie.
+          // Patch nie doszedł, bo coś zastawiło mu drogę. Próbuje od nowa, aż usiądzie.
           if (!hasPlayed && !this.#isEnding) {
             invite();
           }
@@ -386,7 +386,7 @@ export class LegsScene {
     await this.#rise(false);
   }
 
-  /** Całe zajęcie Móla: siada, czeka na koniec pracy i wstaje na nogach, które wtedy ma. */
+  /** Całe zajęcie Patcha: siada, czeka na koniec pracy i wstaje na nogach, które wtedy ma. */
   *#sitting(actor: Actor, isSeated: boolean, onSeated: () => void): Script {
     const { mol, home } = this.#world;
     const set = home.benchSet;
@@ -421,7 +421,7 @@ export class LegsScene {
 
   #moment: 'sits' | 'stands' | 'near' = 'sits';
 
-  /** Mól wstaje z krzesła. Po wymianie najpierw próbuje nowych nóg. */
+  /** Patch wstaje z krzesła. Po wymianie najpierw próbuje nowych nóg. */
   async #rise(isNew: boolean): Promise<void> {
     const { mol, ui, orbit } = this.#world;
     this.#moment = 'sits';

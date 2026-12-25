@@ -31,7 +31,7 @@ export const SHORT_GAIT: LegGait = { step: { longestStance: 0.1, lift: 0.03, cro
 /** Na długich nogach krok jest prawie dwa razy dłuższy, a kolana pracują wyraźniej. */
 export const LONG_GAIT: LegGait = { step: { longestStance: 0.19, lift: 0.055, crouch: 0.036 }, stride: 0.39 };
 
-/** Wymiary Móla do siadania, sięgania i trzymania po wymianie nóg. */
+/** Wymiary Patcha do siadania, sięgania i trzymania po wymianie nóg. */
 export const LONG_BODY: Body = {
   ...MOL_BODY,
   shoulderY: MOL_BODY.shoulderY + LEG_GAIN,
@@ -72,7 +72,7 @@ export async function loadLongLeg(
 }
 
 /**
- * Nogi Móla. Jego model ma jedną siatkę ze szkieletem, więc stare nogi znikają przez pominięcie
+ * Nogi Patcha. Jego model ma jedną siatkę ze szkieletem, więc stare nogi znikają przez pominięcie
  * ich trójkątów, a nowe wiszą na tych samych kościach, które dostają dłuższe odcinki.
  */
 export class MolLegs {

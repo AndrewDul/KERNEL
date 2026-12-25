@@ -33,39 +33,39 @@ export const MOL_GAIT: Gait = {
   maxTurn: 2.2,
 };
 
-/** Prędkość obrotu w stronę rozmówcy w rad/s i największy obrót głowy siedzącego Móla. */
+/** Prędkość obrotu w stronę rozmówcy w rad/s i największy obrót głowy siedzącego Patcha. */
 const FACE_RATE = 2.4;
 const HEAD_LIMIT = 0.9;
 
 /** Poza domem ręce trzyma przy ciele, więc mieści się tam, gdzie Pix. */
 const OUT_RADIUS = 0.56;
 
-/** W scenkach fabuły Mól się spieszy. */
+/** W scenkach fabuły Patch się spieszy. */
 const STORY_SPEED = 1.25;
 /** Prędkość spaceru po domu na długich nogach w m/s. */
 const LONG_SPEED = 1.15;
 
-/** Zajęcie Móla przy meblu: dojście, scenka i sprzątanie po niej. */
+/** Zajęcie Patcha przy meblu: dojście, scenka i sprzątanie po niej. */
 export interface MolTask {
   id: string;
   spot: Vec2;
-  /** Miejsce dla rozmówcy, gdy Mól siedzi albo leży między meblami. */
+  /** Miejsce dla rozmówcy, gdy Patch siedzi albo leży między meblami. */
   talkSpot?: Vec2;
-  /** Tyle razy Mól próbuje dojść od nowa, gdy ktoś zastawił drogę. */
+  /** Tyle razy Patch próbuje dojść od nowa, gdy ktoś zastawił drogę. */
   retries: number;
   play: (actor: Actor) => Script;
-  /** Wywoływane raz: po scence albo gdy Mól nie doszedł. */
+  /** Wywoływane raz: po scence albo gdy Patch nie doszedł. */
   onEnd: (hasPlayed: boolean) => void;
 }
 
-/** Własne zajęcia Móla, z których rezygnuje bez żalu. */
+/** Własne zajęcia Patcha, z których rezygnuje bez żalu. */
 const CASUAL = ['bench', 'bed', 'bookcase'];
 
 /** Przerwa między zajęciami i między kolejnymi próbami dojścia, w sekundach. */
 const TASK_EVERY = [35, 80] as const;
 const RETRY_AFTER = 0.7;
 
-/** Mól w swoim domu. Spaceruje, pracuje przy komputerze i zatrzymuje się do rozmowy. */
+/** Patch w swoim domu. Spaceruje, pracuje przy komputerze i zatrzymuje się do rozmowy. */
 export class Mol {
   readonly meshes: AbstractMesh[];
   readonly stroller: Stroller;
@@ -81,13 +81,13 @@ export class Mol {
   readonly #puppet: Puppet;
   readonly #random = createRandom(SEED + 1);
   #yaw = 0;
-  /** Rozmówca, w którego stronę Mól się odwraca. */
+  /** Rozmówca, w którego stronę Patch się odwraca. */
   #partner: Vec2 | undefined;
   #script: Script | undefined;
   #untilDesk: number;
   #workLeft = 0;
   #headYaw = 0;
-  /** Wybiera zajęcie, gdy Mól ma wolną chwilę. */
+  /** Wybiera zajęcie, gdy Patch ma wolną chwilę. */
   chooseTask: (() => MolTask | undefined) | undefined;
   #task: MolTask | undefined;
   #retries = 0;
@@ -159,11 +159,11 @@ export class Mol {
     return requireNode(this.#model.nodes, name).getAbsolutePosition();
   }
 
-  /** Poza domem Mólem kieruje towarzysz Pixa, a nie domowe zajęcia. */
+  /** Poza domem Patchem kieruje towarzysz Pixa, a nie domowe zajęcia. */
   guide: ((dt: number, view: ViewArea) => void) | undefined;
   #isOut = false;
 
-  /** Wypuszcza Móla z domu albo oddaje go domowym zajęciom. */
+  /** Wypuszcza Patcha z domu albo oddaje go domowym zajęciom. */
   get isOut(): boolean {
     return this.#isOut;
   }
@@ -183,17 +183,17 @@ export class Mol {
     this.#callSpeed(false);
   }
 
-  /** Mól zajmuje krzesło przy komputerze albo właśnie z niego wstaje. */
+  /** Patch zajmuje krzesło przy komputerze albo właśnie z niego wstaje. */
   get isAtDesk(): boolean {
     return this.#script !== undefined && this.#task === undefined;
   }
 
-  /** Miejsce dla rozmówcy Móla, który jest zajęty przy meblu. */
+  /** Miejsce dla rozmówcy Patcha, który jest zajęty przy meblu. */
   get talkSpot(): Vec2 | undefined {
     return this.#script === undefined ? undefined : this.#task?.talkSpot;
   }
 
-  /** Mól ma skończyć: ktoś z nim rozmawia, czeka na mebel albo woła go gdzie indziej. */
+  /** Patch ma skończyć: ktoś z nim rozmawia, czeka na mebel albo woła go gdzie indziej. */
   get isWanted(): boolean {
     return this.#isHurried;
   }
@@ -202,12 +202,12 @@ export class Mol {
     return this.#partner !== undefined;
   }
 
-  /** Prosi Móla, żeby skończył bieżące zajęcie. */
+  /** Prosi Patcha, żeby skończył bieżące zajęcie. */
   hurry(): void {
     this.#isHurried = true;
     this.#workLeft = 0;
     const task = this.#task;
-    // Kto dopiero idzie do mebla, po prostu go zwalnia. Pix nie musi czekać, aż Mól dojdzie.
+    // Kto dopiero idzie do mebla, po prostu go zwalnia. Pix nie musi czekać, aż Patch dojdzie.
     if (task !== undefined && this.#script === undefined && CASUAL.includes(task.id)) {
       this.cancel(task);
       this.#isHurried = false;
@@ -220,7 +220,7 @@ export class Mol {
     this.stroller.gait.speed = isCalled ? Math.max(own, 0.75) : own;
   }
 
-  /** Wysyła Móla od razu do podanego zajęcia. Zwraca false, gdy siedzi, leży albo pracuje. */
+  /** Wysyła Patcha od razu do podanego zajęcia. Zwraca false, gdy siedzi, leży albo pracuje. */
   send(task: MolTask): boolean {
     if (this.#script !== undefined) {
       this.hurry();
@@ -243,10 +243,10 @@ export class Mol {
     return this.#script !== undefined;
   }
 
-  /** Odgrywa scenkę fabuły od podanego miejsca. Mól musi być wtedy wolny. */
+  /** Odgrywa scenkę fabuły od podanego miejsca. Patch musi być wtedy wolny. */
   act(from: Vec2 & { yaw: number }, play: (actor: Actor) => Script): void {
     if (this.#script !== undefined) {
-      throw new Error('Mól jest jeszcze zajęty.');
+      throw new Error('Patch jest jeszcze zajęty.');
     }
     this.#dropTask();
     if (this.#desk.user === 'mol') {
@@ -262,7 +262,7 @@ export class Mol {
     this.#script = play({ who: 'mol', puppet: this.#puppet, body: { ...this.#body, walkSpeed: STORY_SPEED } });
   }
 
-  /** Odwołuje Móla, który jest jeszcze w drodze do podanego zajęcia. */
+  /** Odwołuje Patcha, który jest jeszcze w drodze do podanego zajęcia. */
   cancel(task: MolTask): void {
     if (this.#task === task && this.#script === undefined) {
       this.stroller.stop();
@@ -271,7 +271,7 @@ export class Mol {
     }
   }
 
-  /** Zatrzymuje Móla i odwraca go w stronę rozmówcy. Undefined kończy rozmowę. */
+  /** Zatrzymuje Patcha i odwraca go w stronę rozmówcy. Undefined kończy rozmowę. */
   attend(partner: Vec2 | undefined): void {
     this.#partner = partner;
     if (partner !== undefined) {
@@ -279,7 +279,7 @@ export class Mol {
     }
   }
 
-  /** Prosi Móla o zwolnienie krzesła. Zwraca true, gdy jest już wolne. */
+  /** Prosi Patcha o zwolnienie krzesła. Zwraca true, gdy jest już wolne. */
   yieldSeat(): boolean {
     if (this.isAtDesk) {
       this.#workLeft = 0;
@@ -292,7 +292,7 @@ export class Mol {
     return true;
   }
 
-  /** Wysyła Móla do komputera przy najbliższej okazji. */
+  /** Wysyła Patcha do komputera przy najbliższej okazji. */
   workSoon(): void {
     this.#untilDesk = 0;
   }
@@ -356,7 +356,7 @@ export class Mol {
     }
   }
 
-  /** Mól idzie do wybranego zajęcia, a na miejscu zaczyna scenkę. */
+  /** Patch idzie do wybranego zajęcia, a na miejscu zaczyna scenkę. */
   #considerTask(dt: number): void {
     this.#untilTask -= dt;
     if (this.#untilTask > 0 || this.stroller.isMoving || this.#desk.user === 'mol') {
@@ -396,7 +396,7 @@ export class Mol {
     task?.onEnd(false);
   }
 
-  /** Co jakiś czas Mól idzie do komputera. Krzesło rezerwuje, zanim wyruszy. */
+  /** Co jakiś czas Patch idzie do komputera. Krzesło rezerwuje, zanim wyruszy. */
   #considerDesk(dt: number): void {
     this.#untilDesk -= dt;
     if (this.#untilDesk > 0 || this.stroller.isMoving) {

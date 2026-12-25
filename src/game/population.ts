@@ -64,7 +64,7 @@ export function planPatrols(
 /** Mniej wolnego miejsca wokół Strażnika niż tyle metrów to przejście, którego nie może zastawić. */
 const WARDEN_ROOM = 1.9;
 
-/** Wszyscy mieszkańcy mapy poza Pixem: MEDUSY, koty, Mól i stary strażnik. */
+/** Wszyscy mieszkańcy mapy poza Pixem: MEDUSY, koty, Patch i stary strażnik. */
 export class Population {
   readonly meshes: AbstractMesh[];
   /** Postacie, które się poruszają, jako przeszkody dla Pixa. */
@@ -77,7 +77,7 @@ export class Population {
   readonly guardian: Guardian;
   readonly #pix: Obstacle;
   readonly #pixRadius: number;
-  /** Trasy Móla i kotów. Przed ruchem każdego ustawia się pozostałych jako przeszkody. */
+  /** Trasy Patcha i kotów. Przed ruchem każdego ustawia się pozostałych jako przeszkody. */
   readonly #molPaths: Pathfinder;
   readonly #grid: NavGrid;
   #warden: WardenWalk | undefined;
@@ -102,7 +102,7 @@ export class Population {
     this.guardian.place(place.x, place.y, place.z, place.yaw);
     this.fixed = [{ x: place.x, z: place.z, radius: GUARDIAN.obstacleRadius }];
 
-    // Koty i Mól omijają Pixa jak każdą inną przeszkodę, ale na niego nie reagują.
+    // Koty i Patch omijają Pixa jak każdą inną przeszkodę, ale na niego nie reagują.
     this.#pixRadius = pixRadius;
     this.#pix = { x: 0, z: 0, radius: pixRadius };
     const paths = new Pathfinder(grid, mapSize);
@@ -145,7 +145,7 @@ export class Population {
     ];
   }
 
-  /** Pix stoi przy ścianie i trzyma dźwignię, więc Mól może przejść tuż obok niego. */
+  /** Pix stoi przy ścianie i trzyma dźwignię, więc Patch może przejść tuż obok niego. */
   squeezePix(isNarrow: boolean): void {
     this.#pix.radius = isNarrow ? -0.45 : this.#pixRadius;
   }
@@ -193,7 +193,7 @@ export class Population {
     for (const self of bodies) {
       this.#others.set(self, [this.#pix, ...bodies.filter((other) => other !== self)]);
     }
-    // Towarzysz w korytarzu odciąłby Pixowi jedyną drogę. Mól sam się usuwa, a Strażnik przepuszcza w ciasnocie.
+    // Towarzysz w korytarzu odciąłby Pixowi jedyną drogę. Patch sam się usuwa, a Strażnik przepuszcza w ciasnocie.
     this.#passable = [
       ...(this.mol.isOut ? [obstacle] : []),
       ...(warden !== undefined && this.#isWardenInTightSpot ? [warden] : []),

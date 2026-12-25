@@ -22,19 +22,19 @@ export function onStage({ walker }: Puppet, { x, z }: Vec2): Vec2 {
   return { x: walker.x + x * cos + z * sin, z: walker.z - x * sin + z * cos };
 }
 
-/** Jedna runda składania: skąd Mól bierze części i skąd je dokłada. */
+/** Jedna runda składania: skąd Patch bierze części i skąd je dokłada. */
 interface Round {
   /** Droga do miejsca, w którym leżą części. Ostatni punkt to samo miejsce. */
   path: readonly Vec2[];
-  /** Miejsce, z którego Mól wkłada części do stawów. */
+  /** Miejsce, z którego Patch wkłada części do stawów. */
   near: Vec2;
-  /** Obrót Móla względem Pixa. */
+  /** Obrót Patcha względem Pixa. */
   turn: number;
   hands: Readonly<Record<Side, PartName>>;
 }
 
 /**
- * Najpierw nogi od strony stóp, potem ręce od strony barków, a na końcu głowa. Mól stoi wtedy
+ * Najpierw nogi od strony stóp, potem ręce od strony barków, a na końcu głowa. Patch stoi wtedy
  * bokiem do kamery i nie zasłania tego, co składa.
  */
 export const ROUNDS: readonly Round[] = [
@@ -65,7 +65,7 @@ export const ROUNDS: readonly Round[] = [
   },
 ];
 
-/** Skąd Mól zaczyna. */
+/** Skąd Patch zaczyna. */
 export const MOL_START: Vec2 = { x: 0.15, z: 2.5 };
 
 /** Gdzie leżą rozsypane części: przesunięcie od swojego miejsca w ciele i skręt na podłodze. */
@@ -165,11 +165,11 @@ export interface AssemblyEvents {
   onJoined: (points: Vector3[]) => void;
   /** Postęp zakładania głowy od 0 do 1. */
   onHead: (share: number) => void;
-  /** Pix jest cały i Mól go puścił. */
+  /** Pix jest cały i Patch go puścił. */
   onWhole: () => void;
 }
 
-/** Mól zbiera części z podłogi i po kolei łączy z tułowiem nogi, ręce i głowę. */
+/** Patch zbiera części z podłogi i po kolei łączy z tułowiem nogi, ręce i głowę. */
 export function* assemblePix(
   actor: Actor,
   pix: Puppet,
@@ -196,7 +196,7 @@ export function* assemblePix(
     yield* handle(actor, round, parts, 0.6);
     const start = { x: walker.x, z: walker.z };
     const near = onStage(pix, round.near);
-    // Mól unosi części i robi z nimi krok w stronę tułowia.
+    // Patch unosi części i robi z nimi krok w stronę tułowia.
     const back = facing(actor.puppet, 0, 0, -1).scale(0.3);
     yield* handle(actor, round, parts, 0.95, (share, dt) => {
       const part = ease(share);
@@ -228,6 +228,6 @@ export function* assemblePix(
     yield* release(actor, 0.35);
   }
   onWhole();
-  // Mól odsuwa się, żeby Pix miał miejsce na wstanie.
+  // Patch odsuwa się, żeby Pix miał miejsce na wstanie.
   yield* walkAlong(actor, [onStage(pix, { x: -0.7, z: -2 })], pix.walker.yaw + 0.5);
 }

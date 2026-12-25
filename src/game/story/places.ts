@@ -1,6 +1,6 @@
 /** Miejsca misji na mapie, w metrach. Zmiana liczby od razu przesuwa przedmiot. */
 export const PLACES = {
-  /** Kartka z pierwszą cyfrą: Krawędź Kosza, na wschód od domu Móla. */
+  /** Kartka z pierwszą cyfrą: Krawędź Kosza, na wschód od domu Patcha. */
   note: { x: -5, z: -43.8 },
   /** Baterie do leczenia: dwie w jaskini C02 i trzy w C03, z dala od wejść. */
   batteries: [
@@ -20,6 +20,6 @@ export const PLACES = {
   heap: { x: 38.9, z: -49.6, approach: { x: 39.2, z: -47.5 } },
   /** Walizka przy ścianie w najdalszym pokoju jaskini C03. Kąt 0 to zamek w stronę +Z. */
   suitcase: { x: 55.24, z: 26, yaw: 1.36 },
-  /** Miejsce startu nowej gry w domu Móla. */
+  /** Miejsce startu nowej gry w domu Patcha. */
   wakeUp: { x: -43.6, z: -56.4, yaw: -Math.PI / 4 },
 } as const;

@@ -63,7 +63,7 @@ const CUES: Readonly<Record<StepKind, SoundCue>> = {
 export interface StageOptions {
   actor: Actor;
   place: WorkPlace;
-  /** Narzędzia Móla ze stołu. Poza domem Pix ma własny przenośny zestaw. */
+  /** Narzędzia Patcha ze stołu. Poza domem Pix ma własny przenośny zestaw. */
   set?: BenchSet;
   library: SalvageLibrary;
   store: ItemStore;
@@ -307,7 +307,7 @@ export class WorkStage {
 
   /**
    * Elementy jednego kroku. Gdy w miejsce pasują różne rzeczy, zostaje ta, która w nim siedzi albo
-   * którą Pix zakłada, na przykład nowa noga Móla zamiast starej.
+   * którą Pix zakłada, na przykład nowa noga Patcha zamiast starej.
    */
   #nodesOf(path: string): ModelNode[] {
     const { store, uid } = this.#options;

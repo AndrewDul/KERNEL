@@ -75,7 +75,7 @@ def printed_map(rng, w, h, layout):
     s = SCALE
     ink = Image.new('L', (w, h))
     d = ImageDraw.Draw(ink)
-    # Kierunki jak na mapie w grze: jaskinia Móla u góry, strażnik po prawej. Bez skrótu wysokości.
+    # Kierunki jak na mapie w grze: jaskinia Patcha u góry, strażnik po prawej. Bez skrótu wysokości.
     k = 2.86 * s
 
     def at(x, z):
@@ -144,7 +144,7 @@ def scuff(rng, im, amount):
 
 
 def moth(d, cx, cy, k, colour, width):
-    """Ćma Móla: te same proste linie co na proporcu i dywanie."""
+    """Ćma Patcha: te same proste linie co na proporcu i dywanie."""
     for side in (-1, 1):
         for off in (0, 7, 14):
             d.line([(cx + side * u * k, cy + (v + off - 140) * k) for u, v in

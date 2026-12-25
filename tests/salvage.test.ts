@@ -373,7 +373,7 @@ describe('migracja zapisu', () => {
     Reflect.deleteProperty(old, 'bin');
     const loaded = parseStory(JSON.stringify(old));
     expect(loaded).toMatchObject({ ...old, journal: expect.arrayContaining(['meow']) as string[] });
-    // Dochodzą tylko trzy stałe urządzenia: terminal, wnęka Strażnika i biodra Móla.
+    // Dochodzą tylko trzy stałe urządzenia: terminal, wnęka Strażnika i biodra Patcha.
     const { store, ...rest } = loaded?.bin ?? newBin();
     expect({ ...rest, store: newBin().store }).toEqual(newBin());
     expect(itemsIn(store, 'site').map(([, { def }]) => def)).toEqual(['terminal', 'vaultBay', 'molHips']);

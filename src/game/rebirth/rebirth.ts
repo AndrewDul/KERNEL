@@ -17,7 +17,7 @@ import {
 import { FADE_TIME, fallDown, getUp, waitForParts } from './pixScenes.js';
 import { Sparks } from './sparks.js';
 
-/** Wolna podłoga w pokoju A u Móla. Pix leży bokiem do kamery, a Mól pracuje za nim. */
+/** Wolna podłoga w pokoju A u Patcha. Pix leży bokiem do kamery, a Patch pracuje za nim. */
 export const WORKPLACE = { x: -45.6, z: -53.7, yaw: -Math.PI / 4 } as const;
 /** Po wstaniu Pix patrzy w stronę kamery. */
 const AWAKE_YAW = Math.PI / 4;
@@ -35,11 +35,11 @@ export interface RebirthWorld {
   setBlackout: (isOn: boolean) => void;
   /** Przenosi Pixa razem z tym, co za nim idzie. */
   move: (place: Vec2 & { yaw: number }) => void;
-  /** Kończy bieżące zajęcie Móla, gdy ekran jest ciemny. */
+  /** Kończy bieżące zajęcie Patcha, gdy ekran jest ciemny. */
   freeMol: () => void;
 }
 
-/** Śmierć Pixa i jego powrót: upadek, składanie z części u Móla i wstawanie. */
+/** Śmierć Pixa i jego powrót: upadek, składanie z części u Patcha i wstawanie. */
 export class Rebirth {
   readonly #world: RebirthWorld;
   readonly #sparks: Sparks;
@@ -71,7 +71,7 @@ export class Rebirth {
     });
   }
 
-  /** Mól składa Pixa u siebie w domu, a Pix wstaje. */
+  /** Patch składa Pixa u siebie w domu, a Pix wstaje. */
   async rise(onWhole: () => void): Promise<void> {
     const { director, parts, mol, frame, setBlackout, move, freeMol } = this.#world;
     const { puppet } = director;

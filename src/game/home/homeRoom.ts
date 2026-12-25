@@ -88,7 +88,7 @@ export class Glow {
   }
 }
 
-/** Meble i przedmioty obu pokoi Móla: siatki, ruchome części, światła i kolizje. */
+/** Meble i przedmioty obu pokoi Patcha: siatki, ruchome części, światła i kolizje. */
 export class HomeRoom {
   readonly meshes: AbstractMesh[] = [];
   /** Klipy legowiska wspólne dla wszystkich kotów. */
@@ -170,7 +170,7 @@ export class HomeRoom {
   get(id: string): Furniture {
     const piece = this.#pieces.get(id);
     if (piece === undefined) {
-      throw new Error(`W domu Móla nie ma ${id}.`);
+      throw new Error(`W domu Patcha nie ma ${id}.`);
     }
     return piece;
   }

@@ -104,7 +104,7 @@ export interface BinWorldParts {
   grid: WalkGrid;
   /** Strażnik zszedł z miejsca, więc trasy Pixa mogą prowadzić przez platformę. */
   onWardenFree: () => void;
-  /** Dom Móla. */
+  /** Dom Patcha. */
   cave: Cave;
   container: RestoreContainer;
   containerPlace: Vec2 & { y: number; yaw: number };
@@ -470,7 +470,7 @@ export class BinLife {
       grid: world.grid,
       home: world.cave,
       pix: () => director.puppet.walker,
-      // Mól wie tylko o tych Medusach, które już kogoś szukają, i tylko z bliska.
+      // Patch wie tylko o tych Medusach, które już kogoś szukają, i tylko z bliska.
       threats: () => medusas.units.filter(({ brain }) => brain.mode === 'chase' || brain.mode === 'search').map(({ patrol }) => ({ x: patrol.x, z: patrol.z })),
       isCovered: (from, to) => isBlockedView(from, to, surfaceAt, floorAt(to.x, to.z) + 1.5),
       isRoofed: isRoofedAt,
@@ -533,7 +533,7 @@ export class BinLife {
         }
       })
       .catch((error: unknown) => {
-      console.error('Nie udało się dopasować nóg Móla.', error);
+      console.error('Nie udało się dopasować nóg Patcha.', error);
     });
     this.arc = {
       guardian: { label: () => this.vault.label(), use: () => this.vault.use() },
@@ -773,7 +773,7 @@ export class BinLife {
     this.emp.reset();
   }
 
-  /** Po odrodzeniu Pixa u Móla obaj są w domu. Na ciemnym ekranie nie widać przeskoku. */
+  /** Po odrodzeniu Pixa u Patcha obaj są w domu. Na ciemnym ekranie nie widać przeskoku. */
   bringMolHome(): void {
     const [room] = this.#world.cave.rooms;
     if (this.companion.isOut && room !== undefined) {

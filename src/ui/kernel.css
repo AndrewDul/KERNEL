@@ -814,6 +814,39 @@
   --c: #83daff;
 }
 
+/* Znacznik gracza. */
+:is(.kernel-pin, .kernel-legend li).waypoint {
+  --c: #3f9dff;
+}
+
+#ui .kernel-map.is-placing .kernel-map-model {
+  cursor: crosshair;
+  pointer-events: auto;
+}
+
+#ui .kernel-map.is-placing .kernel-map-model > img {
+  filter: brightness(1.2);
+}
+
+.kernel-map-tools {
+  display: grid;
+  gap: 0.3em;
+  margin: 0.4em 0 0.5em;
+}
+
+#ui .kernel .kernel-map-list .kernel-map-tool {
+  justify-content: center;
+  margin: 0;
+  border-color: #3f9dff;
+  color: #a9d5ff;
+  text-align: center;
+}
+
+#ui .kernel .kernel-map-list .kernel-map-tool[aria-pressed='true'] {
+  background: rgb(63 157 255 / 30%);
+  color: #fff;
+}
+
 /* Okrąg leży na podłodze, więc ma proporcje rzutu izometrycznego. */
 .kernel-pin {
   position: absolute;
@@ -869,7 +902,7 @@
   font-weight: 400;
 }
 
-.kernel-pin:is(.target, .pix, .chosen) b {
+.kernel-pin:is(.target, .waypoint, .pix, .chosen) b {
   font-weight: 700;
 }
 
@@ -918,7 +951,7 @@
   box-sizing: border-box;
   width: calc(20 * var(--u));
   /* Lista kończy się nad legendą, a dłuższa się przewija. */
-  max-height: 70%;
+  max-height: 67%;
   overflow-y: auto;
   padding: 0.6em 0.9em 0.7em;
 }

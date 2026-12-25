@@ -21,11 +21,11 @@ export type Place =
   /** Zamontowana w innej rzeczy. */
   | { in: 'device'; owner: string; slot: string }
   | { in: 'world'; x: number; z: number; yaw: number; /** Zrzut, z którego pochodzi. */ drop?: number }
-  /** Stałe miejsce napraw: terminal w gabinecie, wnęka VAULT-07 albo biodra Móla. */
+  /** Stałe miejsce napraw: terminal w gabinecie, wnęka VAULT-07 albo biodra Patcha. */
   | { in: 'site'; id: SiteId }
   /** Założona przez Pixa: powerbank, EMP w dłoni albo wymieniona część ciała. */
   | { in: 'pix' }
-  /** U Szóstki, do odkupienia. */
+  /** U Hex, do odkupienia. */
   | { in: 'shop' }
   /** W skrzyni łódki albo zamontowana na niej. */
   | { in: 'boat'; slot?: string };
@@ -60,7 +60,7 @@ export interface ItemStore {
 
 export const newStore = (): ItemStore => ({ next: 1, all: {} });
 
-/** Tyle różnych rzeczy z odzysku mieści plecak. Reszta trafia do schowka w domu Móla. */
+/** Tyle różnych rzeczy z odzysku mieści plecak. Reszta trafia do schowka w domu Patcha. */
 export const BAG_SLOTS = 60;
 
 export const defOf = (item: Item): ItemDef => ITEM_DEFS[item.def];

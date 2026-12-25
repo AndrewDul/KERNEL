@@ -20,7 +20,7 @@ const WORLDS: Readonly<Record<WorldId, World>> = {
     loadState: loadStory,
     clearState: clearStory,
   },
-  // Prowadzi tu szafa w domu Móla. Na komputerze dewelopera także adres ?start=pierwszy-oddech.
+  // Prowadzi tu szafa w domu Patcha. Na komputerze dewelopera także adres ?start=pierwszy-oddech.
   'pierwszy-oddech': {
     id: 'pierwszy-oddech',
     load: async () => (await import('./village/village.js')).createVillage,

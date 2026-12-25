@@ -23,13 +23,13 @@ import type { Pathfinder } from '../pathfinder.js';
 import { isInFrame, type ViewArea } from '../view.js';
 
 const SIZE = GAME_SCALE.mol;
-/** Mól rusza, gdy Pix odejdzie dalej niż `far`, i staje w odległości `near`. */
+/** Patch rusza, gdy Pix odejdzie dalej niż `far`, i staje w odległości `near`. */
 const FOLLOW = { near: 2.4, far: 4.6 } as const;
-/** Przy tej odległości od Pixa Mól idzie najszybciej. */
+/** Przy tej odległości od Pixa Patch idzie najszybciej. */
 const HURRY = 12;
 /** Najkrótszy odstęp między szukaniem trasy w sekundach. */
 const THINK = 0.8;
-/** Ślad Pixa: odstęp punktów w metrach i ich liczba. Prowadzi Móla, gdy droga wprost jest za długa. */
+/** Ślad Pixa: odstęp punktów w metrach i ich liczba. Prowadzi Patcha, gdy droga wprost jest za długa. */
 const TRAIL = { step: 1.5, length: 40 } as const;
 const GAIT: Gait = {
   speed: WALK_SPEED,
@@ -38,18 +38,18 @@ const GAIT: Gait = {
   turnRate: 5,
   maxTurn: 2.6,
 };
-/** Mól stojący przy Pixie odwraca się w jego stronę dopiero przy większym kącie. */
+/** Patch stojący przy Pixie odwraca się w jego stronę dopiero przy większym kącie. */
 const LOOK = { angle: 0.7, rate: 1.6 } as const;
 
 /** Odległość środków, przy której postacie się jeszcze nie przenikają, i szybkość ustępowania. */
 const PERSONAL_SPACE = 1.15;
 const YIELD_SPEED = 3.6;
 
-/** Mól we wsi. Trzyma się blisko Pixa i nie zastawia mu drogi. */
+/** Patch we wsi. Trzyma się blisko Pixa i nie zastawia mu drogi. */
 export class Companion {
   readonly casters: AbstractMesh[] = [];
 
-  /** Położenie stóp Móla. */
+  /** Położenie stóp Patcha. */
   get position(): Vector3 {
     return this.#model.node.position;
   }
@@ -60,11 +60,11 @@ export class Companion {
   readonly #grid: WalkGrid;
   readonly #trail: Vec2[] = [];
   #thinkIn = 0;
-  /** Gesty Móla: te same chwyty co u Pixa. */
+  /** Gesty Patcha: te same chwyty co u Pixa. */
   readonly actor: Actor;
   readonly #poser: BodyPoser;
   #script: { run: Script; done: () => void } | undefined;
-  /** Miejsce, w którym Mól czeka zamiast iść za Pixem. */
+  /** Miejsce, w którym Patch czeka zamiast iść za Pixem. */
   #post: (Vec2 & { yaw: number }) | undefined;
   #yaw: number;
 
@@ -100,13 +100,13 @@ export class Companion {
     return Math.hypot(this.position.x - x, this.position.z - z) < reach;
   }
 
-  /** Mól idzie w podane miejsce i zostaje tam, aż do `release`. */
+  /** Patch idzie w podane miejsce i zostaje tam, aż do `release`. */
   hold(post: Vec2 & { yaw: number }): void {
     this.#post = post;
     this.stroller.stop();
   }
 
-  /** Mól jest zajęty: czeka na miejscu, płynie albo wykonuje gest. */
+  /** Patch jest zajęty: czeka na miejscu, płynie albo wykonuje gest. */
   get isHeld(): boolean {
     return this.#post !== undefined || this.ride !== undefined || this.#script !== undefined;
   }
@@ -122,10 +122,10 @@ export class Companion {
     });
   }
 
-  /** Miejsce na łódce. Dopóki jest ustawione, Mól nie chodzi, tylko płynie. */
+  /** Miejsce na łódce. Dopóki jest ustawione, Patch nie chodzi, tylko płynie. */
   ride: (() => { x: number; y: number; z: number; yaw: number }) | undefined;
 
-  /** Ruch na wyznaczone miejsce i gesty. Zwraca false, gdy Mól ma iść za Pixem. */
+  /** Ruch na wyznaczone miejsce i gesty. Zwraca false, gdy Patch ma iść za Pixem. */
   #act(dt: number): boolean {
     const { walker } = this.stroller;
     const seat = this.ride?.();
@@ -219,7 +219,7 @@ export class Companion {
   }
 
   /**
-   * Ustępuje Pixowi, który na niego wchodzi. Pix nigdy się przez to nie zatrzymuje, a Mól odsuwa się
+   * Ustępuje Pixowi, który na niego wchodzi. Pix nigdy się przez to nie zatrzymuje, a Patch odsuwa się
    * w bok albo w tył, tam, gdzie ma miejsce.
    */
   #yield(dt: number, pix: Vec2): void {
@@ -282,7 +282,7 @@ export class Companion {
     if (middle !== undefined && this.stroller.goTo(middle)) {
       return;
     }
-    // Zgubiony Mól dogania Pixa poza kadrem, więc gracz nie widzi przeskoku.
+    // Zgubiony Patch dogania Pixa poza kadrem, więc gracz nie widzi przeskoku.
     const hidden = recent.filter(
       ({ x, z }) => !isInFrame(view, { x, y: walker.y, z }, 3 * SIZE),
     );
@@ -302,7 +302,7 @@ export class Companion {
     if (last !== undefined && Math.hypot(last.x - x, last.z - z) < TRAIL.step) {
       return;
     }
-    // Szerszy od Pixa Mól nie wejdzie w ciasne przejścia.
+    // Szerszy od Pixa Patch nie wejdzie w ciasne przejścia.
     if (this.#grid.clearance(x, z) < GAIT.radius) {
       return;
     }

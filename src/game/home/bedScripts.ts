@@ -35,7 +35,7 @@ interface BedFit {
   /** Biodra leżącego i ich wysokość nad podłogą. */
   lie: Vec2;
   hips: number;
-  /** Odchylenie leżącego od pionu. Resztę podpiera poduszka, a u Móla jego plecak. */
+  /** Odchylenie leżącego od pionu. Resztę podpiera poduszka, a u Patcha jego plecak. */
   recline: number;
   /** Ugięcie kolan leżącego i pochylenie głowy do przodu. */
   knees: number;
@@ -44,7 +44,7 @@ interface BedFit {
 
 /**
  * Wysokości wynikają z najniższych punktów modeli. Pix leży na miednicy i tyle głowy, bo hełm
- * wystaje za plecy. Mól opiera się na plecaku, więc jego biodra są wyżej, a nogi zwisają na koc.
+ * wystaje za plecy. Patch opiera się na plecaku, więc jego biodra są wyżej, a nogi zwisają na koc.
  */
 const FITS: Readonly<Record<Who, BedFit>> = {
   pix: {

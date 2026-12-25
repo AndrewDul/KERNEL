@@ -16,6 +16,10 @@ const SIZE = GAME_SCALE.characters;
 const WALKING = 0.1;
 /** Tyle razy postać szuka obejścia, zanim przestanie czekać. */
 const PATIENCE = 5;
+/** Średnia szybkość obrotu w miejscu pracy, w radianach na sekundę. */
+const TURNING = 2;
+/** Od tego kąta postać obraca się w miejscu, zanim ruszy. */
+const TURN_FIRST = 0.6;
 
 /** Mierzy ciało postaci z kości w pozie spoczynkowej. Z tego wynika zasięg rąk. */
 export function measureBody({ nodes, node }: StoryCharacter, depth: number): Body {
@@ -72,6 +76,8 @@ export class Agent {
   #script: Script | undefined;
   /** Rzecz trzymana między ruchami, na przykład taca. Wołane co klatkę po scence. */
   carry: ((dt: number) => void) | undefined;
+  /** Patrzy na Pixa bez przerw, na przykład podczas rozmowy. */
+  isAttentive = false;
   /** Klip spoczynku, gdy scenka nic nie gra. */
   #isPlaying = false;
 
@@ -79,7 +85,7 @@ export class Agent {
     this.character = character;
     this.#world = world;
     this.#navigator = new Navigator(world.pathfinder);
-    this.#gait = { speed: options.speed, radius: options.radius, acceleration: 3.2, turnRate: 6, maxTurn: 3.4 };
+    this.#gait = { speed: options.speed, radius: options.radius, acceleration: 3.2, turnRate: 5, maxTurn: 2.4 };
     this.#clip = character.member.model;
     this.#stride = (character.clips[`${this.#clip}_Walk`]?.speed ?? 0.4) * SIZE;
     const puppet: Puppet = {
@@ -202,11 +208,20 @@ export class Agent {
         return;
       }
       if (Math.hypot(target.x - walker.x, target.z - walker.z) > 0.7) {
-        const plan = this.#among(others, () => pathfinder.find(walker, target));
+        // Za ladą jest ciaśniej, niż zakładają trasy dla szerokiego Pixa, więc najpierw liczy się prosta droga.
+        const plan = this.#isStraight(target, others())
+          ? { points: [{ x: target.x, z: target.z }], exact: true }
+          : this.#among(others, () => pathfinder.find(walker, target));
         if (plan === undefined) {
           halt(walker);
           yield* during(0.7);
           continue;
+        }
+        // Najpierw obrót w stronę drogi. W marszu z tak dużym skrętem postać prawie by stała, a nawigacja
+        // uznałaby, że utknęła.
+        const [first] = plan.points;
+        if (first !== undefined && Math.abs(shortestAngle(walker.yaw, Math.atan2(first.x - walker.x, first.z - walker.z))) > TURN_FIRST) {
+          yield* this.face(Math.atan2(first.x - walker.x, first.z - walker.z), TURNING * 1.3);
         }
         navigator.follow(plan);
         while (navigator.isActive) {
@@ -233,9 +248,25 @@ export class Agent {
         yield* during(0.8);
         continue;
       }
-      yield* stepTo(this.actor.puppet, target, target.yaw, this.#gait.speed * 0.8);
+      yield* stepTo(this.actor.puppet, target, target.yaw, this.#gait.speed * 0.8, TURNING);
       return;
     }
+  }
+
+  /** Czy postać o swojej szerokości przejdzie do celu po prostej. */
+  #isStraight(target: Vec2, others: readonly Obstacle[]): boolean {
+    const { walker } = this.actor.puppet;
+    const { radius } = this.#gait;
+    const count = Math.ceil(Math.hypot(target.x - walker.x, target.z - walker.z) / 0.15);
+    for (let i = 1; i <= count; i++) {
+      const x = walker.x + ((target.x - walker.x) * i) / count;
+      const z = walker.z + ((target.z - walker.z) * i) / count;
+      const isBlocked = this.#world.grid.clearance(x, z) < radius + 0.04 || others.some((other) => Math.hypot(other.x - x, other.z - z) < other.radius + radius);
+      if (isBlocked) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /** Nikt nie stoi na ostatnim, prostym odcinku ani na samym miejscu. */

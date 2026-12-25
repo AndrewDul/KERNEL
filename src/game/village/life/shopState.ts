@@ -3,7 +3,7 @@ import { priceOf, protection } from '../../items/bag.js';
 import { createItem, hasBagRoom, moveItem, removeItem, WEAR, type ItemStore, type Wear } from '../../items/store.js';
 import type { StoryState } from '../../story/state.js';
 
-/** Handel Szóstki. Ceny, czasy i skład półek to wartości robocze. */
+/** Handel Hex. Ceny, czasy i skład półek to wartości robocze. */
 export interface ShopState {
   /** Ziarno losowania półek. Stałe w całej grze, więc odświeżenie niczego nie zmienia. */
   seed: number;
@@ -33,7 +33,7 @@ export const PERIOD = 8 * 3600_000;
 export const DELIVERY = 3 * 60_000;
 export const ORDER_FEE = 1.25;
 const BUYBACK_LIMIT = 8;
-/** Marża: Szóstka sprzedaje drożej, niż skupuje, więc na samym obrocie nie da się zarobić. */
+/** Marża: Hex sprzedaje drożej, niż skupuje, więc na samym obrocie nie da się zarobić. */
 const MARKUP = 2.2;
 
 /** Zawsze dostępne: podstawowa wędka, przynęty i części do pakietu Strażnika. */
@@ -108,6 +108,52 @@ export function buy(state: StoryState, shop: ShopState, offerId: string, now: nu
   return { uid: give(store, offer.def, offer.wear) };
 }
 
+/** Koszyk: numer oferty i liczba sztuk. Zapłata następuje dopiero przy kasie. */
+export type Cart = Map<string, number>;
+
+/** Dokłada sztukę, o ile jest jeszcze na półce. */
+export function addToCart(cart: Cart, offer: Pick<Offer, 'id' | 'stock'>): boolean {
+  const n = cart.get(offer.id) ?? 0;
+  if (n >= offer.stock) {
+    return false;
+  }
+  cart.set(offer.id, n + 1);
+  return true;
+}
+
+export function dropFromCart(cart: Cart, id: string): void {
+  const n = (cart.get(id) ?? 0) - 1;
+  if (n > 0) {
+    cart.set(id, n);
+  } else {
+    cart.delete(id);
+  }
+}
+
+export const cartTotal = (cart: Cart, shelf: readonly Offer[]): number =>
+  shelf.reduce((sum, { id, price }) => sum + price * (cart.get(id) ?? 0), 0);
+
+/** Kupuje cały koszyk. Gdy nie starcza na wszystko, nie kupuje nic, a gdy brakuje miejsca, reszta zostaje w koszyku. */
+export function checkout(state: StoryState, shop: ShopState, cart: Cart, now: number): { bought: ItemId[]; refusal?: TradeRefusal } {
+  const shelf = offers(shop, now);
+  const bought: ItemId[] = [];
+  if (cartTotal(cart, shelf) > state.bits) {
+    return { bought, refusal: 'bits' };
+  }
+  for (const [id, n] of [...cart]) {
+    const offer = shelf.find((other) => other.id === id);
+    for (let i = 0; i < n; i++) {
+      const result = buy(state, shop, id, now);
+      if (offer === undefined || 'refusal' in result) {
+        return { bought, refusal: 'refusal' in result ? result.refusal : 'stock' };
+      }
+      bought.push(offer.def);
+      dropFromCart(cart, id);
+    }
+  }
+  return { bought };
+}
+
 function give(store: ItemStore, def: ItemId, wear: Wear = WEAR.good): string {
   const uid = createItem(store, def, { in: 'hands' }, { wear });
   const item = store.all[uid];
@@ -144,7 +190,7 @@ export function sellTo(state: StoryState, shop: ShopState, uid: string): number 
   return price;
 }
 
-/** Odkup kosztuje tyle, ile Szóstka zapłaciła, i oddaje dokładnie tę samą rzecz razem z częściami w środku. */
+/** Odkup kosztuje tyle, ile Hex zapłaciła, i oddaje dokładnie tę samą rzecz razem z częściami w środku. */
 export function buyBack(state: StoryState, shop: ShopState, uid: string): TradeRefusal | undefined {
   const { store } = state.bin;
   const index = shop.buyback.findIndex((entry) => entry.uid === uid);

@@ -89,7 +89,7 @@ export function judge(steps: readonly WorkStep[], path: string): Verdict {
   return { isPossible: remove.length === 0 && mount.length === 0, remove, mount };
 }
 
-/** Stara noga Móla i zwykły akumulator pasują z powrotem, ale lepsza część ma pierwszeństwo. */
+/** Stara noga Patcha i zwykły akumulator pasują z powrotem, ale lepsza część ma pierwszeństwo. */
 const rankOf = (def: ItemId): number => (def.startsWith('molLegOld') || def === 'vaultPack' ? 1 : 0);
 
 /** Rzeczy z plecaka i schowka, które pasują w puste miejsce. */

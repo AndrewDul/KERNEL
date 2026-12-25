@@ -60,7 +60,7 @@ describe('misje', () => {
     story.knowsLock = true;
     expect(currentHint(story)).toBe('hint.lock2');
     story.containerOpen = true;
-    // Moduł trzyma rama z dwoma stanowiskami, więc najpierw potrzebny jest Mól i jego nowe nogi.
+    // Moduł trzyma rama z dwoma stanowiskami, więc najpierw potrzebny jest Patch i jego nowe nogi.
     expect(goal()).toBe('module');
     story.arc.triedAlone = true;
     expect(currentObjective(story)).toMatchObject({ goal: 'mol', key: 'obj.askMolFrame' });

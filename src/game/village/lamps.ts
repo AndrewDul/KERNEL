@@ -140,7 +140,8 @@ export function collectLamps({ budynki, lampy }: VillageWorld): Lamp[] {
       } else if (kind === 'room') {
         const wide = Math.max(size?.[0] ?? 4, size?.[1] ?? 4);
         lamps.push({
-          at: [at[0], at[1] + 2.15, at[2]],
+          // W dużej sali światło wisi wyżej. Tuż nad głową wypalałoby Pixa przy środkowym stole.
+          at: [at[0], at[1] + 2.15 + Math.max(0, wide - 8) * 0.11, at[2]],
           range: Math.min(11, 4.5 + wide * 0.75),
           colour: scaled(AMBER, 4.6 + wide),
           shape: LampShape.Room,

@@ -5,7 +5,7 @@ import { loadStory, newStory, saveStory, type StoryState } from '../story/state.
 /** Zapis rozdziału 2. Zapis rozdziału 1 ma inny klucz i nic go tu nie zmienia. */
 export const VILLAGE_SAVE = 'kernel-3d-chapter2';
 
-/** Łąka przy szafie na południowym zachodzie. Tu Pix i Mól wychodzą z przejścia. */
+/** Łąka przy szafie na południowym zachodzie. Tu Pix i Patch wychodzą z przejścia. */
 export const START = { x: -73, z: 53.6, yaw: 0.6 } as const;
 
 export interface VillageSave {

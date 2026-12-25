@@ -1,6 +1,9 @@
 # Zatwierdzony standard wykonania i renderowania postaci
 
-Echo, Szóstka (Merchant) i Host (Innkeeper) osiągnęły jakość zatwierdzoną przez reżysera artystycznego
+> **Imiona.** Od 25 grudnia 2026 oficjalne imiona to Patch (nazwa robocza: Mól, pliki `Mol*`) i Hex (nazwa robocza:
+> Szóstka albo Handlarka, pliki `Merchant*`). Starsze rendery, źródła i zlecenia używają nazw roboczych.
+
+Echo, Hex (Merchant) i Host (Innkeeper) osiągnęły jakość zatwierdzoną przez reżysera artystycznego
 23 grudnia 2026. Pix pozostaje pierwotnym wzorem. Ten dokument zapisuje, **jak te postacie naprawdę powstały**:
 wartości pochodzą ze skryptów, plików i odczytu działającej sceny.
 
@@ -21,7 +24,7 @@ obejmuje go Git, więc wymaga osobnej kopii zapasowej.
 | --- | --- | --- | --- | --- |
 | Pix | `public/assets/models/Pix.glb` | brak pliku .blend w projekcie | brak, wzorem jest model | `wspolne_studio.png` |
 | Echo | `…/characters/Echo*.glb`, `.json` | `Echo.blend` | `references/echo.png` | `kontrola_echo.png` |
-| Szóstka | `…/characters/Merchant*.glb`, `.json` | `Merchant.blend` | `references/merchant.png` | `kontrola_merchant.png` |
+| Hex | `…/characters/Merchant*.glb`, `.json` | `Merchant.blend` | `references/merchant.png` | `kontrola_merchant.png` |
 | Host | `…/characters/Innkeeper*.glb`, `.json` | `Innkeeper.blend` | `references/innkeeper.png` | `kontrola_innkeeper.png` |
 
 Pliki .blend i tekstury 4096 są w `KERNEL_3D_zrodla/postacie/`, a rendery w `KERNEL_3D_zrodla/postacie/rendery/`.
@@ -64,7 +67,7 @@ i butów, 2,2–2,6 dla tęczówki, 0,62 dla tkanin, 0,5 dla powiek. `density` z
 Fazowanie to promień `f` narożnika profilu, rysowany krzywą kwadratową. Liczba odcinków wynika z tolerancji
 powyżej, nie jest stałą. `AUTO` oznacza połowę krótszego sąsiedniego odcinka i daje miękką, ciągłą krzywiznę.
 
-| Element | Echo | Szóstka | Host |
+| Element | Echo | Hex | Host |
 | --- | --- | --- | --- |
 | Duże skorupy (głowa, pancerz) | 0,012 / 0,007 / 0,0045 / 0,003 | 0,012 / 0,008 / 0,005 / 0,003 | 0,020 / 0,006 / 0,004 |
 | Płytki i pancerz kończyn | 0,003–0,012 | 0,004–0,007 | 0,004–0,008 |
@@ -76,13 +79,13 @@ wewnętrzny), dzięki czemu łapie dwa odblaski i widać grubość blachy.
 ### Kształt skorup
 
 Przekrój to superelipsa o wykładniku `p` (2 to elipsa, więcej to bardziej kanciasto): głowy Echo 2,6–3,4,
-Szóstki 4–6,6, Hosta 3–4,2, tułowie 2,5–2,8, buty 2,2–2,7.
+Hex 4–6,6, Hosta 3–4,2, tułowie 2,5–2,8, buty 2,2–2,7.
 
 ### Podział na panele
 
 Linie podziału są rowkami w mapie normalnej z ciemnym brudem i okluzją, a nie dziurami w siatce. Domyślnie
 szerokość 0,0024 i głębokość 0,0016, nigdy poniżej 1,7 piksela atlasu. Zakres: Echo 0,0016–0,0026,
-Szóstka 0,0018–0,0028, Host 0,0016–0,003 (klepki beczki 0,0030 i 0,0024). Granica dwóch kolorów zawsze
+Hex 0,0018–0,0028, Host 0,0016–0,003 (klepki beczki 0,0030 i 0,0024). Granica dwóch kolorów zawsze
 biegnie w rowku. Elementy wystające (płytki, listwy, kołnierze) są prawdziwą geometrią.
 
 ### Stawy
@@ -90,7 +93,7 @@ biegnie w rowku. Elementy wystające (płytki, listwy, kołnierze) są prawdziw�
 `robot.drum`: bęben z dwoma stopniowanymi kołnierzami, zagłębieniem i śrubą osi po obu stronach. Zaokrąglenie to
 9% promienia, śruba 26–30% promienia.
 
-| Staw (promień × szerokość) | Echo | Szóstka | Host |
+| Staw (promień × szerokość) | Echo | Hex | Host |
 | --- | --- | --- | --- |
 | Łokieć | 0,0225 × 0,036 | 0,0265 × 0,046 | 0,0455 × 0,096 |
 | Biodro | 0,0275 × 0,038 | — | — |
@@ -101,9 +104,9 @@ Części sztywne należą do jednej kości i nie uginają się. Szyje, harmonijk
 
 ### Dłonie
 
-`robot.hand`: długość `size` od nadgarstka to 0,166 (Echo), 0,128 (Szóstka), 0,158 (Host). Śródręcze 40% długości.
+`robot.hand`: długość `size` od nadgarstka to 0,166 (Echo), 0,128 (Hex), 0,158 (Host). Śródręcze 40% długości.
 Palec ma 60% długości z poprawką 0,80–1,05, trzy człony 40/32/28% i osobny sworzeń w każdym zawiasie. Kciuk ma dwa
-człony (24% i 22%). Promień palca to 4,6% długości × `fat` (1,0 / 1,10 / 2,30). Echo i Szóstka mają cztery palce
+człony (24% i 22%). Promień palca to 4,6% długości × `fat` (1,0 / 1,10 / 2,30). Echo i Hex mają cztery palce
 i kciuk, Host trzy grube palce i kciuk.
 
 ### Stopy
@@ -113,7 +116,7 @@ bryłą (`tread`): 22 wycięcia bieżnika o głębokości 0,0055 w LOD0, gładki
 
 ### Twarze
 
-- **Wyświetlacz** (Szóstka, Host): wypukła szyba cofnięta w ramie, podstawa niemal czarna, roughness 0,10. Oczy, rzęsy
+- **Wyświetlacz** (Hex, Host): wypukła szyba cofnięta w ramie, podstawa niemal czarna, roughness 0,10. Oczy, rzęsy
   i usta to wzory odległości w shaderze (`faceMaterial.ts`, odpowiednik `faces.py`), więc są ostre w każdym
   zbliżeniu. Poświata wokół kresek wynosi 0,045.
 - **Obiektywy** (Echo): prawdziwa optyka w kolejnych warstwach. Obudowa z pierścieniami do promienia 0,0665,
@@ -122,7 +125,7 @@ bryłą (`tread`): 22 wycięcia bieżnika o głębokości 0,0055 w LOD0, gładki
 
 ### Drobiazgi
 
-Śruby z krzyżowym nacięciem (`screw`, nacięcie 0,0012): Echo 0,0022–0,0042, Szóstka 0,0028–0,0042. Nity Hosta
+Śruby z krzyżowym nacięciem (`screw`, nacięcie 0,0012): Echo 0,0022–0,0042, Hex 0,0028–0,0042. Nity Hosta
 (`rivet`): 0,0046–0,0060. Drobne śruby są tylko w LOD0, a największe także w LOD1. Miejsce i kierunek wyznacza promień rzucony na skorupę (`hit`),
 więc leżą na powierzchni, a nie w powietrzu. Lampka (`lamp`) ma ramkę ze stopniem 0,0045 i wypukłą szybkę.
 
@@ -209,8 +212,8 @@ Te części mają osobne materiały bez atlasu. Kolory są w liniowym RGB.
 | Echo `Iris` | obraz 512 px: pierścień, promienie, jaśniejszy dół | 1,7 | baza 0,02 / 0,012 / 0,006, roughness 0,4 |
 | Echo `Glint` | 1 / 0,97 / 0,9 | 1,5 | odblask okna |
 | Echo `Glass` | 1 / 0,97 / 0,92 | | krycie 0,10, roughness 0,05 |
-| Szóstka `Mint` | 0,035 / 0,90 / 0,40 | 1,35 | |
-| Szóstka `Display` | twarz 0,035 / 0,9 / 0,36 | 1,6 | roughness 0,10 |
+| Hex `Mint` | 0,035 / 0,90 / 0,40 | 1,35 | |
+| Hex `Display` | twarz 0,035 / 0,9 / 0,36 | 1,6 | roughness 0,10 |
 | Host `Amber` | 1 / 0,40 / 0,035 | 1,25 | |
 | Host `Display` | twarz 1 / 0,40 / 0,035 | 1,25 | roughness 0,10 |
 | Host `Beer` | 0,78 / 0,30 / 0,022 | 0,10 / 0,035 / 0,002 | roughness 0,10 |
@@ -316,7 +319,7 @@ powstały trzy zatwierdzone postacie.
 | 13. Kontrola w grze | dzień, świt, zmierzch, noc; kadry 6, 12,5 i 34 m; wieś na telefonie | `wspolne_gra` i sama gra |
 | 14. Testy | lint, testy, kompilacja | `npm.cmd run check` |
 
-> **Uwaga.** `bake`, `glb` i `blend` nadpisują pliki postaci, której dotyczą. Dla Echo, Szóstki i Hosta nie uruchamia
+> **Uwaga.** `bake`, `glb` i `blend` nadpisują pliki postaci, której dotyczą. Dla Echo, Hex i Hosta nie uruchamia
 > się ich bez decyzji reżysera artystycznego. `podglad` i `arkusz` piszą tylko do folderów roboczych, ale odświeżają też
 > mały obraz oka lub twarzy w `tekstury/<Nazwa>`. Do oglądania gotowych postaci służą skrypty z punktu 6.
 

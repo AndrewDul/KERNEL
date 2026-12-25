@@ -5,7 +5,7 @@ import type { StoryState } from '../story/state.js';
 /** Tyle bitów da się zebrać w całym The Bin: znaleziska, automaty i zadania razem. */
 export const BITS_TOTAL = 255;
 
-/** Nagroda Móla za przyprowadzenie wszystkich kotów. */
+/** Nagroda Patcha za przyprowadzenie wszystkich kotów. */
 export const CAT_BITS = 15;
 
 /** Bity ze sterty, którą pokazuje mapa z drukarki, i z walizki w jaskini C03. */
@@ -53,7 +53,7 @@ export const BIT_FINDS: readonly BitFind[] = [
   { id: 'container-2', x: 35, z: 30, amount: 4 },
   { id: 'container-3', x: 30, z: 33.2, amount: 3 },
   { id: 'container-4', x: 33.4, z: 23.6, amount: 3 },
-  // Północ, od domu Móla na wschód.
+  // Północ, od domu Patcha na wschód.
   { id: 'north-1', x: -40, z: -40.6, amount: 2 },
   { id: 'north-2', x: -30, z: -43, amount: 2 },
   { id: 'north-3', x: -12, z: -42, amount: 3 },

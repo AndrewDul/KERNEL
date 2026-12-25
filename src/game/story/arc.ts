@@ -19,7 +19,7 @@ export type Shock = (typeof SHOCK)[number];
 export const SCAN = ['none', 'done', 'talked'] as const;
 export type ScanStage = (typeof SCAN)[number];
 
-/** Rozkazy dla Móla poza domem. */
+/** Rozkazy dla Patcha poza domem. */
 export const ORDERS = ['follow', 'wait', 'hide', 'goto', 'help', 'home'] as const;
 export type Order = (typeof ORDERS)[number];
 
@@ -51,7 +51,7 @@ export interface ArcState {
   };
   /** Pix sam spróbował wyjąć moduł z ramy i zobaczył, że blokada odskakuje. */
   triedAlone: boolean;
-  /** Mól zgodził się na nowe nogi, a potem je dostał. */
+  /** Patch zgodził się na nowe nogi, a potem je dostał. */
   legs: { isAsked: boolean; isDone: boolean };
   mol: { isOut: boolean; order: Order; x: number; z: number };
   /** Pierwszy zrzut z radiem, na które poleciały Medusy. */

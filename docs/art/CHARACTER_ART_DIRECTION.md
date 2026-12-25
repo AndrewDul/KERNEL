@@ -1,11 +1,14 @@
 # Standard artystyczny postaci KERNEL 3D
 
+> **Imiona.** Od 25 grudnia 2026 oficjalne imiona to Patch (nazwa robocza: Mól, pliki `Mol*`) i Hex (nazwa robocza:
+> Szóstka albo Handlarka, pliki `Merchant*`). Starsze rendery, źródła i zlecenia używają nazw roboczych.
+
 Przeczytaj ten dokument przed pracą nad każdą kolejną postacią. Wzorcem jakości jest Pix. Zatwierdzone
 obrazy referencyjne leżą w `docs/art/references/` (`echo.png`, `merchant.png`, `innkeeper.png`). Obrazka
 Pixa nie dołączono, więc wzorcem jest sam model `public/assets/models/Pix.glb`. Budowę plików, szkieletu
 i kodu opisuje [CHARACTER_PIPELINE.md](CHARACTER_PIPELINE.md).
 
-Echo, Szóstka i Host są od 23 grudnia 2026 **zatwierdzonym poziomem jakości**. Dokładne wartości modelowania,
+Echo, Hex i Host są od 23 grudnia 2026 **zatwierdzonym poziomem jakości**. Dokładne wartości modelowania,
 materiałów i renderu, spis zatwierdzonych plików i gotowe studio opisuje
 [APPROVED_CHARACTER_RENDERING_STANDARD.md](APPROVED_CHARACTER_RENDERING_STANDARD.md). Tego standardu nie wolno
 upraszczać bez wyraźnej zgody reżysera artystycznego.
@@ -26,7 +29,7 @@ Pix ma mniej technicznych ograniczeń, niż dziś potrzeba, i nie jest górną g
 ## 2. Język formy
 
 - Każda postać ma **jedną dominującą bryłę** rozpoznawalną jako czarny kształt: Echo pionowa kreska z laską,
-  Szóstka uszy i ogon, Host beczka. Sprawdza się to w kadrze 34 m, gdzie postać ma około 60 pikseli.
+  Hex uszy i ogon, Host beczka. Sprawdza się to w kadrze 34 m, gdzie postać ma około 60 pikseli.
 - Bryły są zaokrąglone i pełne. Ostre są tylko krawędzie paneli, śruby i okucia.
 - Postać jest **maszyną**. Bez futra, włosów, ludzkiej skóry, nosa i ust modelowanych w 3D. Tkanina tylko
   wtedy, gdy ma zadanie (fartuch, ścierka).
@@ -35,7 +38,7 @@ Pix ma mniej technicznych ograniczeń, niż dziś potrzeba, i nie jest górną g
 | Postać | Wzrost względem Pixa | Charakter |
 | --- | --- | --- |
 | Echo | 1,40–1,55 | spokojny, mądry, melancholijny; najwyższy i smukły |
-| Handlarka (Szóstka) | 1,10–1,20 bez uszu | bystra, pewna siebie, zadziorna, szybka |
+| Hex, handlarka | 1,10–1,20 bez uszu | bystra, pewna siebie, zadziorna, szybka |
 | Karczmarz (Host) | 1,15–1,30 | serdeczny, gościnny, ciężki |
 
 ## 3. Modelowanie twardych powierzchni
@@ -63,7 +66,7 @@ Pix ma mniej technicznych ograniczeń, niż dziś potrzeba, i nie jest górną g
 - Elementy świecące mają siłę emisji 1,2–5. Świecą kolorem, a nie bielą, i nie wywołują dużej poświaty.
 
 Palety: **Echo** postarzana kość słoniowa, petrol, przygaszony turkus, ciemna stal, stary mosiądz, bursztyn.
-**Szóstka** pomarańcz, krem, grafit, mięta. **Host** butelkowa zieleń, dąb, miedź, żelazo, len, bursztyn.
+**Hex** pomarańcz, krem, grafit, mięta. **Host** butelkowa zieleń, dąb, miedź, żelazo, len, bursztyn.
 
 ## 5. Tekstury
 
@@ -75,8 +78,8 @@ Palety: **Echo** postarzana kość słoniowa, petrol, przygaszony turkus, ciemna
 
 ## 6. Twarze
 
-- **Wyświetlacz** (Szóstka, Host) rysuje shader wzorem, a nie obrazkiem. Jest ostry w każdym zbliżeniu i płynnie
-  zmienia minę. Usta pokazuje tylko Szóstka.
+- **Wyświetlacz** (Hex, Host) rysuje shader wzorem, a nie obrazkiem. Jest ostry w każdym zbliżeniu i płynnie
+  zmienia minę. Usta pokazuje tylko Hex.
 - **Obiektywy** (Echo) grają powiekami, wielkością pierścienia, obrotem pierścienia ostrości, jasnością
   i pochyleniem głowy.
 - Wspólny zestaw emocji: Neutral, Happy, Sad, Curious, Surprised, Thinking, Suspicious, Annoyed, Excited,
@@ -87,7 +90,7 @@ Palety: **Echo** postarzana kość słoniowa, petrol, przygaszony turkus, ciemna
 
 - Sztywne części należą do jednej kości i się nie odkształcają. Gną się tylko tkanina, harmonijki i ciecz.
 - Ruch ma przygotowanie, łagodny start i koniec, przeniesienie ciężaru, ruch wtórny (latarnia, ogon, uszy,
-  ścierka) i asymetrię. Echo jest wolny i oszczędny, Szóstka szybka, Host ciężki.
+  ścierka) i asymetrię. Echo jest wolny i oszczędny, Hex szybka, Host ciężki.
 - Stopa stojąca na ziemi nie przesuwa się i ma wysokość 0. Dłoń trzymająca rekwizyt ma stały chwyt.
 - Rekwizyty i efekty są sterowane znacznikami w klipie, a nie osobnym zegarem.
 
@@ -96,7 +99,7 @@ Palety: **Echo** postarzana kość słoniowa, petrol, przygaszony turkus, ciemna
 | | Trójkąty LOD0 | LOD1 | LOD2 | Kości |
 | --- | --- | --- | --- | --- |
 | Echo | 50–90 tys. | 25–45 tys. | 8–15 tys. | 55–80 |
-| Szóstka | 65–110 tys. | 30–55 tys. | 10–20 tys. | 65–95 |
+| Hex | 65–110 tys. | 30–55 tys. | 10–20 tys. | 65–95 |
 | Host | 70–120 tys. | 35–60 tys. | 12–22 tys. | 60–90 |
 
 Wariant wybiera **wysokość postaci na ekranie w pikselach**, bo kamera jest ortogonalna i odległość nic nie znaczy:

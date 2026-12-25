@@ -29,6 +29,7 @@ import {
   type WalkGrid,
 } from '../movement.js';
 import { PixBody } from '../pixBody.js';
+import { markPoint } from '../view.js';
 import { Navigator } from '../navigator.js';
 import { Pathfinder, WALK_CLEARANCE } from '../pathfinder.js';
 import { HOME_LIGHTS } from '../home/homeLights.js';
@@ -57,7 +58,7 @@ import { Gates } from './gates.js';
 import { Interior, InteriorPlan, Interiors, loadInteriors } from './interiors.js';
 import { createGroundMap } from './groundMap.js';
 import { boatLamps, Lamps } from './lamps.js';
-import { lanternLamps, postsOf, Villagers } from './villagers.js';
+import { lanternLamps, postsOf, softenLamps, Villagers } from './villagers.js';
 import { loadDawn, loadGates, loadLife, saveVillage, shareStory, START } from './save.js';
 import { launch } from '../../launch.js';
 import { returnToBin } from '../chapter.js';
@@ -79,6 +80,7 @@ import { loadWorld, type VillageWorld } from './world.js';
 import type { MapPlaces, MapPoint, PlaceId } from '../../ui/map/mapState.js';
 import { isMotionReduced } from '../../ui/motion.js';
 
+const PIX_HEIGHT = 1.1 * GAME_SCALE.pix;
 const FOCUS_HEIGHT = 0.5 * GAME_SCALE.pix;
 const STEERING_INTERVAL = 0.1;
 const STEERING_DEAD_ZONE = 0.25;
@@ -94,7 +96,7 @@ const AFTERSHOCK = 2.2;
 const GATE_REFRESH = 4;
 /** Metry od Pixa, w których korony odsłaniają mieszkańca wsi. */
 const GUEST_REACH = 14;
-/** Z tej odległości Pix handluje z Szóstką przez ladę. */
+/** Z tej odległości Pix handluje z Hex przez ladę. */
 const TRADE_REACH = 3.6;
 /** Czas gaśnięcia ekranu przed powrotem do Kosza w milisekundach. */
 const PASSAGE_TIME = 700;
@@ -246,8 +248,8 @@ export async function createVillage(
       try {
         mol.wearLongLegs(await loadLongLeg(scene, () => atmosphere, quality.name === 'low'));
       } catch (error) {
-        // Bez pliku nóg Mól idzie na starych. Rozdział działa dalej.
-        console.error('Nie udało się założyć Mólowi nowych nóg.', error);
+        // Bez pliku nóg Patch idzie na starych. Rozdział działa dalej.
+        console.error('Nie udało się założyć Patchowi nowych nóg.', error);
       }
     }
     // Echo, handlarka i karczmarz. Pobierają się dopiero, gdy Pix jest w pobliżu.
@@ -365,7 +367,7 @@ export async function createVillage(
       isAtTrader: () =>
         merchant !== undefined && Math.hypot(merchant.x - walker.x, merchant.z - walker.z) < TRADE_REACH,
     });
-    // Do Kosza wraca się tylko przejściem, którym Pix i Mól z niego uciekli.
+    // Do Kosza wraca się tylko przejściem, którym Pix i Patch z niego uciekli.
     const cabinet = world.miejsca.find(({ id }) => id === MAP_PLACES.cabinet);
     if (cabinet !== undefined) {
       interactions.add({
@@ -434,19 +436,10 @@ export async function createVillage(
     const aim = (point: Point, isNew: boolean): void => {
       steeringAge = 0;
       const hit = pointAt(point);
-      pending = isNew ? interactions.pick(hit) : pending;
-      if (isNew && pending !== undefined && isClose(pending)) {
-        stop();
-        pending.perform();
-        pending = undefined;
-        return;
-      }
+      // Kliknięcie w świat tylko prowadzi Pixa. Akcje wybiera się z kafelków na dole ekranu.
+      pending = isNew ? undefined : pending;
       if (!isNew && Math.hypot(hit.x - walker.x, hit.z - walker.z) < STEERING_DEAD_ZONE) {
         stop();
-        return;
-      }
-      if (isNew && pending?.approach !== undefined) {
-        approach(pending);
         return;
       }
       const route = navigator.goTo(walker, hit);
@@ -456,9 +449,15 @@ export async function createVillage(
       if (route?.exact === true || shift <= TARGET_SNAP) {
         marker.hideRejected();
       } else if (isNew) {
-        stop();
-        marker.showRejected(hit, true);
-        return;
+        // W meblu albo postaci nie da się stanąć, więc Pix podchodzi obok i nic więcej nie robi.
+        const item = interactions.pick(hit);
+        const beside = item === undefined ? undefined : navigator.goTo(walker, item.approach ?? item);
+        if (beside === undefined) {
+          stop();
+          marker.showRejected(hit, true);
+          return;
+        }
+        marker.hideRejected();
       } else {
         marker.showRejected(hit, false);
       }
@@ -588,6 +587,7 @@ export async function createVillage(
       lamps.follow();
       lamps.update(climate.sky);
       lamps.gather(focus, atmosphere.homeLights, atmosphere.homeColours, HOME_LIGHTS - 1);
+      softenLamps(atmosphere, pix.node.position, PIX_HEIGHT);
       glowOfPix(
         pix.node.position,
         pix.node.rotation.y,
@@ -689,7 +689,9 @@ export async function createVillage(
         pix: { x: walker.x, y: walker.y, z: walker.z, yaw: walker.yaw },
         goal: undefined,
         medusas: [],
+        floor: floorAt,
       });
+      ui.showWaypoint(isFree ? (spot) => markPoint(rig.view, walker, spot) : undefined);
       marker.update(elapsed, climate.time);
       if (!isBlind) {
         scene.render();

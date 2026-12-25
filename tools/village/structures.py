@@ -1,4 +1,4 @@
-"""Most, pomost, łódka Móla i zagospodarowanie środka wsi.
+"""Most, pomost, łódka Patcha i zagospodarowanie środka wsi.
 
     py -3.11 tools/village/structures.py <katalog modeli> [nazwa ...]
 """
@@ -161,7 +161,7 @@ def pier(level):
 
 
 def boat(level):
-    """Łódka dopasowana do Móla (1,9 m szerokości). Dziób w stronę +Z, linia wody na Y = 0."""
+    """Łódka dopasowana do Patcha (1,9 m szerokości). Dziób w stronę +Z, linia wody na Y = 0."""
     m = Model('lodka', level)
     L, beam, deep = 5.6, 2.36, .38
     side = lambda t: np.where(t < 0, 1 - .3 * np.abs(t) ** 2.4, 1 - np.abs(t) ** 2.5) * beam / 2
@@ -357,7 +357,7 @@ def bench(level):
 
 
 def cabinet(level):
-    """Skrzynka rozdzielcza na skraju pola. Tędy Pix i Mól wchodzą do wsi."""
+    """Skrzynka rozdzielcza na skraju pola. Tędy Pix i Patch wchodzą do wsi."""
     m = Model('szafa', level)
     yellow = (.94, .72, .3)
     m.box((0, .09, 0), (1.7, .22, 1.3), LIME, .06, tint=(.86, .84, .8))

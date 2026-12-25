@@ -5,27 +5,27 @@ import { before, facing, flat, follow, hop, reach, release, turnBy, walkAlong, w
 
 /** Tak daleko przed stołem stoi krzesło podczas wymiany nóg, w metrach układu stołu. */
 export const CHAIR_Z = 2.15;
-/** Miejsce, w którym Mól wsiada na odsunięte krzesło. */
+/** Miejsce, w którym Patch wsiada na odsunięte krzesło. */
 const BESIDE = { x: 0.98, z: 1.75 } as const;
-/** Mól siada tyłem do stołu, więc na wprost ma pokój, a po bokach jest miejsce dla Pixa. */
+/** Patch siada tyłem do stołu, więc na wprost ma pokój, a po bokach jest miejsce dla Pixa. */
 const TURN_TIME = 1.1;
 
 export interface LegSession {
-  /** Mól siedzi, a krzesło ma zablokowane kółka. */
+  /** Patch siedzi, a krzesło ma zablokowane kółka. */
   onSeated: () => void;
   isEnding: () => boolean;
-  /** Bok, przy którym pracuje Pix. Mól na niego patrzy. */
+  /** Bok, przy którym pracuje Pix. Patch na niego patrzy. */
   side: () => Side | undefined;
   /** Wymiary ciała, które zmieniają się w czasie siedzenia. */
   body: () => Body;
 }
 
-/** Od razu sadza Móla na krześle przed stołem, na przykład po wczytaniu przerwanej wymiany. */
+/** Od razu sadza Patcha na krześle przed stołem, na przykład po wczytaniu przerwanej wymiany. */
 export function placeChair({ stool }: BenchSet): void {
   stool.shift('Carriage', 'z', CHAIR_Z - 0.55);
 }
 
-/** Mól podchodzi do krzesła przy warsztacie, obraca się, siada i czeka, aż Pix skończy. */
+/** Patch podchodzi do krzesła przy warsztacie, obraca się, siada i czeka, aż Pix skończy. */
 export function* sitForLegs(actor: Actor, set: BenchSet, session: LegSession, isSeated: boolean): Script {
   const { puppet } = actor;
   const { walker, pose } = puppet;
@@ -111,7 +111,7 @@ export function* sitForLegs(actor: Actor, set: BenchSet, session: LegSession, is
   }
 }
 
-/** Mól schodzi z krzesła bez wymiany, bo gracz zrezygnował przed pierwszą śrubą. */
+/** Patch schodzi z krzesła bez wymiany, bo gracz zrezygnował przed pierwszą śrubą. */
 export function* leaveChair(actor: Actor, set: BenchSet): Script {
   const { puppet, body } = actor;
   const { walker, pose } = puppet;
@@ -130,7 +130,7 @@ export function* leaveChair(actor: Actor, set: BenchSet): Script {
   yield* stowChair(actor, set);
 }
 
-/** Mól odprowadza krzesło dłonią pod blat. */
+/** Patch odprowadza krzesło dłonią pod blat. */
 function* stowChair(actor: Actor, set: BenchSet): Script {
   const { puppet } = actor;
   const { walker } = puppet;
@@ -159,7 +159,7 @@ function* stowChair(actor: Actor, set: BenchSet): Script {
 }
 
 export interface StepsCues {
-  /** Mól stoi pierwszy raz na nowych nogach. */
+  /** Patch stoi pierwszy raz na nowych nogach. */
   onStand: () => void;
   /** Rozpędza się i nagle jest przy krześle. */
   onNearMiss: () => void;
@@ -178,7 +178,7 @@ export function* firstSteps(actor: Actor, set: BenchSet, cues: StepsCues): Scrip
   });
   const from = { x: walker.x, z: walker.z, lift: puppet.lift };
   const stand = bench.at(0, 0, CHAIR_Z + 0.62);
-  // Długie nogi dosięgają podłogi, więc Mól nie zeskakuje, tylko się podnosi.
+  // Długie nogi dosięgają podłogi, więc Patch nie zeskakuje, tylko się podnosi.
   yield* during(1.5, (share) => {
     const part = ease(share);
     walker.x = mix(from.x, stand.x, part);

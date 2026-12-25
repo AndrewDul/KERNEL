@@ -52,7 +52,7 @@ describe('modele urządzeń', () => {
       expect(existsSync(MODELS + file), file).toBe(true);
       expect(statSync(MODELS + file).size / 1e6, file).toBeLessThan(size + 0.02);
       // Pełny szkielet sowy wczytuje się raz, dopiero gdy sowa działa.
-      // Biodra Móla z obiema parami nóg wczytują się raz, dopiero przy wymianie.
+      // Biodra Patcha z obiema parami nóg wczytują się raz, dopiero przy wymianie.
       const isRare = file.includes('owlRig') || file.includes('molHips');
       expect(size, file).toBeLessThan(isRare ? 2 : file.includes('LOD1') ? 0.8 : 1.6);
     }

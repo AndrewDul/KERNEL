@@ -7,14 +7,14 @@ import type { Mol } from './mol.js';
 
 /** Odstępy podążania za Pixem w metrach. */
 const FOLLOW = { near: 2.1, far: 3.4, hurry: 9, lost: 26 } as const;
-/** Tak blisko groźnej Medusy Mól przerywa polecenie i szuka osłony. */
+/** Tak blisko groźnej Medusy Patch przerywa polecenie i szuka osłony. */
 const FEAR = 7.5;
 /** Tyle sekund po ustąpieniu zagrożenia wraca do polecenia. */
 const CALM = 2.5;
 const THINK = 0.55;
-/** Pix, który idzie wprost na Móla, dostaje od niego wolną drogę. */
+/** Pix, który idzie wprost na Patcha, dostaje od niego wolną drogę. */
 const GIVE_WAY = 2.2;
-/** W wąskim przejściu Mól tylko przysuwa się do ściany, z taką prędkością i na taką odległość od niej. */
+/** W wąskim przejściu Patch tylko przysuwa się do ściany, z taką prędkością i na taką odległość od niej. */
 const SIDE_STEP = { speed: 1.5, wall: 0.32, apart: 0.85 } as const;
 /** Mniej wolnego miejsca oznacza korytarz albo drzwi. */
 const TIGHT = 1.4;
@@ -51,18 +51,18 @@ export function* around(center: Vec2, radii: readonly number[], turns = 14): Gen
 
 const distance = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Mól poza domem: sześć poleceń, ustępowanie z drogi i ucieczka przed Medusami. */
+/** Patch poza domem: sześć poleceń, ustępowanie z drogi i ucieczka przed Medusami. */
 export class MolCompanion {
   readonly #world: CompanionWorld;
   readonly #trail: Vec2[] = [];
   #thinkIn = 0;
-  /** Miejsce, do którego Mól teraz idzie, na przykład osłona. */
+  /** Miejsce, do którego Patch teraz idzie, na przykład osłona. */
   #spot: Vec2 | undefined;
   #calmFor = CALM;
   #view: ViewArea | undefined;
   #tries = 0;
   isInDanger = false;
-  /** Stanowisko pomocy, przy którym Mól potwierdza gotowość. */
+  /** Stanowisko pomocy, przy którym Patch potwierdza gotowość. */
   #post: { at: Vec2 & { yaw: number }; done: (isThere: boolean) => void; left: number } | undefined;
 
   constructor(world: CompanionWorld) {
@@ -86,7 +86,7 @@ export class MolCompanion {
     return this.order === 'goto' ? this.#spot : undefined;
   }
 
-  /** Mól wychodzi z Pixem albo wraca do świata po wczytaniu. */
+  /** Patch wychodzi z Pixem albo wraca do świata po wczytaniu. */
   start(at?: Vec2): void {
     const { mol, arc, grid } = this.#world;
     arc.mol.isOut = true;
@@ -100,7 +100,7 @@ export class MolCompanion {
     }
   }
 
-  /** Mól jest w domu i znów żyje po swojemu. */
+  /** Patch jest w domu i znów żyje po swojemu. */
   stop(at?: Vec2): void {
     const { mol, arc, grid } = this.#world;
     this.#release(false);
@@ -135,7 +135,7 @@ export class MolCompanion {
     }
   }
 
-  /** Wysyła Móla we wskazane miejsce. Zwraca false, gdy nie ma tam drogi. */
+  /** Wysyła Patcha we wskazane miejsce. Zwraca false, gdy nie ma tam drogi. */
   goTo(at: Vec2): boolean {
     const { arc, mol, tell } = this.#world;
     if (!mol.stroller.goTo(at, LONG_WAY)) {
@@ -149,7 +149,7 @@ export class MolCompanion {
     return true;
   }
 
-  /** Woła Móla do stanowiska. Obietnica mówi, czy doszedł. */
+  /** Woła Patcha do stanowiska. Obietnica mówi, czy doszedł. */
   help(at: Vec2 & { yaw: number }, patience = 40): Promise<boolean> {
     this.#release(false);
     this.#world.arc.mol.order = 'help';
@@ -213,7 +213,7 @@ export class MolCompanion {
     }
   }
 
-  /** Obaj wrócili do domu, więc Mól zdejmuje plecak i znów żyje po swojemu. */
+  /** Obaj wrócili do domu, więc Patch zdejmuje plecak i znów żyje po swojemu. */
   #settle(dt: number, prey: Vec2): boolean {
     const { mol, home, tell } = this.#world;
     const isHome = (at: Vec2): boolean => home.rooms.some((room) => isInside(room, at.x, at.z, -0.4));
@@ -233,7 +233,7 @@ export class MolCompanion {
   #hasLeft = false;
   #homeFor = 0;
 
-  /** Zagrożenie przerywa polecenie, a po chwili spokoju Mól do niego wraca. */
+  /** Zagrożenie przerywa polecenie, a po chwili spokoju Patch do niego wraca. */
   #watch(dt: number): void {
     const { mol, threats, isCovered, isRoofed } = this.#world;
     const { walker } = mol.stroller;
@@ -315,7 +315,7 @@ export class MolCompanion {
     if (apart <= FOLLOW.far || !isThinking) {
       return;
     }
-    // Punkt śladu tuż za Pixem omija miejsce, w którym Pix stoi, więc Mól nie wchodzi mu w drogę.
+    // Punkt śladu tuż za Pixem omija miejsce, w którym Pix stoi, więc Patch nie wchodzi mu w drogę.
     const recent = this.#trail.filter((point) => distance(point, prey) > FOLLOW.near);
     const goals = [recent.at(-1), recent[Math.floor(recent.length * 0.66)], recent[Math.floor(recent.length / 3)]];
     if (goals.some((goal) => goal !== undefined && stroller.goTo(goal))) {
@@ -326,7 +326,7 @@ export class MolCompanion {
     }
   }
 
-  /** Zgubiony Mól dogania Pixa jego śladem tylko poza kadrem, więc gracz nie widzi przeskoku. */
+  /** Zgubiony Patch dogania Pixa jego śladem tylko poza kadrem, więc gracz nie widzi przeskoku. */
   #catchUp(recent: readonly Vec2[]): void {
     const { mol, grid } = this.#world;
     const spot = recent.filter((point) => !this.#isSeen(point)).at(-1);

@@ -44,12 +44,12 @@ export function halt(walker: Walker): void {
   walker.velocityZ = 0;
 }
 
-/** Podchodzi po prostej w stronę celu i obraca się do kierunku `yaw`. */
-export function* stepTo({ walker }: Puppet, target: Vec2, yaw: number, speed: number): Script {
+/** Podchodzi po prostej w stronę celu i obraca się do kierunku `yaw`, najwyżej o `turning` radianów na sekundę. */
+export function* stepTo({ walker }: Puppet, target: Vec2, yaw: number, speed: number, turning = 5): Script {
   const from = { x: walker.x, z: walker.z, yaw: walker.yaw };
   const turn = shortestAngle(from.yaw, yaw);
   const distance = Math.hypot(target.x - from.x, target.z - from.z);
-  yield* during(Math.max(distance / speed, Math.abs(turn) / 5, 0.05), (share, dt) => {
+  yield* during(Math.max(distance / speed, Math.abs(turn) / turning, 0.05), (share, dt) => {
     const part = ease(share);
     moveTo(walker, mix(from.x, target.x, part), mix(from.z, target.z, part), dt);
     walker.yaw = from.yaw + turn * part;

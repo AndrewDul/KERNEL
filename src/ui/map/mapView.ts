@@ -13,7 +13,7 @@ import {
   type MapState,
   type PlaceId,
 } from './mapState.js';
-import { RISE, toMap, type MapSheet } from './projection.js';
+import { fromMap, RISE, toMap, type MapSheet } from './projection.js';
 
 const GOAL_NAMES: Readonly<Record<GoalId, TextKey>> = {
   mol: 'map.goal.mol',
@@ -25,7 +25,7 @@ const GOAL_NAMES: Readonly<Record<GoalId, TextKey>> = {
   panel: 'name.panel',
 };
 /** Długości nóżek w metrach mapy The Bin. Na większej mapie rosną razem z nią. Podpisy w tym samym miejscu stają jeden nad drugim. */
-const STEMS = { target: 3.4, quest: 6.2, pix: 9.5, place: 15.5 } as const;
+const STEMS = { target: 3.4, quest: 6.2, waypoint: 7.8, pix: 9.5, place: 15.5 } as const;
 /** Cel misji pobocznej jest żółty, a główny pomarańczowy. */
 const QUEST_COLOUR = '#ffe45c';
 /** Znacznik wisi tyle metrów nad środkiem kopuły MEDUSY. */
@@ -42,6 +42,10 @@ export class MapView {
   readonly #tracking: Tracking;
   readonly #current: () => MapState | undefined;
   readonly #marks = create('div', 'kernel-map-marks');
+  readonly #model: HTMLElement;
+  readonly #mark: (point: MapPoint | undefined) => void;
+  /** Następne kliknięcie makiety stawia znacznik. */
+  #isPlacing = false;
   readonly #list = create('div', 'kernel-pane kernel-list kernel-map-list');
   /** Niewidoczny napis, z którego projektor bierze szerokość wiązki pod makietą. */
   readonly #projector = create('div', 'holo kernel-map-projector', create('span'));
@@ -54,6 +58,7 @@ export class MapView {
     state: StoryState,
     tracking: Tracking,
     current: () => MapState | undefined,
+    mark: (point: MapPoint | undefined) => void,
   ) {
     this.#sheet = sheet;
     this.element.style.setProperty('--map-width', String(sheet.width));
@@ -61,6 +66,7 @@ export class MapView {
     this.#state = state;
     this.#tracking = tracking;
     this.#current = current;
+    this.#mark = mark;
     const image = create('img');
     image.src = mapFile(`${sheet.folder}map.webp`);
     image.alt = '';
@@ -73,9 +79,13 @@ export class MapView {
       this.refresh();
     });
     this.#track.classList.add('kernel-track');
+    this.#model = create('div', 'kernel-map-model', image, this.#marks);
+    this.#model.addEventListener('click', (event) => {
+      this.#place(event);
+    });
     this.element.append(
       this.#projector,
-      create('div', 'kernel-map-model', image, this.#marks),
+      this.#model,
       this.#list,
       legend(sheet),
       this.#track,
@@ -97,11 +107,60 @@ export class MapView {
 
   /** Po otwarciu zaznaczone jest miejsce, w którym leży cel misji. */
   open(): void {
+    this.#setPlacing(false);
     const { goal } = currentObjective(this.#state);
     this.#chosen =
       goal === undefined || this.#current()?.goal === undefined
         ? undefined
         : PLACE_OF_GOAL[goal];
+  }
+
+  #setPlacing(isPlacing: boolean): void {
+    this.#isPlacing = isPlacing;
+    this.element.classList.toggle('is-placing', isPlacing);
+  }
+
+  #place({ clientX, clientY }: MouseEvent): void {
+    const { floor, pix } = this.#current() ?? {};
+    if (!this.#isPlacing || pix === undefined) {
+      return;
+    }
+    const box = this.#model.getBoundingClientRect();
+    const spot = { x: (clientX - box.left) / box.width, y: (clientY - box.top) / box.height };
+    const point = fromMap(this.#sheet, spot, floor ?? (() => pix.y));
+    // Kliknięcie obok makiety niczego nie stawia i pozwala spróbować jeszcze raz.
+    if (point !== undefined) {
+      this.#mark(point);
+      this.#setPlacing(false);
+      this.refresh();
+    }
+  }
+
+  /** Przyciski znacznika nad listą miejsc. */
+  #tools(hasWaypoint: boolean): HTMLElement {
+    const tool = (key: TextKey, isOn: boolean, run: () => void): HTMLButtonElement => {
+      const element = setText(create('button', 'kernel-map-tool'), key);
+      element.type = 'button';
+      element.setAttribute('aria-pressed', String(isOn));
+      element.addEventListener('click', () => {
+        run();
+        this.refresh();
+      });
+      return element;
+    };
+    return create(
+      'div',
+      'kernel-map-tools',
+      tool(this.#isPlacing ? 'map.placing' : 'map.setWaypoint', this.#isPlacing, () => {
+        this.#setPlacing(!this.#isPlacing);
+      }),
+      ...(hasWaypoint
+        ? [tool('map.clearWaypoint', false, () => {
+            this.#setPlacing(false);
+            this.#mark(undefined);
+          })]
+        : []),
+    );
   }
 
   refresh(): void {
@@ -110,7 +169,7 @@ export class MapView {
     if (now === undefined || places === undefined) {
       return;
     }
-    // O pozostałych miejscach w Koszu opowiada Pixowi dopiero Mól.
+    // O pozostałych miejscach w Koszu opowiada Pixowi dopiero Patch.
     const isGuided = this.#state.talkedMol || !this.#sheet.hasMedusas;
     const known = this.#sheet.places.slice(0, isGuided ? undefined : 1).flatMap((id) => {
       const place = places[id];
@@ -120,6 +179,7 @@ export class MapView {
     const focused = document.activeElement?.getAttribute('data-place');
     this.#list.replaceChildren(
       setText(create('h2', 'pane-title'), this.#sheet.title),
+      this.#tools(now.waypoint !== undefined),
       setText(create('h3'), 'map.places'),
       ...known.map(({ id, place }) => this.#row(id, metresBetween(now.pix, place))),
     );
@@ -152,6 +212,10 @@ export class MapView {
       mark.classList.add('target');
       mark.style.setProperty('--c', QUEST_COLOUR);
       marks.push(mark);
+    }
+    if (now.waypoint !== undefined) {
+      const metres = create('small', '', distance(metresBetween(now.pix, now.waypoint)));
+      marks.push(this.#pin(now.waypoint, 'waypoint', setText(create('b'), 'map.waypoint'), metres));
     }
     marks.push(this.#pin(now.pix, 'pix', create('b', '', 'Pix')));
     this.#marks.replaceChildren(...marks);
@@ -229,6 +293,7 @@ function legend({ hasMedusas }: MapSheet): HTMLElement {
     create('li', 'pix', create('i'), create('span', '', 'Pix')),
     ...(hasMedusas ? [row('target', 'map.legendGoal')] : []),
     row('place', 'map.legendPlace'),
+    row('waypoint', 'map.waypoint'),
     ...(hasMedusas
       ? [create('li', 'medusa', create('i'), create('span', '', 'MEDUSA'))]
       : []),

@@ -33,7 +33,7 @@ export interface BagActions {
 
 /**
  * Ekwipunek: opis i czynności nad siatką przedmiotów, które Pix naprawdę ma. Przedmioty z misji
- * mają osobne złote kolumny. Druga zakładka pokazuje schowek w domu Móla.
+ * mają osobne złote kolumny. Druga zakładka pokazuje schowek w domu Patcha.
  */
 export class InventoryView {
   readonly element = create('section', 'kernel-bag');

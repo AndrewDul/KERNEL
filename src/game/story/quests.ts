@@ -94,7 +94,7 @@ function vaultObjective(story: StoryState): Objective {
   }
 }
 
-/** Moduł w ramie: najpierw próba w pojedynkę, potem Mól i jego nogi, a na końcu wspólna wyprawa. */
+/** Moduł w ramie: najpierw próba w pojedynkę, potem Patch i jego nogi, a na końcu wspólna wyprawa. */
 function frameObjective({ arc }: StoryState): Objective {
   if (!arc.triedAlone) {
     return { key: 'obj.tryModule', goal: 'module' };
@@ -236,7 +236,7 @@ function printerTasks(story: StoryState): Task[] {
   return tasks;
 }
 
-/** Gabinet: od informacji drukarki do rozmowy z Mólem. */
+/** Gabinet: od informacji drukarki do rozmowy z Patchem. */
 function officeTasks({ arc, bin }: StoryState): Task[] {
   if (!arc.room.isTold) {
     return [];
@@ -259,7 +259,7 @@ function officeTasks({ arc, bin }: StoryState): Task[] {
   return tasks;
 }
 
-/** Części nóg Móla: ile Pix już ma albo zamontował. */
+/** Części nóg Patcha: ile Pix już ma albo zamontował. */
 function legTasks({ arc, bin }: StoryState): Task[] {
   if (!arc.legs.isAsked) {
     return [];
@@ -323,7 +323,7 @@ export function quests(story: StoryState): Quest[] {
       id: 'escape',
       kind: 'main',
       title: 'quest.escape',
-      // Cel ucieczki zdradza dopiero pierwsza rozmowa z Mólem.
+      // Cel ucieczki zdradza dopiero pierwsza rozmowa z Patchem.
       description: story.talkedMol ? 'quest.escapeDesc' : 'quest.escapeStart',
       tasks: mainTasks(story),
       isDone: story.escaped,
@@ -424,7 +424,7 @@ export function quests(story: StoryState): Quest[] {
   return list;
 }
 
-/** Podpowiedź Móla dopasowana do miejsca, w którym utknął gracz. */
+/** Podpowiedź Patcha dopasowana do miejsca, w którym utknął gracz. */
 export function currentHint(story: StoryState): TextKey {
   if (story.returned) {
     return 'hint.done';

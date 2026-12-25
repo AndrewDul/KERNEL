@@ -19,7 +19,7 @@ export interface NodeInfo {
   cover?: boolean;
   /** Klapa na zawiasie: punkt i oś w układzie węzła oraz kąt otwarcia w stopniach. */
   hinge?: readonly [number, number, number, number, number, number, number];
-  /** Wygląd tylko dla tej rzeczy, gdy w jedno miejsce pasują różne: stara i nowa noga Móla. */
+  /** Wygląd tylko dla tej rzeczy, gdy w jedno miejsce pasują różne: stara i nowa noga Patcha. */
   fits?: string;
   /** Kierunek wyjmowania w układzie urządzenia, gdy nie jest to góra. */
   out?: readonly [number, number, number];

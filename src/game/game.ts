@@ -79,7 +79,7 @@ import type { CardScreen, StoryUi } from './story/storyUi.js';
 import type { SurfaceMap } from './surfaceMap.js';
 import { TargetMarker } from './targetMarker.js';
 import { InteractionTiles, NO_TILES, type TileView } from './tiles.js';
-import { floorHalfDepth, planeOffset } from './view.js';
+import { markPoint } from './view.js';
 import { BinWorld, createNavGrid } from './world.js';
 import type { PixActivity } from '../ui/avatarClips.js';
 import type { BagActions } from '../ui/inventoryView.js';
@@ -159,7 +159,7 @@ export interface GameScreen extends StoryUi, HealthScreen, WorkScreen, ArcadeScr
   openStash(): void;
   /** Raport skanera w gabinecie. */
   readonly scan: ScanScreen;
-  /** Ładowarka i modyfikacja Móla. */
+  /** Ładowarka i modyfikacja Patcha. */
   readonly card: CardScreen;
   /** Listy i minigry rozdziału 2. */
   showPanel: (view: PanelView, actions: PanelActions) => void;
@@ -196,6 +196,8 @@ export interface GameScreen extends StoryUi, HealthScreen, WorkScreen, ArcadeScr
   /** Podaje raz stałe miejsca, które podpisuje duża mapa. */
   setPlaces(places: MapPlaces): void;
   setMap(state: MapState): void;
+  /** Niebieska strzałka do znacznika z dużej mapy. Bez `mark` jest ukryta, na przykład podczas rozmowy. */
+  showWaypoint(mark: ((point: Vec2 & { y: number }) => GoalMark) | undefined): void;
   /** Zamyka interfejs na czas przejścia do następnego rozdziału. */
   leave: () => void;
 }
@@ -251,7 +253,7 @@ export async function createGame(
       {
         onCollisionChange: () => {
           pathfinder.refresh(container.shape.structure, CONTAINER_REFRESH);
-          // Mól też musi wiedzieć, że wejście jest już wolne.
+          // Patch też musi wiedzieć, że wejście jest już wolne.
           population.refreshPaths(container.shape.structure, CONTAINER_REFRESH);
         },
         onLampsOn: (light) => {
@@ -493,7 +495,7 @@ export async function createGame(
         bin.bringMolHome();
       },
       freeMol: () => {
-        // Mól wstaje od mebla w przyspieszonym tempie, a na ciemnym ekranie tego nie widać.
+        // Patch wstaje od mebla w przyspieszonym tempie, a na ciemnym ekranie tego nie widać.
         population.mol.attend(undefined);
         for (let i = 0; i < MOL_RUSH && population.mol.isOccupied; i++) {
           population.mol.hurry();
@@ -799,7 +801,7 @@ export async function createGame(
     };
     /**
      * Prowadzi Pixa do obiektu i odwraca go w jego stronę. Akcję wykonuje tylko wtedy, gdy
-     * gracz wybrał ją z kafelka albo kliknął przedmiot. Do klikniętej postaci Pix podchodzi.
+     * gracz wybrał ją z kafelka. Do klikniętego przedmiotu albo postaci Pix tylko podchodzi.
      */
     const select = (item: Interactable, acts: boolean, retries = RETRIES): void => {
       if (item !== selected) {
@@ -825,7 +827,7 @@ export async function createGame(
           }
           return;
         }
-        // Ostatni krok robi sama scenka, gdy drogę zastawił na przykład Mól.
+        // Ostatni krok robi sama scenka, gdy drogę zastawił na przykład Patch.
         const end = grid.clearance(spot.x, spot.z) >= PIX_RADIUS ? spot : { ...walker };
         const turned = director.play(stepTo(puppet, end, spot.yaw, 1));
         if (acts) {
@@ -876,12 +878,7 @@ export async function createGame(
       const closed = world.closedCaves;
       const isHidden = ({ x, z }: Vec2): boolean =>
         closed.some((cave) => isInsideCave(cave, x, z, 0));
-      const item = isNew ? interactions.pick(hit, isHidden) : undefined;
-      isPressUsed = item !== undefined;
-      if (item !== undefined) {
-        select(item, item.kind !== 'npc');
-        return;
-      }
+      isPressUsed = false;
       release();
       // Kliknięcie w dach albo front zamkniętej jaskini prowadzi do miejsca pod nim.
       const inner = pointAt(point, true);
@@ -900,6 +897,14 @@ export async function createGame(
       } else if (doorway !== undefined && enterCave(navigator, walker, doorway, inner)) {
         marker.hideRejected();
       } else if (isNew) {
+        // W przedmiocie albo postaci nie da się stanąć, więc Pix tylko do nich podchodzi. Akcje wybiera
+        // się z kafelków na dole ekranu.
+        const item = interactions.pick(hit, isHidden);
+        if (item?.approach !== undefined) {
+          isPressUsed = true;
+          select(item, false);
+          return;
+        }
         // Kliknięcie w miejsce, do którego nie da się dojść, nie wysyła Pixa gdzie indziej.
         stop();
         marker.showRejected(hit, true);
@@ -987,6 +992,7 @@ export async function createGame(
         quest: printerQuest.spot ?? office.spot ?? owlSpot(),
         // Medusy pokazuje tylko czynna sowa, a znaczniki bez sygnału bledną.
         medusas: bin.owl.watch.spotted,
+        floor: floorAt,
       });
     };
 
@@ -994,12 +1000,7 @@ export async function createGame(
       if (goal === undefined) {
         return undefined;
       }
-      const { right, up } = planeOffset(rig.view, goal.x, goal.y, goal.z);
-      return {
-        x: right / rig.view.halfWidth,
-        y: up / floorHalfDepth(rig.view),
-        metres: Math.hypot(goal.x - walker.x, goal.z - walker.z),
-      };
+      return markPoint(rig.view, walker, goal);
     };
 
     /** Zakłócenie obrazu tam, gdzie ma spaść złom. Interfejs jest nad płótnem, więc go nie rusza. */
@@ -1054,6 +1055,7 @@ export async function createGame(
         ...(owl === undefined ? {} : { owl }),
         ...(room === undefined ? {} : { office: room }),
       });
+      ui.showWaypoint(isFree ? (point) => markPoint(rig.view, walker, point) : undefined);
       ui.setTools(bin.tools);
     };
 
@@ -1276,7 +1278,7 @@ function breathe(): Promise<void> {
   });
 }
 
-/** Najwięcej kroków, w których Mól kończy zajęcie, i czas jednego kroku w sekundach. */
+/** Najwięcej kroków, w których Patch kończy zajęcie, i czas jednego kroku w sekundach. */
 const MOL_RUSH = 1200;
 const MOL_RUSH_STEP = 0.05;
 

@@ -49,7 +49,7 @@ export interface StationWorld {
 
 type CablePhase = 'rest' | 'out' | 'in' | 'home';
 
-/** Komputer Móla jako stanowisko diagnostyki i wgrywania gotowego oprogramowania. */
+/** Komputer Patcha jako stanowisko diagnostyki i wgrywania gotowego oprogramowania. */
 export class Station {
   readonly #world: StationWorld;
   #phase: CablePhase = 'rest';
@@ -242,7 +242,7 @@ export class Station {
     return emp.isFlashed || uid === undefined || !isEmpWhole(store, uid) ? undefined : uid;
   }
 
-  /** Gotowy program trafia do EMP przewodem z komputera Móla. */
+  /** Gotowy program trafia do EMP przewodem z komputera Patcha. */
   async #flashEmp(): Promise<void> {
     const { state, desk, ui, save, library } = this.#world;
     const uid = this.#blankEmp;

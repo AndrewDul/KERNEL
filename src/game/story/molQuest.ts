@@ -9,14 +9,14 @@ export interface MolWorld {
   legs: LegsScene;
   ui: Pick<StoryUi, 'say' | 'toast' | 'refresh'>;
   learn: () => void;
-  /** Mól wychodzi z domu razem z Pixem. */
+  /** Patch wychodzi z domu razem z Pixem. */
   takeOut: () => void;
 }
 
 const says = (speaker: Line['speaker'], key: TextKey): Line => ({ speaker, key });
 const OWN = ['memory', 'frame', 'legs', 'go'];
 
-/** Rozmowy z Mólem, które należą do wątków pamięci, ramy i nóg. */
+/** Rozmowy z Patchem, które należą do wątków pamięci, ramy i nóg. */
 export function molTalk({ state, legs, ui, learn, takeOut }: MolWorld): ArcScenes['mol'] {
   const { arc } = state;
   const answer = async (id: string): Promise<readonly Line[] | undefined> => {

@@ -2,7 +2,7 @@ import { GAME_SCALE } from './gameScale.js';
 import type { Obstacle, Vec2 } from './movement.js';
 
 /**
- * Odstęp środka postaci od przeszkód na zaplanowanej trasie, w metrach. Pix, Mól i koty mają
+ * Odstęp środka postaci od przeszkód na zaplanowanej trasie, w metrach. Pix, Patch i koty mają
  * wspólną mapę tras, więc odstęp rośnie razem z Pixem (0,42 m w skali 1).
  */
 export const WALK_CLEARANCE = 0.42 * GAME_SCALE.pix;
@@ -24,7 +24,7 @@ export interface Route {
 }
 
 export interface FindOptions {
-  /** Prowadzi też tam, gdzie stoi teraz kot albo Mól. */
+  /** Prowadzi też tam, gdzie stoi teraz kot albo Patch. */
   ignoresMoving?: boolean;
   /** Obszar, którego trasa nie opuszcza. Ogranicza też koszt nieudanego szukania. */
   within?: (x: number, z: number) => boolean;

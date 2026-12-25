@@ -154,7 +154,7 @@ const DEFS = {
   focusRing: part('mechanics', 3),
   focusBracket: part('mechanics', 2),
 
-  // Nogi Móla. Stare zostają na pamiątkę, a nowe trafiają się w złomie transportowym.
+  // Nogi Patcha. Stare zostają na pamiątkę, a nowe trafiają się w złomie transportowym.
   molLegOldL: unique('robots'),
   molLegOldR: unique('robots'),
   molLegL: unique('robots'),

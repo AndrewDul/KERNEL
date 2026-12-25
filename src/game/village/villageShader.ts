@@ -14,7 +14,7 @@ uniform vec4 vScene;      // czas, siła wiatru, szerokość kadru, wysokość s
 uniform vec3 vFocus;
 uniform vec4 vHero;       // tułów Pixa i promień odsłonięcia
 uniform vec4 vDetail;     // spokój szczegółów, udział i powiększenie kęp, próbki na piksel
-uniform vec3 vFriend;     // stopy Móla
+uniform vec3 vFriend;     // stopy Patcha
 uniform vec3 vGuest;      // stopy najbliższego mieszkańca
 uniform float vSwap;      // przejście między wariantami modelu
 uniform vec3 vLeaves;     // udział kęp liści, ich powiększenie i siła prześwitywania

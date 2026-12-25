@@ -1,5 +1,5 @@
 import { WATER_LEVEL } from '../climate.js';
-import { bumpOf, rangeOf, speedOf, type BoatState } from './boatState.js';
+import { bumpOf, isRowed, rangeOf, rowingOf, speedOf, type BoatState } from './boatState.js';
 
 /**
  * Punkty kadłuba w układzie łódki: x w lewo, z do dziobu, i głębokość, której potrzebują. Kolizja sprawdza
@@ -74,8 +74,8 @@ function shove(at: Pick<Motion, 'x' | 'z' | 'yaw'>, bottom: Bottom): { x: number
  */
 export function sail(motion: Motion, state: BoatState, gas: number, rudder: number, dt: number, bottom: Bottom): number {
   let bump = 0;
-  const hasPower = state.charge > 0;
-  const top = hasPower ? speedOf(state) : 0.9;
+  const hasPower = !isRowed(state);
+  const top = hasPower ? speedOf(state) : rowingOf(state);
   let left = Math.min(dt, 0.25);
   while (left > 1e-6) {
     const step = Math.min(STEP, left);
@@ -146,8 +146,8 @@ export function turnBack(motion: Motion, dt: number): boolean {
   if (over === 0) {
     return false;
   }
-  const push = (far: number): number => 4 * Math.min(1, far / 3) * dt;
-  motion.speed *= Math.exp(-1.6 * Math.min(1, over / 3) * dt);
+  const push = (far: number): number => 5.5 * Math.min(1, far / 3) * dt;
+  motion.speed *= Math.exp(-2.4 * Math.min(1, over / 3) * dt);
   motion.x -= push(east);
   motion.z += push(north) - push(south);
   return true;

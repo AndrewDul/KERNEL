@@ -1,4 +1,4 @@
-"""Nogi Móla: stare, wycięte z jego modelu, i nowe z robota transportowego, w tych samych materiałach.
+"""Nogi Patcha: stare, wycięte z jego modelu, i nowe z robota transportowego, w tych samych materiałach.
 
 Stare nogi czyta się wprost z public/assets/models/Mol.glb, więc na stole i na tacce są dokładnie te
 same co na postaci. Kafle od 100 to miejsca we własnym atlasie `molLegs`, a nie w atlasie Quality Lab.
@@ -235,7 +235,7 @@ def servo_block(s, side):
 
 
 def hips(s):
-    """Biodra Móla na krześle: gniazda przy korpusie i wszystko, co Pix przy nich wymienia."""
+    """Biodra Patcha na krześle: gniazda przy korpusie i wszystko, co Pix przy nich wymienia."""
     x0, hip = OLD['hip'][0], 0
     for side, tag_ in ((1, 'L'), (-1, 'R')):
         out = RIGHT if side > 0 else LEFT
@@ -277,7 +277,7 @@ def hips(s):
 
 
 def rig(s):
-    """Nowa noga w trzech częściach od własnych stawów. Gra zawiesza je na kościach Móla."""
+    """Nowa noga w trzech częściach od własnych stawów. Gra zawiesza je na kościach Patcha."""
     for name, build, at in (('thigh', new_thigh, (0, 0, 0)), ('shin', new_shin, (0, -.40, 0)), ('foot', new_foot, (0, -.80, 0))):
         with s.node(name, at):
             build(s)
@@ -287,7 +287,7 @@ ITEMS = {'molLegOldL': item('old', 1), 'molLegOldR': item('old', -1), 'molLegL':
 
 
 def textures():
-    """Atlas nóg z tekstur Móla: 1024 na komputer i 512 na telefon."""
+    """Atlas nóg z tekstur Patcha: 1024 na komputer i 512 na telefon."""
     from PIL import Image
     data = (ROOT / 'public/assets/models/Mol.glb').read_bytes()
     size = struct.unpack_from('<I', data, 12)[0]

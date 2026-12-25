@@ -1,4 +1,4 @@
-"""Szóstka, handlarka: robot o lisiej sylwetce. Uszy na przegubach i ogon z dziesięciu członów."""
+"""Hex, handlarka: robot o lisiej sylwetce. Uszy na przegubach i ogon z dziesięciu członów."""
 from robot import *
 from robot import _flip
 from body import Body

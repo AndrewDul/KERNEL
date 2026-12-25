@@ -1,4 +1,4 @@
-"""Atlas roślin Móla: liście, łodygi, ziemia i donice. Siatka 4 × 4 pola, jak w atlasie mebli."""
+"""Atlas roślin Patcha: liście, łodygi, ziemia i donice. Siatka 4 × 4 pola, jak w atlasie mebli."""
 import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, zoom

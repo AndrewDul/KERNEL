@@ -209,6 +209,28 @@ void main(){
   float wash = digit * current * smoothstep(0.12, 0.5, depth) * (1.0 - foam) * (0.7 + 0.3 * cloud);
   colour += vec3(0.1, 0.62, 0.66) * wash * mix(1.0, 0.42, night);
   alpha = max(alpha, wash * 0.5);
+  // Na jeziorze zera i jedynki unoszą się na falach: prosto do kamery, skupiskami, i powoli gasną.
+  float still = (1.0 - smoothstep(0.02, 0.12, speed)) * smoothstep(0.35, 1.1, depth);
+  if (still > 0.01) {
+    // Kołyszą się na szerokich falach. Drobne zmarszczki rozrywałyby kształt cyfr.
+    vec2 float2 = p + ripple(p * 0.32 - vec2(0.3, 0.12) * t, t) * 0.09 + slope * 0.22 + vec2(0.16, -0.05) * t;
+    vec2 upright = vec2(float2.x - float2.y, (float2.x + float2.y) * 0.57735) * 0.70711;
+    float big = clamp(vScene.z / 34.0, 0.8, 1.8);
+    vec2 grid = upright / (vec2(0.74, 1.02) * big);
+    float lane2 = floor(grid.x);
+    grid.y += vHash(vec2(lane2, 21.0)) * 5.0;
+    vec2 at2 = floor(grid);
+    float luck = vHash(at2 + 53.0);
+    // Skupiska wędrują razem z wodą, a każda cyfra ma własny rytm zapalania.
+    float swarm = smoothstep(0.42, 0.7, vNoise(at2 * 0.16 + 7.0));
+    float pulse = smoothstep(-0.2, 0.7, sin(t * (0.35 + 0.4 * luck) + luck * 70.0));
+    vec2 sign2 = fract(grid);
+    sign2 = (vec2(sign2.x, 1.0 - sign2.y) - 0.5) / vec2(0.66, 0.7) + 0.5;
+    float number = vDigit(sign2, step(0.72, luck), 0.08 + vScene.z * 0.0022) * step(max(abs(sign2.x - 0.5), abs(sign2.y - 0.5)), 0.5);
+    float lit = number * step(0.34, luck) * swarm * pulse * still * (0.55 + 0.45 * vHash(at2 + 8.0));
+    colour += mix(vec3(0.2, 0.72, 0.8), vec3(0.06, 0.34, 0.42), night) * lit * 0.62;
+    alpha = max(alpha, lit * 0.5);
+  }
   float back = dot(vPositionW - vFocus, vec3(-0.57735));
   float haze = clamp((back + 4.0) / 90.0, 0.0, 1.0) * smoothstep(14.0, 60.0, vScene.z) * vSide.a * 0.6;
   haze = max(haze, vMistAt(vPositionW) * edge);

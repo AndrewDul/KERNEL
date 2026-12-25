@@ -28,7 +28,7 @@ export interface Interactable extends Vec2 {
   label?: () => TextKey | undefined;
   /** Z tej odległości w metrach gra pokazuje kafelek. Bez niej obiekt tylko się klika. */
   reach?: number;
-  /** Pix rusza w stronę obiektu albo z tego rezygnuje. Mól zatrzymuje się wtedy i czeka. */
+  /** Pix rusza w stronę obiektu albo z tego rezygnuje. Patch zatrzymuje się wtedy i czeka. */
   onSelect?: (isSelected: boolean) => void;
   perform: () => void;
 }

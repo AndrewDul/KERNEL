@@ -8,7 +8,7 @@ import type { Stroller } from './stroller.js';
 const WALL_GAP = 0.7;
 const SHORTEST_WALK = 1.2;
 
-/** Obszar, którego Mól nie opuszcza: pokoje jego domu, bez korytarza prowadzącego na zewnątrz. */
+/** Obszar, którego Patch nie opuszcza: pokoje jego domu, bez korytarza prowadzącego na zewnątrz. */
 export function isInRooms(cave: Cave, x: number, z: number): boolean {
   return cave.rooms.some((room) => isInside(room, x, z, 0));
 }

@@ -5,8 +5,8 @@ import { hullPoint, isAfloat, isInHull, nearestSunken, sail, SUNKEN, type Motion
 import { newBoat, parseBoat, speedOf } from '../src/game/village/life/boatState.js';
 import { newBody, parseBody, variantOf } from '../src/game/village/life/bodyState.js';
 import { BAIT_IDS, catchFor, newFight, pull, ROD_IDS } from '../src/game/village/life/fishingRules.js';
-import { advance, bite, cancel, MENU, newBook, nextBatch, nextClear, parseBook, place, remove } from '../src/game/village/life/orders.js';
-import { buy, buyBack, buyPrice, collect, DELIVERY, matchShop, newShop, offers, orderItem, orderPrice, PERIOD, sellTo } from '../src/game/village/life/shopState.js';
+import { advance, bite, cancel, MENU, newBook, nextBatch, nextClear, nextMove, parseBook, place, remove } from '../src/game/village/life/orders.js';
+import { addToCart, buy, buyBack, buyPrice, cartTotal, checkout, collect, dropFromCart, DELIVERY, matchShop, newShop, offers, orderItem, orderPrice, PERIOD, sellTo } from '../src/game/village/life/shopState.js';
 import { newLife, parseLife } from '../src/game/village/life/state.js';
 import { openGame, settle } from '../src/game/village/games/stake.js';
 
@@ -14,7 +14,7 @@ const story = (bits: number): ReturnType<typeof newStory> => ({ ...newStory(() =
 const inBag = (store: ItemStore, def: string): number =>
   itemsIn(store, 'bag').filter(([, item]) => item.def === def).reduce((sum, [, { n }]) => sum + n, 0);
 
-describe('Sklep Szóstki', () => {
+describe('Sklep Hex', () => {
   it('kupno zmienia portfel, plecak i półkę w jednym kroku', () => {
     const state = story(100);
     const shop = newShop();
@@ -96,7 +96,60 @@ describe('Sklep Szóstki', () => {
   });
 });
 
+describe('Koszyk', () => {
+  it('płaci raz za całość, a każda rzecz trafia do plecaka', () => {
+    const story = { ...newStory(), bits: 200 };
+    const shop = newShop();
+    const now = 5 * PERIOD;
+    const shelf = offers(shop, now);
+    const [rod, worm] = [shelf.find(({ id }) => id === 'rodBasic'), shelf.find(({ id }) => id === 'baitWorm')];
+    if (rod === undefined || worm === undefined) {
+      throw new Error('Brakuje stałego towaru.');
+    }
+    const cart = new Map<string, number>();
+    expect(addToCart(cart, rod)).toBe(true);
+    // Na półce jest jedna wędka, więc druga nie wejdzie do koszyka.
+    expect(addToCart(cart, rod)).toBe(false);
+    addToCart(cart, worm);
+    addToCart(cart, worm);
+    addToCart(cart, worm);
+    dropFromCart(cart, worm.id);
+    const total = cartTotal(cart, shelf);
+    expect(total).toBe(rod.price + 2 * worm.price);
+    expect(story.bits).toBe(200);
+    expect(checkout(story, shop, cart, now)).toEqual({ bought: ['rodBasic', 'baitWorm', 'baitWorm'] });
+    expect(story.bits).toBe(200 - total);
+    expect(cart.size).toBe(0);
+    expect(itemsIn(story.bin.store, 'bag').reduce((sum, [, { n }]) => sum + n, 0)).toBe(3);
+  });
+
+  it('bez pieniędzy na całość nie kupuje niczego', () => {
+    const story = { ...newStory(), bits: 1 };
+    const shop = newShop();
+    const cart = new Map([['rodBasic', 1]]);
+    expect(checkout(story, shop, cart, PERIOD)).toEqual({ bought: [], refusal: 'bits' });
+    expect(story.bits).toBe(1);
+    expect(cart.get('rodBasic')).toBe(1);
+  });
+});
+
 describe('Gospoda', () => {
+  it('przenosi niedojedzone danie za gościem, który zmienił miejsce', () => {
+    const book = newBook();
+    const purse = { bits: 50 };
+    const order = place(book, purse, 'pix', 'lada', 'food');
+    if (typeof order === 'string') {
+      throw new Error(order);
+    }
+    expect(nextMove(book, 'pix', 'okno/0')).toEqual([]);
+    advance(order, 'served');
+    expect(nextMove(book, 'pix', undefined)).toEqual([]);
+    expect(nextMove(book, 'pix', 'lada')).toEqual([]);
+    expect(nextMove(book, 'pix', 'okno/0')).toEqual([order]);
+    order.left = 0;
+    expect(nextMove(book, 'pix', 'okno/0')).toEqual([]);
+  });
+
   it('jedna zapłata, jedna porcja i jedno sprzątnięcie', () => {
     const book = newBook();
     const purse = { bits: 20 };
@@ -201,7 +254,27 @@ describe('Łódka', () => {
       sail(slow, empty, 1, 0, 1 / 30, pool);
     }
     expect(slow.speed).toBeGreaterThan(0.5);
-    expect(slow.speed).toBeLessThan(speedOf(empty) / 2);
+    expect(slow.speed).toBeLessThan(speedOf(empty) * 0.7);
+  });
+
+  it('wiosła z wyboru nie biorą prądu, a z Patchem łódka płynie szybciej', () => {
+    const run = (crew: ('mol' | 'owl')[], drive: 'motor' | 'oars'): { speed: number; charge: number } => {
+      const state = { ...newBoat(), crew, drive };
+      const motion = at({ z: -14 });
+      for (let k = 0; k < 150; k++) {
+        sail(motion, state, 1, 0, 1 / 30, pool);
+      }
+      return { speed: motion.speed, charge: state.charge };
+    };
+    const alone = run([], 'oars');
+    const together = run(['mol'], 'oars');
+    const motor = run([], 'motor');
+    expect(alone.charge).toBe(100);
+    expect(motor.charge).toBeLessThan(100);
+    expect(together.speed).toBeGreaterThan(alone.speed);
+    expect(motor.speed).toBeGreaterThan(together.speed);
+    expect(parseBoat({ drive: 'oars' }).drive).toBe('oars');
+    expect(parseBoat({ drive: 'żagiel' }).drive).toBe('motor');
   });
 
   it('pal pomostu zatrzymuje kadłub, a łódka przy cumach jest wolna', () => {

@@ -1,5 +1,5 @@
 /**
- * Ustawienie mebli i drobiazgów w domu Móla (jaskinia C01). Metry, przód modelu +Z, obrót
+ * Ustawienie mebli i drobiazgów w domu Patcha (jaskinia C01). Metry, przód modelu +Z, obrót
  * wokół osi Y. Rzeczy z `parent` mają położenie w układzie mebla, na którym stoją.
  *
  * Pokój A leży na x od −53,5 do −39,5, pokój B na x od −39,5 do −29,5, a oba na z od −59,5 do
@@ -69,7 +69,7 @@ const NESTS: readonly (readonly [x: number, z: number, yaw: number])[] = [
 
 /**
  * Rośliny w lukach między meblami. Stoją tyłem do ściany, bo z tej strony mają krótsze liście, i
- * poza zasięgiem drzwi, szuflad oraz miejsc, z których Pix i Mól używają mebli.
+ * poza zasięgiem drzwi, szuflad oraz miejsc, z których Pix i Patch używają mebli.
  */
 const PLANTS: readonly Placement[] = [
   // Róg między biurkiem a warsztatem.
@@ -137,7 +137,7 @@ export const HOME_LAYOUT: readonly Placement[] = [
     }),
   ),
   { id: 'banner', model: 'Banner', room: 'A', position: [-43.85, 1.34, -59.12] },
-  // Bliżej środka niż w planie, bo Mól przy dźwigni wchodził plecami w ścianę działową.
+  // Bliżej środka niż w planie, bo Patch przy dźwigni wchodził plecami w ścianę działową.
   { id: 'panel', model: 'Panel', room: 'A', position: [-41.75, 0, -58.45] },
 
   // Pokój B: regał, szafa, łóżko i kąt kotów.

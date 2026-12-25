@@ -131,7 +131,7 @@ export function stepWalker(
   walker.velocityX = (walker.x - start.x) / dt;
   walker.velocityZ = (walker.z - start.z) / dt;
   // Wypchnięcie z przeszkody to przesunięcie, a nie rozpęd. Bez limitu Pix, który po wczytaniu
-  // gry stał w meblu albo w Mólu, odlatywał na drugi koniec placu.
+  // gry stał w meblu albo w Patchu, odlatywał na drugi koniec placu.
   const moved = Math.hypot(walker.velocityX, walker.velocityZ);
   if (moved > gait.speed) {
     walker.velocityX *= gait.speed / moved;

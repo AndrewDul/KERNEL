@@ -11,7 +11,7 @@ import type { Lamp } from '../lamps.js';
 import type { Companion } from '../companion.js';
 import type { Angling } from './angling.js';
 import { hullPoint, isAfloat, nearestSunken, sail, SUNKEN, type Motion, isOnIsland, turnBack } from './boatRules.js';
-import { cargoOf, NEEDS, rangeOf, speedOf, bumpOf, UPGRADES, UPGRADE_ITEM, type BoatState, type Upgrade } from './boatState.js';
+import { cargoOf, isRowed, NEEDS, rangeOf, speedOf, bumpOf, UPGRADES, UPGRADE_ITEM, type BoatState, type Upgrade } from './boatState.js';
 import { iconOf } from './merchant.js';
 import type { Prop } from './props.js';
 import { sagging, Strand } from '../strand.js';
@@ -34,10 +34,17 @@ const MOUNTS: Readonly<Record<Upgrade, { props: readonly string[]; at: readonly 
   hull: { props: ['lodz_kadlub'], at: [0, 0.42, 0], yaw: 0, size: 1 },
 };
 const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' } as const;
+/** Wiosłujący Pix siada na środkowej ławce. */
+const ROW_SEAT = { x: 0, y: 0.42, z: -0.2 } as const;
+/** Chwyt i pióro w metrach od dulki. Szeroki Patch trzyma wiosła bliżej burt niż Pix. */
+const GRIP = { mol: -0.68, pix: -0.84 } as const;
+const BLADE = 1.9;
+/** Sekundy, w których Pix przesiada się między rumplem a wiosłami. */
+const MOVE_OVER = 0.7;
 const SLOW = 0.55;
 const TOUCH = window.matchMedia('(hover: none) and (pointer: coarse)');
 
-/** Łódka Móla: wsiadanie, żegluga, cumowanie, lądowanie, ulepszenia, sonar i wciągarka. */
+/** Łódka Patcha: wsiadanie, żegluga, cumowanie, lądowanie, ulepszenia, sonar i wciągarka. */
 export class Sailing {
   readonly #world: LifeWorld;
   readonly #boat: Boat;
@@ -58,6 +65,10 @@ export class Sailing {
   #isLampOn = true;
   #wake = 0;
   #flank = 1;
+  /** Miejsce Pixa: 0 przy rumplu, 1 na ławce wioślarza. */
+  #bench = 0;
+  /** Dłonie Patcha na wiosłach, od 0 do 1. */
+  #molWork = 0;
   /** Prąd na skraju jeziora zapowiada się raz, a nie co klatkę. */
   #isWarned = false;
   #hud = 0;
@@ -169,7 +180,7 @@ export class Sailing {
     if (pick === 'mol') {
       await this.#boardMol();
     } else {
-      // Mól czeka na suchym miejscu, zamiast szukać drogi po wodzie.
+      // Patch czeka na suchym miejscu, zamiast szukać drogi po wodzie.
       this.#mol.hold({ x: this.#mol.position.x, z: this.#mol.position.z, yaw: this.#mol.stroller.walker.yaw });
     }
     if (this.state.mooring === 'pier') {
@@ -202,7 +213,7 @@ export class Sailing {
     const spot = this.#boarding();
     const beside = this.state.mooring === 'pier' ? { x: spot.x + 1.9, z: spot.z, yaw: 0 } : spot;
     this.#mol.hold(beside);
-    // Najwyżej dziesięć sekund: gdy ktoś zagradza pomost, Mól wskakuje z miejsca, do którego doszedł.
+    // Najwyżej dziesięć sekund: gdy ktoś zagradza pomost, Patch wskakuje z miejsca, do którego doszedł.
     const { stage } = this.#world;
     await stage.play((function* (mol: Companion): Script {
       for (let time = 0; time < 10 && !mol.isNear(beside, 0.35); ) {
@@ -214,8 +225,12 @@ export class Sailing {
       return;
     }
     await this.#mol.play(this.#jumpIn(this.#mol.actor, MOL_SEAT));
-    this.#mol.ride = () => this.#seat(MOL_SEAT, this.#mol.actor);
+    this.#mol.ride = this.#molPlace;
   }
+
+  /** Wiosłujący Patch siada na skraju ławki, bo ma krótkie ręce. */
+  readonly #molPlace = (): { x: number; y: number; z: number; yaw: number } =>
+    this.#seat({ ...MOL_SEAT, z: MOL_SEAT.z + 0.08 * this.#molWork }, this.#mol.actor);
 
   /** Miejsce siedzącej postaci: stopy tam, gdzie wypadają pod siedziskiem. */
   #seat({ x, y, z }: { x: number; y: number; z: number }, { body, puppet }: Actor): { x: number; y: number; z: number; yaw: number } {
@@ -288,7 +303,7 @@ export class Sailing {
       return;
     }
     if (this.state.crew.includes('mol')) {
-      this.#mol.ride = () => this.#seat(MOL_SEAT, this.#mol.actor);
+      this.#mol.ride = this.#molPlace;
     }
     this.#sail();
   }
@@ -323,8 +338,10 @@ export class Sailing {
           this.#press('fish');
         } else if (isDown && code === 'KeyL') {
           this.#press('light');
+        } else if (isDown && code === 'KeyR') {
+          this.#press('drive');
         }
-        return ['KeyE', 'KeyF', 'KeyL'].includes(code);
+        return ['KeyE', 'KeyF', 'KeyL', 'KeyR'].includes(code);
       },
       wheel: (delta) => {
         stage.rig.zoomBy(delta > 0 ? 1.1 : 0.9, this.#world.aspect());
@@ -339,7 +356,7 @@ export class Sailing {
 
   get #berth(): boolean {
     const { x, z } = this.#motion;
-    return Math.hypot(x - this.#boat.plan.x, z - this.#boat.plan.z) < 3.4;
+    return Math.hypot(x - this.#boat.plan.x, z - this.#boat.plan.z) < 7.5;
   }
 
   #press(id: string): void {
@@ -357,11 +374,25 @@ export class Sailing {
       }
     } else if (id === 'fish') {
       this.#fish();
+    } else if (id === 'drive') {
+      this.#switchDrive();
     } else if (id === 'light') {
       this.#isLampOn = !this.#isLampOn;
     } else if (id === 'lift') {
       void this.#raise();
     }
+  }
+
+  /** Silnik albo wiosła, w każdej chwili rejsu. Bez prądu silnik nie ruszy. */
+  #switchDrive(): void {
+    const { state } = this;
+    if (state.charge <= 0) {
+      this.#world.ui.toast('boat.oars');
+      return;
+    }
+    state.drive = state.drive === 'motor' ? 'oars' : 'motor';
+    this.#hud = 0;
+    this.#world.save();
   }
 
   #held(name: string): boolean {
@@ -384,11 +415,7 @@ export class Sailing {
     } else {
       this.#isWarned = false;
     }
-    // Bez prądu wiosła pracują same, w tempie łódki.
-    const { oars } = this.#boat;
-    const isRowing = this.state.charge <= 0 && (gas !== 0 || Math.abs(motion.speed) > 0.3) && !this.#isBusy;
-    oars.work += (Number(isRowing) - oars.work) * (1 - Math.exp(-4 * dt));
-    oars.phase += dt * (2.2 + Math.abs(motion.speed)) * (gas < 0 ? -1 : 1);
+    this.#row(dt, gas);
     Object.assign(this.#boat.place, { x: motion.x, z: motion.z, yaw: motion.yaw });
     Object.assign(this.state, { x: motion.x, z: motion.z, yaw: motion.yaw });
     const { lean } = this.#boat;
@@ -428,6 +455,53 @@ export class Sailing {
     }
   }
 
+  /** Praca wioseł: tempo wynika z prędkości, a pióra zostawiają kręgi tam, gdzie wchodzą w wodę. */
+  #row(dt: number, gas: number): void {
+    const { oars } = this.#boat;
+    const { speed } = this.#motion;
+    const isRowing = isRowed(this.state) && !this.#isBusy;
+    oars.work += (Number(isRowing) - oars.work) * (1 - Math.exp(-4 * dt));
+    if (Math.abs(gas) < 0.05 && Math.abs(speed) < 0.3) {
+      // Na postoju pióra spoczywają nad wodą.
+      const rest = Math.PI;
+      oars.phase += Math.atan2(Math.sin(rest - oars.phase), Math.cos(rest - oars.phase)) * (1 - Math.exp(-3 * dt));
+      return;
+    }
+    const before = Math.cos(oars.phase);
+    oars.phase += dt * (1.8 + 0.85 * Math.abs(speed)) * (gas < 0 ? -1 : 1);
+    if (isRowing && before <= 0.2 && Math.cos(oars.phase) > 0.2) {
+      for (const side of [1, -1] as const) {
+        const blade = this.#boat.oar(side, BLADE);
+        if (blade !== undefined) {
+          this.#ripples.add(blade.x, blade.z, 1.3, 1.3, 0.7);
+        }
+      }
+    }
+  }
+
+  /** Dłonie na rękojeściach i praca tułowia w rytmie wioseł. */
+  #hold(actor: Actor, share: number): void {
+    const { pose } = actor.puppet;
+    const { phase } = this.#boat.oars;
+    for (const [side, name] of [[1, 'left'], [-1, 'right']] as const) {
+      const at = this.#boat.oar(side, actor.who === 'mol' ? GRIP.mol : GRIP.pix);
+      const hand = pose[name];
+      if (at === undefined) {
+        continue;
+      }
+      hand.point.copyFrom(at);
+      hand.fingers.copyFrom(facing(actor.puppet, 0, -0.35, 1));
+      hand.thumb.copyFrom(facing(actor.puppet, -side, 0.1, 0));
+      hand.curl = 1;
+      hand.weight = share;
+    }
+    // Tułów pcha razem z dłońmi, a głowa zostaje spokojna.
+    const [lean, sway] = actor.who === 'mol' ? [0.2, 0.16] : [0.3, 0.26];
+    pose.lean = (lean + sway * Math.sin(phase)) * share;
+    pose.headPitch = 0;
+    pose.headYaw = 0;
+  }
+
   /** Pix siedzi przy rufie, z dłonią na rumplu. */
   #sit(dt: number): void {
     const { actor } = this.#world.stage;
@@ -435,15 +509,31 @@ export class Sailing {
     this.#turn += (this.#side - this.#turn) * (1 - Math.exp(-5 * dt));
     // Przy łowieniu siada po przeciwnej stronie ławki, żeby stopy nie przeszły przez burtę.
     const x = this.#turn > 0 ? PIX_SEAT.x - (0.8 * this.#turn) / (Math.PI / 2) : PIX_SEAT.x;
-    const at = this.#seat({ ...PIX_SEAT, x }, actor);
+    const rows = isRowed(this.state) && !this.#isBusy;
+    const hasMol = this.#mol.ride !== undefined;
+    // Sam na łódce Pix przesiada się do wioseł. Z Patchem zostaje przy sterze, a wiosłuje Patch.
+    const goal = Number(rows && !hasMol);
+    this.#bench += Math.max(-dt / MOVE_OVER, Math.min(dt / MOVE_OVER, goal - this.#bench));
+    const part = ease(this.#bench);
+    const at = this.#seat({ x: mix(x, ROW_SEAT.x, part), y: PIX_SEAT.y + 0.3 * Math.sin(Math.PI * part), z: mix(PIX_SEAT.z, ROW_SEAT.z, part) }, actor);
     at.yaw += this.#turn;
     Object.assign(puppet.walker, { x: at.x, z: at.z, yaw: at.yaw, velocityX: 0, velocityZ: 0 });
     puppet.lift = at.y - puppet.walker.y;
-    puppet.pose.sit = 1;
+    puppet.pose.sit = 1 - 0.6 * Math.sin(Math.PI * part);
+    if (hasMol) {
+      this.#molWork += (Number(rows) - this.#molWork) * (1 - Math.exp(-4 * dt));
+      this.#hold(this.#mol.actor, this.#molWork > 0.02 ? this.#molWork : 0);
+    }
     if (this.#isBusy) {
       return;
     }
-    const { right } = puppet.pose;
+    const { left, right } = puppet.pose;
+    if (this.#bench > 0.02) {
+      this.#hold(actor, Math.max(0, this.#bench * 2 - 1));
+      return;
+    }
+    left.weight = 0;
+    puppet.pose.lean = 0;
     right.point.copyFrom(this.point(-this.#motion.spin * 0.3, 1.13, -2.08));
     right.fingers.copyFrom(facing(puppet, 0.35, -0.5, -0.8));
     right.thumb.copyFrom(facing(puppet, 0.4, 0.9, 0));
@@ -463,10 +553,11 @@ export class Sailing {
     ui.pad.show({
       title: say('boat.sail'),
       score: [`${Math.abs(speed).toFixed(1)} m/s`, sonar].filter((text) => text !== '').join(' · '),
-      hint: state.charge <= 0 ? say('boat.oars') : say(TOUCH.matches ? 'boat.hintTouch' : 'boat.hint'),
+      hint: state.charge <= 0 ? say('boat.oars') : `${say(state.drive === 'oars' ? 'boat.byOars' : 'boat.byMotor')} ${say(TOUCH.matches ? 'boat.hintTouch' : 'boat.hint')}`,
       bar: { label: say('boat.charge'), value: state.charge / 100, tone: state.charge < 15 ? 'bad' : 'good' },
       buttons: [
         ...(canLand ? [{ id: 'moor', label: say(this.#berth ? 'boat.moor' : 'boat.land'), tone: 'main' as const }] : []),
+        { id: 'drive', label: say(isRowed(state) ? 'boat.toMotor' : 'boat.toOars') },
         { id: 'fish', label: say('boat.fish') },
         ...(state.upgrades.includes('light') ? [{ id: 'light', label: say('boat.light') }] : []),
         ...(state.upgrades.includes('winch') && state.charge > 0 && sunken !== undefined && sunken.distance < 2.6 ? [{ id: 'lift', label: say('boat.lift'), tone: 'main' as const }] : []),
@@ -552,13 +643,18 @@ export class Sailing {
     const { plan } = this.#boat;
     const motion = this.#motion;
     const goal = { x: plan.x, z: plan.z, yaw: (plan.yaw * Math.PI) / 180 };
-    const from = { ...motion };
-    const turn = Math.atan2(Math.sin(goal.yaw - from.yaw), Math.cos(goal.yaw - from.yaw));
     Object.assign(motion, { speed: 0, drift: 0, spin: 0 });
-    await stage.play(during(1 + Math.abs(turn) * 1.1 + Math.hypot(goal.x - from.x, goal.z - from.z) * 0.5, (share) => {
-      const part = ease(share);
-      Object.assign(motion, { x: mix(from.x, goal.x, part), z: mix(from.z, goal.z, part), yaw: from.yaw + turn * part, speed: 0, drift: 0, spin: 0 });
-    }));
+    // Z daleka łódka najpierw wraca na wodę przed miejscem postoju, żeby nie ocierać się o pale.
+    const offing = { x: plan.x + OFFING.x, z: plan.z + OFFING.z, yaw: goal.yaw + OFFING.yaw };
+    const isFar = Math.hypot(goal.x - motion.x, goal.z - motion.z) > 3.4;
+    for (const next of isFar ? [offing, goal] : [goal]) {
+      const from = { ...motion };
+      const turn = Math.atan2(Math.sin(next.yaw - from.yaw), Math.cos(next.yaw - from.yaw));
+      await stage.play(during(0.8 + Math.max(Math.abs(turn) * 0.9, Math.hypot(next.x - from.x, next.z - from.z) * 0.45), (share) => {
+        const part = ease(share);
+        Object.assign(motion, { x: mix(from.x, next.x, part), z: mix(from.z, next.z, part), yaw: from.yaw + turn * part, speed: 0, drift: 0, spin: 0 });
+      }));
+    }
     motion.yaw = goal.yaw;
     await this.#land('pier');
   }
@@ -571,6 +667,8 @@ export class Sailing {
     Object.assign(this.state, { x: this.#motion.x, z: this.#motion.z, yaw: this.#motion.yaw, mooring });
     const spot = this.#boarding();
     ui.closePad();
+    this.#boat.oars.work = 0;
+    this.#bench = 0;
     this.#isAboard = false;
     this.state.isAboard = false;
     // Scenka kończy rejs, ale Pix wciąż siedzi na ławce, a nie stoi na dnie.
@@ -585,6 +683,8 @@ export class Sailing {
     await stage.play(this.#inAndOut(stage.actor, this.#jumpOut(stage.actor, spot)));
     if (this.#mol.ride !== undefined) {
       this.#mol.ride = undefined;
+      this.#molWork = 0;
+      this.#hold(this.#mol.actor, 0);
       const beside = mooring === 'pier' ? { x: spot.x + 1.8, z: spot.z } : { x: spot.x + Math.cos(spot.yaw) * 1.5, z: spot.z - Math.sin(spot.yaw) * 1.5 };
       await this.#mol.play(this.#jumpOut(this.#mol.actor, this.#world.grid.clearance(beside.x, beside.z) > 0.6 ? beside : spot));
     }

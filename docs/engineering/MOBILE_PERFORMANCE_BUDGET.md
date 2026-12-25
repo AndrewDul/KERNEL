@@ -32,7 +32,7 @@ Wybór w menu ma pierwszeństwo.
 - Na telefonie najdroższe są piksele: warstwy przezroczystości, MSAA z teksturami HDR i pełnoekranowe
   przebiegi. Nowy efekt pełnoekranowy wymaga pomiaru.
 - MSAA zostaje co najmniej 2. Bez niego kępy liści i trawa wracają do ziarna, a zysk jest mały.
-- Nowe postacie i modele na telefon mają tekstury najwyżej 1024. Pixa i Móla zmniejsza
+- Nowe postacie i modele na telefon mają tekstury najwyżej 1024. Pixa i Patcha zmniejsza
   `tools/liteCharacters.py`; trzeba go uruchomić po każdej zmianie `Pix.glb` albo `Mol.glb`.
 - Modele i shadery wczytują się za ekranem startowym. W trakcie gry wolno tylko dokładać małe porcje
   przez `frameQueue`.

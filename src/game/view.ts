@@ -80,3 +80,13 @@ export function isNearFrame(
     up > -halfDepth - radius * 2
   );
 }
+
+/** Punkt świata na ekranie, od −1 do 1 w obu osiach, i jego odległość od Pixa w metrach. */
+export function markPoint(
+  view: ViewArea,
+  pix: { x: number; z: number },
+  { x, y, z }: { x: number; y: number; z: number },
+): { x: number; y: number; metres: number } {
+  const { right, up } = planeOffset(view, x, y, z);
+  return { x: right / view.halfWidth, y: up / floorHalfDepth(view), metres: Math.hypot(x - pix.x, z - pix.z) };
+}

@@ -18,7 +18,7 @@ const SQUARE = 0.092;
 const THINK = 5;
 const DEPTH = 3;
 
-/** Szachy o Bits z Mólem. Bierki przestawiają dłonie, a partia leży w zapisie aż do rozliczenia. */
+/** Szachy o Bits z Patchem. Bierki przestawiają dłonie, a partia leży w zapisie aż do rozliczenia. */
 export class ChessTable {
   readonly #world: LifeWorld;
   readonly #plan: InteriorPlan;

@@ -1,6 +1,6 @@
 /// <reference types="node" />
 /**
- * Składa meble domu Móla w dwa pliki dla gry. Uruchamia się je ręcznie po zmianie modeli:
+ * Składa meble domu Patcha w dwa pliki dla gry. Uruchamia się je ręcznie po zmianie modeli:
  *
  *   node tools/packMolHome.ts <katalog rozpakowanej paczki KERNEL_Mol_Home_Complete>
  *

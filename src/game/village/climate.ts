@@ -70,7 +70,7 @@ export class Climate {
   plants = { share: 1, grow: 1 };
   /** Udział kęp liści na drzewach i krzewach. */
   leaves = 1;
-  /** Mól: położenie stóp. Ma cień kontaktowy tak jak Pix. */
+  /** Patch: położenie stóp. Ma cień kontaktowy tak jak Pix. */
   readonly friend = new Vector3(1e4, 0, 1e4);
   /** Najbliższy mieszkaniec wsi. Korony nie zasłaniają go, gdy Pix stoi obok. */
   readonly guest = new Vector3(1e4, 0, 1e4);

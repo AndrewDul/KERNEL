@@ -36,7 +36,7 @@ export interface DeviceConfig extends Vec2 {
 }
 
 export const DEVICES: readonly DeviceConfig[] = [
-  // Pod północną ścianą, kilka kroków na wschód od wejścia do domu Móla.
+  // Pod północną ścianą, kilka kroków na wschód od wejścia do domu Patcha.
   {
     id: 'NPC_PRINTER',
     model: 'NPC_Printer',

@@ -82,7 +82,7 @@ const guardPack: Graph = [
   screw('plugScrews', { ...PACK_LID, count: 2 }),
   part('guardPlug', 'guardPlug', { ...PACK_LID, held: ['plugScrews', 'wireA', 'wireB'] }),
 ];
-/** Jedna noga Móla. Nowa siada dopiero na adapterze i serwie, a przewód wpina się na końcu. */
+/** Jedna noga Patcha. Nowa siada dopiero na adapterze i serwie, a przewód wpina się na końcu. */
 const hip = (side: 'L' | 'R'): Graph => [
   plug(`drive${side}`),
   bolt(`bolts${side}`, { count: 2 }),

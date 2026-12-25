@@ -5,7 +5,7 @@ import { button, create, moveFocus } from './dom.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** Sylwetka Móla. `legL` i `legR` to jedyne miejsca, które da się teraz zmienić. */
+/** Sylwetka Patcha. `legL` i `legR` to jedyne miejsca, które da się teraz zmienić. */
 const MOL_ZONES = {
   head: 'M36 26 Q36 4 60 4 Q84 4 84 26 V38 H36 Z',
   torso: 'M32 42 H88 Q94 42 94 52 V88 H26 V52 Q26 42 32 42 Z',
@@ -37,7 +37,7 @@ function levelFigure(level: number): HTMLElement {
   return create('div', 'card-level', fill, ...[1, 2, 3, 4].map(() => create('span', '')));
 }
 
-/** Mały panel przy krawędzi: ładowarka i modyfikacja Móla. Scena obok zostaje widoczna. */
+/** Mały panel przy krawędzi: ładowarka i modyfikacja Patcha. Scena obok zostaje widoczna. */
 export class CardPanel {
   readonly element = create('section', 'scan card');
   readonly #pane = create('div', 'glass scan-pane card-pane');

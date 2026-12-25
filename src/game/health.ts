@@ -27,7 +27,7 @@ export interface HealthScreen {
   setLife(life: number): void;
   /** Czerwony błysk na brzegach ekranu po trafieniu. */
   showHit(): void;
-  /** Ściemnia świat, gdy Pix przenosi się do domu Móla. */
+  /** Ściemnia świat, gdy Pix przenosi się do domu Patcha. */
   setBlackout(isOn: boolean): void;
   /** Szklane okno po śmierci Pixa. */
   askAfterDeath(): Promise<AfterDeath>;
@@ -43,7 +43,7 @@ export interface HealthWorld {
   save: () => void;
   /** Pix pada na ziemię i na niej zostaje. */
   fall: () => Promise<void>;
-  /** Mól składa Pixa u siebie w domu. `onWhole` następuje, gdy Pix jest cały i się budzi. */
+  /** Patch składa Pixa u siebie w domu. `onWhole` następuje, gdy Pix jest cały i się budzi. */
   rise: (onWhole: () => void) => Promise<void>;
 }
 

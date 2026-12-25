@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { say } from '../../../ui/villagePanel.js';
-import { during, ease, type Script } from '../../animation/script.js';
+import { during, ease, stepTo, type Script } from '../../animation/script.js';
 import { before, facing, reach, release, type Grip, type ItemPose } from '../../home/gestures.js';
 import type { Obstacle } from '../../movement.js';
 import type { StoryCharacter } from '../../npc/characters/storyCharacter.js';
@@ -16,8 +16,12 @@ import { Television } from './television.js';
 import { look, type LifeWorld } from './world.js';
 
 const GUEST = 'pix';
+/** Miejsca przy ladzie w osiach domu: przednia krawędź blatu, Pix tuż przy niej i naczynie między nim a Hostem. */
+const BAR = { edge: -8.36, pix: -7.98, dish: -8.56 } as const;
 /** Pix pije przy ladzie z tej odległości. */
 const COUNTER = 1.9;
+/** Powiększenie widelca w dłoni. Prawdziwy rozmiar ginie w palcach Pixa. */
+const FORK = 1.5;
 
 /** Gospoda „Pod Hubem”: miejsca, zamówienia, jedzenie, telewizor, radio, zegar i kominek. */
 export class Inn {
@@ -75,6 +79,7 @@ export class Inn {
       book: () => life.orders,
       dishAt: (order) => this.dishAt(order),
       isPresent: (seat) => this.isPresent(seat),
+      seatOf: () => this.seat?.id,
       dishes: this.dishes,
       onChange: () => {
         save();
@@ -117,8 +122,8 @@ export class Inn {
     if (chair !== undefined) {
       return chair.dish(slot, seat.startsWith('szachy') ? 0.967 : 0.941);
     }
-    const [x, , z] = this.interior.plan.find('use', 'lada').at;
-    const spot = this.interior.plan.place([x + 0.28 - slot * 0.26, 0.941, z + 0.69 + 0.32]);
+    const [x] = this.interior.plan.find('use', 'lada-gosc').at;
+    const spot = this.interior.plan.place([x + ([0, 0.27, -0.27][slot] ?? 0), 0.941, BAR.dish]);
     return new Vector3(spot.x, spot.y, spot.z);
   }
 
@@ -234,7 +239,15 @@ export class Inn {
     this.#isPanelOpen = true;
     this.#reading = seat;
     if (seat === 'lada') {
-      this.#world.stage.begin('lada');
+      const { stage } = this.#world;
+      stage.begin('lada');
+      // Podchodzi do samego blatu, żeby sięgać naczyń.
+      const [x] = this.interior.plan.find('use', 'lada-gosc').at;
+      const spot = this.interior.plan.place([x, 0, BAR.pix], Math.PI);
+      void stage.play(stepTo(stage.puppet, spot, spot.yaw, 0.9)).then(() => {
+        this.#refresh();
+        this.#frame();
+      });
     }
     this.#refresh();
     this.#frame();
@@ -292,6 +305,9 @@ export class Inn {
         ],
         note: say(isWaiting ? 'inn.wait' : 'inn.hint'),
         buttons: [
+          ...mine.filter(({ stage, left }) => stage === 'served' && left > 0).map(({ id, dish, left }) => ({
+            id: `zamówienie ${String(id)}`, label: say(dish === 'food' ? 'inn.eat' : 'inn.drink', { n: left }), tone: 'main' as const, off: isBusy ? say('inn.moment') : undefined,
+          })),
           ...(seat !== 'lada' && life.isTvOn ? [{ id: 'tv', label: say('prompt.watch') }] : []),
           { id: 'close', label: say(seat === 'lada' ? 'hud.close' : 'inn.stand'), tone: 'main' as const, off: isBusy ? say('inn.moment') : undefined },
         ],
@@ -304,7 +320,9 @@ export class Inn {
           if (this.#world.stage.director.isActive) {
             return;
           }
-          if (id === 'tv') {
+          if (id.startsWith('zamówienie ')) {
+            this.#pick(id, seat);
+          } else if (id === 'tv') {
             ui.hidePanel();
             this.#isPanelOpen = false;
             this.watch(() => {
@@ -394,47 +412,83 @@ export class Inn {
   }
 
   *#eat(plate: Prop, order: Order): Script {
-    const { actor, props } = this.#world.stage;
+    const { actor, props, pix } = this.#world.stage;
     const { puppet } = actor;
+    const { pose } = puppet;
     const fork = props.make('widelec');
+    fork.node.scaling.setAll(FORK);
     const own = plate.part('widelec');
     own?.setEnabled(false);
-    const flat = (pitch: number): Quaternion => Quaternion.RotationYawPitchRoll(puppet.walker.yaw + Math.PI, 0, 0).multiply(Quaternion.RotationYawPitchRoll(0, pitch, 0));
+    /** Widelec zębami w podanym kierunku, w układzie Pixa. */
+    const aimed = (x: number, z: number, pitch: number): Quaternion => {
+      const way = facing(puppet, x, 0, z);
+      return Quaternion.RotationYawPitchRoll(Math.atan2(-way.x, -way.z), 0, 0).multiply(Quaternion.RotationYawPitchRoll(0, pitch, 0));
+    };
     const rest = plate.node.position.add(facing(puppet, -1, 0, 0).scaleInPlace(0.18));
     const grip = ({ position, rotation }: ItemPose): Grip => ({
-      point: position.add(new Vector3(0, 0, 0.055).applyRotationQuaternionInPlace(rotation)),
-      fingers: facing(puppet, 0.55, -0.25, 0.8),
+      point: position.add(new Vector3(0, 0, 0.055 * FORK).applyRotationQuaternionInPlace(rotation)),
+      fingers: facing(puppet, 0.55, -0.05, 0.8),
       thumb: new Vector3(0, 1, 0),
       curl: 0.9,
     });
-    fork.put({ position: rest, rotation: flat(0) });
-    yield* reach(actor, 'right', 0.45, () => grip(fork.pose));
+    // Pix siedzi prosto i tylko lekko się pochyla, więc widać talerz, widelec i jego ekran.
+    const upright = { tilt: 0.05, push: 0, crouch: 0, lean: 0.12, twist: 0.12 };
+    fork.put({ position: rest, rotation: aimed(0, 1, 0) });
+    yield* reach(actor, 'right', 0.4, () => grip(fork.pose), { stance: upright, isHeadFree: true });
     const piece = plate.part(`pierog_${String(order.left - 1)}`);
     piece?.computeWorldMatrix(true);
-    // Czubek widelca jest 6 cm przed jego środkiem.
-    const over = (piece?.getAbsolutePosition().clone() ?? plate.node.position).add(facing(puppet, 0, 0, -1).scaleInPlace(0.05)).addInPlaceFromFloats(0, 0.05, 0);
-    yield* this.#carry(fork, 0.6, fork.pose, () => ({ position: over, rotation: flat(0.6) }), grip, 0.05);
+    const target = piece?.getBoundingInfo().boundingBox.centerWorld.clone() ?? plate.node.position;
+    const over = target.add(facing(puppet, 0, 0, -1).scaleInPlace(0.055 * FORK)).addInPlaceFromFloats(0, 0.04, 0);
+    yield* this.#carry(fork, 0.5, fork.pose, () => ({ position: over, rotation: aimed(0, 1, 0.5) }), grip, 0.05, (share) => {
+      pose.headPitch = 0.16 * share;
+      pose.headYaw = -0.1 * share;
+    });
     const taken = props.make(`pierog_${String(order.left - 1)}`);
     const offset = taken.meshes[0]?.getBoundingInfo().boundingBox.center.clone() ?? Vector3.Zero();
     piece?.setEnabled(false);
+    let size = 1;
     const stick = (): void => {
       const { position, rotation } = fork.pose;
-      taken.put({ position: position.add(new Vector3(0, -0.012, -0.055).applyRotationQuaternionInPlace(rotation)).subtract(offset), rotation: Quaternion.Identity() });
+      const tip = position.add(new Vector3(0, 0.005, -0.07 * FORK).applyRotationQuaternionInPlace(rotation));
+      taken.node.scaling.setAll(size);
+      taken.put({ position: tip.subtract(offset.scale(size)), rotation: Quaternion.Identity() });
     };
-    yield* this.#carry(fork, 0.8, fork.pose, () => ({ position: this.#mouth().add(facing(puppet, 0, 0, 1).scaleInPlace(0.07)), rotation: flat(-0.1) }), grip, 0.04, stick);
+    const mouth = (near: number): ItemPose => ({
+      position: this.#world.stage.at('FaceScreen').add(facing(puppet, 0, 0, 1).scaleInPlace(0.17 - near * 0.07)).add(facing(puppet, -1, 0, 0).scaleInPlace(0.17 - near * 0.05)).addInPlaceFromFloats(0, -0.15, 0),
+      rotation: aimed(0.85, -0.25, -0.25),
+    });
+    yield* this.#carry(fork, 0.75, fork.pose, () => mouth(0), grip, 0.05, (share) => {
+      pose.headPitch = 0.16 - 0.1 * share;
+      stick();
+    });
+    const { parts } = pix;
+    // Kęs znika przy samym ekranie, a oczy mrużą się z zadowolenia.
+    yield* this.#carry(fork, 0.35, fork.pose, () => mouth(1), grip, 0, (share) => {
+      size = 1 - share;
+      stick();
+      if (parts !== undefined) {
+        parts.eyes = 1 - 0.55 * share;
+      }
+    });
     props.drop(taken);
     bite(order);
-    yield* during(0.45, (share) => {
-      puppet.pose.headPitch = 0.05 * Math.sin(share * 18);
+    yield* during(0.7, (share) => {
+      pose.headPitch = 0.06 + 0.05 * Math.sin(share * 20);
+      this.#follow(fork, grip);
     });
-    yield* this.#carry(fork, 0.8, fork.pose, () => ({ position: rest, rotation: flat(0) }), grip, 0.04);
+    if (parts !== undefined) {
+      parts.eyes = 1;
+    }
+    yield* this.#carry(fork, 0.7, fork.pose, () => ({ position: rest, rotation: aimed(0, 1, 0) }), grip, 0.04, (share) => {
+      pose.headYaw = -0.1 * (1 - share);
+    });
     yield* release(actor, 0.35);
     props.drop(fork);
     own?.setEnabled(true);
     showDish(plate, order, MENU.food.bites);
   }
 
-  *#carry(prop: Prop, seconds: number, from: ItemPose, to: () => ItemPose, grip: (item: ItemPose) => Grip, arch: number, onMove?: () => void): Script {
+  *#carry(prop: Prop, seconds: number, from: ItemPose, to: () => ItemPose, grip: (item: ItemPose) => Grip, arch: number, onMove?: (share: number) => void): Script {
     yield* during(seconds, (share) => {
       const part = ease(share);
       const goal = to();
@@ -442,7 +496,7 @@ export class Inn {
       position.y += Math.sin(Math.PI * part) * arch;
       prop.put({ position, rotation: Quaternion.Slerp(from.rotation, goal.rotation, part) });
       this.#follow(prop, grip);
-      onMove?.();
+      onMove?.(part);
     });
   }
 

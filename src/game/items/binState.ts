@@ -36,7 +36,7 @@ export interface BinState {
     readyAt: number;
     /** Pix poraził już sam siebie i to skomentował. */
     hasLearned: boolean;
-    /** Program wgrany z komputera Móla. EMP zbudowany przed tą zmianą już go ma. */
+    /** Program wgrany z komputera Patcha. EMP zbudowany przed tą zmianą już go ma. */
     isFlashed: boolean;
     /** Z założonym modułem Pix i tak wybrał impuls obszarowy. */
     isWide: boolean;

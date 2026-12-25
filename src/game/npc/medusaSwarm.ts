@@ -202,7 +202,7 @@ export class MedusaSwarm {
   /** Czy nad tym miejscem jest dość wolnej przestrzeni. */
   canFly: (x: number, z: number) => boolean = () => true;
 
-  /** Bieżące położenie jednostek, na przykład dla mapy w komputerze Móla. */
+  /** Bieżące położenie jednostek, na przykład dla mapy w komputerze Patcha. */
   get places(): Vec2[] {
     return this.units.map(({ node }) => ({ x: node.position.x, z: node.position.z }));
   }

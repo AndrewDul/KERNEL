@@ -186,7 +186,7 @@ ITEMS = {
 
 
 def wrench(s):
-    """Klucz płasko-oczkowy. Szczęki patrzą w +Z, a rękojeść leży w −Z, tak jak w śrubokręcie Móla."""
+    """Klucz płasko-oczkowy. Szczęki patrzą w +Z, a rękojeść leży w −Z, tak jak w śrubokręcie Patcha."""
     y = .041
     with up(s, (0, y, 0)):
         case(s, (0, .0, 0), (.026, .25, .012), al, .008, .003, 4)
@@ -228,7 +228,7 @@ def turntable(height):
 
 
 def driver(s):
-    """Śrubokręt z przenośnego zestawu Pixa. Końcówka w +Z, tak samo jak w śrubokręcie Móla."""
+    """Śrubokręt z przenośnego zestawu Pixa. Końcówka w +Z, tak samo jak w śrubokręcie Patcha."""
     y = .041
     s.tube([(0, y, .02), (0, y, .20)], .0062, al, segs=12)
     s.tube([(0, y, .198), (0, y, .220)], .0044, steel, segs=6)

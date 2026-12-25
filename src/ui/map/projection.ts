@@ -109,6 +109,23 @@ export function toMap(sheet: MapSheet, x: number, y: number, z: number): ScreenP
   return { x: 0.5 + at.x / sheet.width, y: 0.5 + at.y / sheet.height };
 }
 
+/**
+ * Miejsce świata pod wskazanym punktem obrazu, od 0 do 1. Undefined poza makietą. Podłoga jest nierówna,
+ * więc jej wysokość dobiera się w kilku krokach.
+ */
+export function fromMap(sheet: MapSheet, { x, y }: ScreenPoint, floor: (x: number, z: number) => number): Vec2 & { y: number } | undefined {
+  const right = (x - 0.5) * sheet.width * Math.SQRT2;
+  let height = 0;
+  let at = { x: 0, z: 0 };
+  for (let step = 0; step < 6; step++) {
+    const down = (((y - 0.5) * sheet.height + (height - sheet.focusY) * RISE) / ELEVATION_SIN) * Math.SQRT2;
+    at = { x: sheet.middle + (down + right) / 2, z: sheet.middle + (down - right) / 2 };
+    height = floor(at.x, at.z);
+  }
+  const isInside = [at.x, at.z].every((value) => value > sheet.far && value < sheet.near);
+  return isInside ? { ...at, y: height } : undefined;
+}
+
 /** Kierunek po podłodze jako kąt na ekranie: 0 w prawo, dodatni w dół. */
 export function screenAngle({ x, z }: Vec2): number {
   const at = toScreen(x, 0, z);

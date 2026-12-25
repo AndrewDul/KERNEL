@@ -19,8 +19,8 @@ export interface GameModels {
   container: AssetContainer;
   restoreModule: AssetContainer;
   workstation: WorkstationModels;
-  /** Meble i przedmioty domu Móla w jednym pliku. */
-  /** Meble Móla i jego rośliny. */
+  /** Meble i przedmioty domu Patcha w jednym pliku. */
+  /** Meble Patcha i jego rośliny. */
   home: readonly AssetContainer[];
   /** Sterty i urządzenia The Bin. */
   theBin: TheBinModels;

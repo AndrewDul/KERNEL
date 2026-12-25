@@ -51,7 +51,7 @@ export const PIX_FIT: DeskFit = {
 export const MOL_FIT: DeskFit = {
   size: GAME_SCALE.mol,
   seatBase: 0.16,
-  // Daszek hełmu sięga dalej niż twarz, więc Mól siedzi trochę dalej od monitora.
+  // Daszek hełmu sięga dalej niż twarz, więc Patch siedzi trochę dalej od monitora.
   seatShift: 0.035,
   approach: { x: 0.86, z: 0.98 },
   beside: { x: 0.7, z: 0.66 },

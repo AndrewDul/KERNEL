@@ -4,7 +4,7 @@ import { before, facing, holdItem, reach, release, type Grip, type ItemPose } fr
 import type { Vec2, WalkGrid } from '../../movement.js';
 import type { InteriorPlan, Spot } from '../interiors.js';
 import { Agent, handleGrip, handleYaw, rimGrip, transfer } from './agent.js';
-import { advance, nextBatch, nextClear, remove, tableOf, type Dish, type Order, type OrderBook } from './orders.js';
+import { advance, freeSlot, nextBatch, nextClear, nextMove, remove, tableOf, type Dish, type Order, type OrderBook } from './orders.js';
 import type { Prop, Props } from './props.js';
 import type { Steam } from './steam.js';
 
@@ -23,6 +23,8 @@ export interface HostWorld {
   /** Miejsce naczynia: stół albo lada. */
   dishAt: (order: Order) => Vector3;
   isPresent: (seat: string) => boolean;
+  /** Krzesło, na którym siedzi Pix. */
+  seatOf: () => string | undefined;
   /** Naczynia stojące na stołach, według numeru zamówienia. */
   dishes: Map<number, Prop>;
   /** Zmienił się etap zamówienia, więc trzeba zapisać grę. */
@@ -107,7 +109,8 @@ export class Host {
   }
 
   /** Ktoś zamówił, więc zajęcia dla zabicia czasu się kończą. */
-  readonly #isWanted = (): boolean => nextBatch(this.#world.book()).length > 0;
+  readonly #isWanted = (): boolean => nextBatch(this.#world.book()).length > 0 || this.#toMove().length > 0;
+  readonly #toMove = (): Order[] => nextMove(this.#world.book(), 'pix', this.#world.seatOf());
 
   /** Kolejne zadanie, gdy poprzednie się skończyło. */
   update(dt: number, pix: Vec2): void {
@@ -123,6 +126,8 @@ export class Host {
     const clear = nextClear(this.#world.book(), this.#world.isPresent);
     if (batch.length > 0) {
       this.#start('obsługa', this.#serve(batch));
+    } else if (this.#toMove().length > 0) {
+      this.#start('przenoszenie', this.#relocate(this.#toMove()));
     } else if (clear.length > 0) {
       this.#start('sprzątanie', this.#clear(clear));
     } else if ((arrives || isNear) && this.#greetIn <= 0) {
@@ -426,9 +431,52 @@ export class Host {
 
   /** Gość bez stołu odbiera zamówienie przy ladzie. */
   *#ontoCounter(): Script {
+    yield* this.#lift();
+    yield* this.agent.goTo(this.#bar);
     while (this.#load[0] !== undefined) {
       yield* this.#putDown(this.#load[0]);
     }
+    yield* this.#return();
+  }
+
+  /** Miejsce za ladą naprzeciwko gościa. */
+  get #bar(): Spot {
+    const { plan } = this.#world;
+    const [x] = plan.find('use', 'lada-gosc').at;
+    const [, y, z] = plan.find('use', 'lada').at;
+    return plan.place([x, y, z]);
+  }
+
+  /** Zanosi gościowi to, co zostawił przy ladzie albo przy innym stole. */
+  *#relocate(orders: readonly Order[]): Script {
+    const { book, dishes, seatOf, onChange, dishAt } = this.#world;
+    const table = tableOf(orders[0]?.seat ?? '');
+    yield* this.#lift();
+    yield* this.agent.goTo(table === 'lada' ? this.#bar : this.#sides(table, orders.map(dishAt)));
+    for (const order of orders) {
+      const prop = dishes.get(order.id);
+      const seat = seatOf();
+      const slot = seat === undefined ? undefined : freeSlot(book(), seat);
+      // Pix mógł wstać albo wrócić, zanim Host doszedł.
+      if (prop === undefined || seat === undefined || seat === order.seat || slot === undefined || order.left <= 0) {
+        continue;
+      }
+      const taken = new Set(this.#load.map((item) => item.slot));
+      const field = [0, 1, 2].find((free) => !taken.has(free)) ?? 0;
+      Object.assign(order, { seat, slot });
+      advance(order, 'ready');
+      onChange();
+      yield* transfer(this.agent.actor, prop, 'right', () => this.#trayPlace(field, order.dish), gripOf(order.dish));
+      dishes.delete(order.id);
+      this.#load.push({ order, prop, slot: field });
+    }
+    for (const [goal, items] of this.#byTable()) {
+      yield* this.agent.goTo(this.#sides(goal, items.map(({ order }) => dishAt(order))));
+      for (const item of items) {
+        yield* this.#putDown(item);
+      }
+    }
+    yield* this.#return();
   }
 
   #byTable(): Map<string, { order: Order; prop: Prop }[]> {
@@ -487,7 +535,7 @@ export class Host {
       yield* this.#lift();
       yield* this.agent.goTo(this.#sides(table, orders.map((order) => this.#world.dishAt(order))));
     } else {
-      yield* this.agent.goTo(plan.use('lada'));
+      yield* this.agent.goTo(this.#bar);
     }
     for (const order of orders) {
       const prop = dishes.get(order.id);

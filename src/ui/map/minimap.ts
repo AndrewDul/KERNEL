@@ -48,6 +48,7 @@ export class Minimap {
   readonly #goal = createGoalSign();
   /** Cel misji drukarki widać zawsze, także obok celu głównego. */
   readonly #quest = createGoalSign('quest');
+  readonly #waypoint = createGoalSign('waypoint');
   readonly #toggle: HTMLButtonElement;
   readonly #choose: HTMLButtonElement;
   readonly #options = create('div', 'minimap-options glass');
@@ -66,6 +67,7 @@ export class Minimap {
     const marks = drawing(
       'minimap-marks',
       this.#pix,
+      this.#waypoint.element,
       this.#quest.element,
       this.#goal.element,
     );
@@ -79,6 +81,7 @@ export class Minimap {
       drawing('minimap-front', rim(DISC.y)),
       this.#medusas,
       marks,
+      this.#waypoint.metres,
       this.#quest.metres,
       this.#goal.metres,
       open,
@@ -186,6 +189,7 @@ export class Minimap {
     );
     showSign(this.#goal, state.pix, this.isGoalOn ? state.goal : undefined);
     showSign(this.#quest, state.pix, state.quest);
+    showSign(this.#waypoint, state.pix, state.waypoint);
     this.#showMedusas(state);
   }
 

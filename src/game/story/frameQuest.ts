@@ -21,12 +21,12 @@ import type { Line, StoryUi } from './storyUi.js';
 /** Oś dźwigni i uchwyt w układzie kontenera, tak jak w tools/salvage/stations.py. */
 const LEVER = { x: -1.13, y: 0.9, z: 1.25, grip: 0.42, down: 1.75 } as const;
 const MODULE = { x: 0.836, y: 0.734, z: -2.11 } as const;
-/** Pix przy dźwigni, Mól przed ramą i miejsce, w którym oddaje moduł. */
+/** Pix przy dźwigni, Patch przed ramą i miejsce, w którym oddaje moduł. */
 const AT_LEVER = { x: -0.24, z: 1.25, yaw: -Math.PI / 2 } as const;
 const AT_FRAME = { x: 0.62, z: -0.98, yaw: Math.PI } as const;
 const POST = { x: 0.3, z: -0.72, yaw: Math.PI } as const;
 const HAND_OVER = { x: 0.45, z: -0.25 } as const;
-/** Bliżej niż na tyle metrów Mól słyszy prośbę o pomoc. */
+/** Bliżej niż na tyle metrów Patch słyszy prośbę o pomoc. */
 const CALL = 16;
 const TAKE = ['clampL', 'clampR'] as const;
 const PLUGS = ['plugA', 'plugB'] as const;
@@ -47,7 +47,7 @@ export interface FrameWorld {
   register: (meshes: readonly AbstractMesh[]) => void;
   module: { place: (point: Vector3, yaw: number, size: number) => void; hide: () => void };
   frame: (points?: readonly Vector3[]) => void;
-  /** Robi Mólowi miejsce obok Pixa, który trzyma dźwignię. */
+  /** Robi Patchowi miejsce obok Pixa, który trzyma dźwignię. */
   makeRoom: (isOn: boolean) => void;
   learn: () => void;
   save: () => void;
@@ -277,7 +277,7 @@ export class FrameQuest {
       this.#setLever(1 - 0.012 * Math.max(0, Math.sin(time * 5)));
       follow(actor, 'left', left(), dt);
       follow(actor, 'right', right(), dt);
-      // Pix ogląda się przez ramię na Móla.
+      // Pix ogląda się przez ramię na Patcha.
       pose.headYaw = mix(pose.headYaw, 0.85, 1 - Math.exp(-3 * dt));
     }
     yield* this.#releaseLever(actor);
@@ -332,7 +332,7 @@ export class FrameQuest {
         isOff = true;
       }));
       await until(() => isOff);
-      // Moduł jest już w dłoniach Móla, więc od tej chwili należy do graczy, nawet po przerwaniu.
+      // Moduł jest już w dłoniach Patcha, więc od tej chwili należy do graczy, nawet po przerwaniu.
       state.hasModule = true;
       save();
       await ui.say([say('mol', 'frame.mol1')]);
@@ -352,7 +352,7 @@ export class FrameQuest {
     }
   }
 
-  /** Mól otwiera zaczepy, wypina wtyki, wysuwa moduł i niesie go do Pixa. */
+  /** Patch otwiera zaczepy, wypina wtyki, wysuwa moduł i niesie go do Pixa. */
   *#unclip(actor: Actor, onFree: () => void): Script {
     const { puppet } = actor;
     const { pose } = puppet;
@@ -362,7 +362,7 @@ export class FrameQuest {
       const sign = side === 'left' ? 1 : -1;
       return () => ({ point: point(), fingers: facing(puppet, 0, -0.2, 1), thumb: facing(puppet, -sign, 0.3, 0), curl: 0.7 });
     };
-    // Mól patrzy w głąb kontenera, więc jego lewa dłoń jest po stronie −X.
+    // Patch patrzy w głąb kontenera, więc jego lewa dłoń jest po stronie −X.
     for (const [name, plug, side] of [['clampR', 'plugB', 'right'], ['clampL', 'plugA', 'left']] as const) {
       const clamp = (): Vector3 => this.#nodePoint(name, 0.13);
       yield* reach(actor, side, 0.5, work(side, clamp));
@@ -383,7 +383,7 @@ export class FrameQuest {
       cue('step.plug', grip());
       yield* release(actor, 0.25);
     }
-    // Moduł wysuwa się oburącz prosto do przodu i dopiero potem opada przed brzuch Móla.
+    // Moduł wysuwa się oburącz prosto do przodu i dopiero potem opada przed brzuch Patcha.
     const { module } = this.#world;
     const home = this.#at(MODULE.x, MODULE.y, MODULE.z);
     const out = this.#at(MODULE.x - 0.1, MODULE.y + 0.04, MODULE.z + 0.62);
@@ -436,7 +436,7 @@ export class FrameQuest {
 
   #carried: Vector3 | undefined;
 
-  /** Pix bierze moduł od Móla i chowa go do plecaka. */
+  /** Pix bierze moduł od Patcha i chowa go do plecaka. */
   *#receive(actor: Actor): Script {
     const { puppet } = actor;
     const { module } = this.#world;

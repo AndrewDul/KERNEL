@@ -18,7 +18,7 @@ PARTS = dict(cpu=(0, 0, C, C), chip=(C, 0, C, C * .84), ram=(2 * C, 0, 2 * C, C 
              slot=(0, C * 1.4, C * .5, C * .12), pads=(0, C * 1.56, C * .5, C * .1), label=(0, C * 1.7, C * .5, C * .25), keyboard=(0, 3 * C, 2 * C, C), disk=(2 * C, 3 * C, C, C), solar=(3 * C, 3 * C, C, C))
 #: Atlas nadruków 8 × 8. Pole ma 25 cm.
 WORDS = ['0', '1', 'K', 'E', 'R', 'N', 'L', 'P', 'I', 'X', '<', '#', '>', '/', '{', '}', 'A', 'B', 'C', 'D', 'F', 'G', 'H', 'M', 'O', 'S', 'T', 'U', 'W', 'Y', 'Z', '?',
-         'NEX', 'KRNL', 'PIX', 'MÓL', '64', 'OK', 'IN', 'OUT', 'USB', 'RAM', 'CPU', 'GND', '+5V', 'ESC', 'TAB', 'ALT', 'on', 'off', '%', '=', '*', ';', '!', '&', '□', '■', '↑', '→', '↓', '←', '●', ' ']
+         'NEX', 'KRNL', 'PIX', 'PATCH', '64', 'OK', 'IN', 'OUT', 'USB', 'RAM', 'CPU', 'GND', '+5V', 'ESC', 'TAB', 'ALT', 'on', 'off', '%', '=', '*', ';', '!', '&', '□', '■', '↑', '→', '↓', '←', '●', ' ']
 GLYPHS = {w: ((k % 8) / 8, (k // 8) / 8, 1 / 8, 1 / 8) for k, w in enumerate(WORDS)}
 
 
@@ -91,7 +91,7 @@ def printed():
     im, d = canvas()
     s = N // 8
     for k, w in enumerate(WORDS):
-        size = {1: .74, 2: .56, 3: .4, 4: .32}[max(1, len(w))]
+        size = {1: .74, 2: .56, 3: .4, 4: .32, 5: .26}[max(1, len(w))]
         f = ImageFont.truetype(FONT, int(s * size))
         d.text(((k % 8 + .5) * s, (k // 8 + .5) * s), w, font=f, fill=255, anchor='mm')
     a = blur(grey(im), .7)

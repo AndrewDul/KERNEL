@@ -134,7 +134,7 @@ export const CAT_MOTION = {
   blinkEvery: [1.8, 6] as Range,
   /** Kot omija węższe miejsca, żeby Pix zawsze mógł go minąć. Odległość od ścian w metrach. */
   clearance: 1,
-  /** Odstęp trasy kota od mebli, Pixa i innych kotów. W domu Móla koty chodzą między meblami. */
+  /** Odstęp trasy kota od mebli, Pixa i innych kotów. W domu Patcha koty chodzą między meblami. */
   bodyGap: 0.5,
 };
 
@@ -151,7 +151,7 @@ export const CATS: readonly CatConfig[] = [
     tailEvery: [4, 12],
   },
   {
-    // Czarny, spokojny: częściej siedzi. Północny zachód, przed domem Móla.
+    // Czarny, spokojny: częściej siedzi. Północny zachód, przed domem Patcha.
     id: 'CAT_02',
     home: { x: -42, z: -38.5, radius: 4 },
     start: 'sit',

@@ -141,7 +141,7 @@ describe('powrót z wsi do Kosza', () => {
     expect(loadStory()).toBeUndefined();
   });
 
-  it('wraca do domu Móla i nie powtarza ucieczki, świtu ani nagród', () => {
+  it('wraca do domu Patcha i nie powtarza ucieczki, świtu ani nagród', () => {
     const story = { ...newStory(), talkedMol: true, returned: true, escaped: true, catsDone: true, bits: 90, batteries: 2 };
     saveStory(story);
     enterVillage();

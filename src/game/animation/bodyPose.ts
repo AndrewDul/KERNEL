@@ -39,7 +39,7 @@ export interface BodyPose {
   recline: number;
   left: HandPose;
   right: HandPose;
-  /** Przewód Pixa. Mól go nie ma, więc u niego nic nie zmienia. */
+  /** Przewód Pixa. Patch go nie ma, więc u niego nic nie zmienia. */
   tail: TailPose;
 }
 
@@ -110,7 +110,7 @@ interface LegBones extends Limb {
 }
 
 /**
- * Nakłada `BodyPose` na szkielet Pixa albo Móla. Oba mają te same nazwy kości. Paczka mebli
+ * Nakłada `BodyPose` na szkielet Pixa albo Patcha. Oba mają te same nazwy kości. Paczka mebli
  * nie zawiera ruchów postaci, więc dłonie trafiają w klawisze, uchwyty i kubek dzięki
  * obliczaniu zgięcia rąk, a nie dzięki klipom.
  */
@@ -196,6 +196,9 @@ export class BodyPoser {
 
   /** Wywoływać po obliczeniu klipu i ustawieniu stóp, a przed rysowaniem. */
   apply(pose: BodyPose): void {
+    // Klip przestawił kości, a ich macierze pamiętają jeszcze poprzednią klatkę, już z nałożoną pozą.
+    // Bez odświeżenia każdy obrót dodawałby się do poprzedniego i głowa wirowałaby coraz szybciej.
+    updateMatrices(this.#root);
     const forward = this.#root.getDirection(new Vector3(0, 0, 1));
     const across = this.#root.getDirection(new Vector3(1, 0, 0));
     const feet = this.#legs.map(({ thigh, ankle }) => ({
@@ -336,7 +339,7 @@ export class BodyPoser {
 function createArm(side: 'L' | 'R', nodes: ReadonlyMap<string, TransformNode>): Arm {
   const find = (name: string): TransformNode => requireNode(nodes, `${name}_${side}`);
   const wrist = find('Wrist');
-  // Mól ma dwa palce i kciuk, a Pix trzy palce i kciuk.
+  // Patch ma dwa palce i kciuk, a Pix trzy palce i kciuk.
   const names = ['Index', 'Middle', 'Ring'].filter((name) => nodes.has(`${name}_1_${side}`));
   const start = wrist.getAbsolutePosition();
   const middle = find('Middle_2').getAbsolutePosition().subtract(start);

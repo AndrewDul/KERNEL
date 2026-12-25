@@ -4,11 +4,11 @@
 
 KERNEL is a single-player 3D adventure game built with Babylon.js and TypeScript. You can play it in a browser on a computer, phone or tablet.
 
-You play as Pix, a program that wakes up in Mól’s home deep inside the Recycle Bin. In **Chapter 1: The Bin**, talk to Mól, check the computer on the desk by the left wall and look for a way out.
+You play as Pix, a program that wakes up in Patch’s home deep inside the Recycle Bin. In **Chapter 1: The Bin**, talk to Patch, check the computer on the desk by the left wall and look for a way out.
 
-Six MEDUSA scanners patrol the Bin. If one spots Pix while scanning, it aims and fires a laser that takes 5 of Pix’s 100 life points. Run out of the red circle to escape. If Pix runs out of life, you can resume the game: Mól puts Pix back together at home, with full life, all items and all progress. Each battery restores 40 points, and you can find five of them in the caves.
+Six MEDUSA scanners patrol the Bin. If one spots Pix while scanning, it aims and fires a laser that takes 5 of Pix’s 100 life points. Run out of the red circle to escape. If Pix runs out of life, you can resume the game: Patch puts Pix back together at home, with full life, all items and all progress. Each battery restores 40 points, and you can find five of them in the caves.
 
-Keep an eye out for Mól’s six mechanical cats, too. You’ll know them by the way they meow in binary.
+Keep an eye out for Patch’s six mechanical cats, too. You’ll know them by the way they meow in binary.
 
 The first chapter has a main quest and side quests. Your browser saves your progress. Open **Settings** to switch between English and Polish or change the graphics quality.
 
@@ -82,17 +82,17 @@ If your Windows laptop has two graphics cards, your browser may be using the int
 | --- | --- |
 | [`src/`](src/) | Game source code. |
 | [`src/game/npc/`](src/game/npc/) | How characters move and behave. |
-| [`src/game/home/`](src/game/home/) | Mól’s desk, monitor, drawers, lamp and mug, plus the code for sitting down and typing. |
+| [`src/game/home/`](src/game/home/) | Patch’s desk, monitor, drawers, lamp and mug, plus the code for sitting down and typing. |
 | [`src/game/props/`](src/game/props/) | The Old Container. |
 | [`src/game/animation/`](src/game/animation/) | Code that plays and blends animations. |
 | [`src/game/story/`](src/game/story/) | Quests, story items, game state and saved progress. [`places.ts`](src/game/story/places.ts) sets the item locations. |
-| [`src/game/rebirth/`](src/game/rebirth/) | Scenes in which Pix falls, Mól puts Pix back together and Pix gets up. |
+| [`src/game/rebirth/`](src/game/rebirth/) | Scenes in which Pix falls, Patch puts Pix back together and Pix gets up. |
 | [`src/game/health.ts`](src/game/health.ts) | Rules for Pix’s life, laser damage and healing. The laser’s range and timing are under `MEDUSA` in [`population.config.ts`](src/game/population.config.ts). |
 | [`src/i18n/`](src/i18n/) | English and Polish text. Keep the same keys in `en.ts` and `pl.ts`. |
 | [`src/ui/`](src/ui/) | Main menu, inventory, Quest Log, settings, dialogue and on-screen buttons. |
 | [`src/ui/stage/`](src/ui/stage/) | The 3D scene behind the menus: Pix, projectors, beams and background. |
 | [`public/assets/`](public/assets/) | Game assets, including the [3D models](public/assets/models/). |
-| [`tools/`](tools/) | Scripts that build and import models. [`questModels`](tools/questModels/) makes the printer quest items and [`homePlants`](tools/homePlants/) makes the plants in Mól’s home. |
+| [`tools/`](tools/) | Scripts that build and import models. [`questModels`](tools/questModels/) makes the printer quest items and [`homePlants`](tools/homePlants/) makes the plants in Patch’s home. |
 | [`tests/`](tests/) | Automated tests. |
 | [`incoming/`](incoming/) | ZIP files awaiting review. Git ignores these files. |
 
@@ -100,9 +100,9 @@ If your Windows laptop has two graphics cards, your browser may be using the int
 
 ### Characters and objects
 
-In [`population.config.ts`](src/game/population.config.ts), each patrol route adds one MEDUSA scanner. You can change the routes, flight height and speed. This file also sets Mól’s roaming area and the positions of the Warden and the Old Container. The `CATS` list gives each cat, from `CAT_01` to `CAT_06`, a starting point, a roaming radius and a personality.
+In [`population.config.ts`](src/game/population.config.ts), each patrol route adds one MEDUSA scanner. You can change the routes, flight height and speed. This file also sets Patch’s roaming area and the positions of the Warden and the Old Container. The `CATS` list gives each cat, from `CAT_01` to `CAT_06`, a starting point, a roaming radius and a personality.
 
-Use [`gameScale.ts`](src/game/gameScale.ts) to change the size of Pix, Mól, the cats, the scanners and the Warden. You can also resize the desk and its accessories as a group, adjust the size of items you can pick up and change the size of the Restore module. The map and the container keep their original size.
+Use [`gameScale.ts`](src/game/gameScale.ts) to change the size of Pix, Patch, the cats, the scanners and the Warden. You can also resize the desk and its accessories as a group, adjust the size of items you can pick up and change the size of the Restore module. The map and the container keep their original size.
 
 When you resize a model, the game adjusts collision distances, step length, seating position, flight height and interaction range as needed. Movement speeds stay the same.
 

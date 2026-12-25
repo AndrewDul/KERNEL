@@ -1,4 +1,4 @@
-"""Buduje rośliny do domu Móla. Uruchamia się ręcznie:
+"""Buduje rośliny do domu Patcha. Uruchamia się ręcznie:
 
     python tools/homePlants/build.py [katalog wyników]
 

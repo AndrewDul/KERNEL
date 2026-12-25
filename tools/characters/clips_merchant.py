@@ -1,4 +1,4 @@
-"""Ruch Handlarki (Szóstki): sprężysty, pewny siebie, z ogonem i uszami, które zawsze coś dopowiadają."""
+"""Ruch Handlarki (Hex): sprężysty, pewny siebie, z ogonem i uszami, które zawsze coś dopowiadają."""
 from acting import *
 from motion import T_, _about, drift, spring
 from merchant import J, TAIL

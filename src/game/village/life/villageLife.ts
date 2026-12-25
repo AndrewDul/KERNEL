@@ -77,7 +77,7 @@ export class VillageLife {
     this.#world.pathfinder.setObstacles(villagers.standing);
   }
 
-  /** Chodzący mieszkańcy. Pix i Mól ich omijają. */
+  /** Chodzący mieszkańcy. Pix i Patch ich omijają. */
   get moving(): Obstacle[] {
     return [...this.#agents.map(({ obstacle }) => obstacle), ...(this.zoo?.obstacles ?? [])];
   }
@@ -99,7 +99,7 @@ export class VillageLife {
     }
   }
 
-  /** Mól schodzi z drogi kamerze, gdy Pix zaczyna zajęcie z własnym ujęciem. */
+  /** Patch schodzi z drogi kamerze, gdy Pix zaczyna zajęcie z własnym ujęciem. */
   #makeRoom(): void {
     const { stage, grid } = this.#world;
     const { orbit } = stage.rig;

@@ -73,7 +73,7 @@ export interface BenchWorld {
 }
 
 /**
- * Praca poza stołem: przy terminalu, przy boku Strażnika albo przy krześle Móla. Panel, kadr i ruchy
+ * Praca poza stołem: przy terminalu, przy boku Strażnika albo przy krześle Patcha. Panel, kadr i ruchy
  * dłoni są te same, a miejsce samo wie, jak Pix do niego podchodzi i jak z niego wstaje.
  */
 export interface Site {
@@ -81,7 +81,7 @@ export interface Site {
   place: WorkPlace;
   /** Kierunki kamery względem przodu miejsca, od najlepszego. */
   views: readonly View[];
-  /** Dodatkowe punkty kadru, na przykład głowa Móla. */
+  /** Dodatkowe punkty kadru, na przykład głowa Patcha. */
   points?: () => readonly Vector3[];
   blockers?: () => readonly Blocker[];
   enter: () => Script;
@@ -92,7 +92,7 @@ export interface Site {
   /** Powód, dla którego nie da się teraz skończyć. */
   hold?: () => TextKey | undefined;
   onChanged?: (path: string, isOn: boolean) => void;
-  /** Tylko te czynności należą do tego etapu, na przykład jedna noga Móla. */
+  /** Tylko te czynności należą do tego etapu, na przykład jedna noga Patcha. */
   only?: (path: string) => boolean;
   /** Etap jest skończony, więc Pix sam przechodzi dalej. */
   isDone?: () => boolean;
@@ -215,7 +215,7 @@ export class Bench {
   }
 
   #isSeated = false;
-  /** Gracz wybrał dotychczasowe ćwiczenia z narzędziami Móla. */
+  /** Gracz wybrał dotychczasowe ćwiczenia z narzędziami Patcha. */
   #wantsPractice = false;
 
   get #desk(): WorkPlace {
@@ -289,7 +289,7 @@ export class Bench {
     return this.#site === undefined;
   }
 
-  /** Cała praca w miejscu poza stołem. To, co leży na stole Móla, zostaje tam nietknięte. */
+  /** Cała praca w miejscu poza stołem. To, co leży na stole Patcha, zostaje tam nietknięte. */
   async workAt(site: Site): Promise<void> {
     const { home, library, register, director, rig, ui, save } = this.#world;
     const desk = this.#stage;

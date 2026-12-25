@@ -30,16 +30,16 @@ export interface PanelSession {
   /** Bolce naprawdę siedzą w gnieździe. Mierzone z modeli, a nie z czasu animacji. */
   isPlugged: () => boolean;
   isCrossed: () => boolean;
-  /** Pix ma się rozłączyć, a Mól puścić dźwignię. */
+  /** Pix ma się rozłączyć, a Patch puścić dźwignię. */
   isEnding: () => boolean;
-  /** Mól trzyma opuszczoną dźwignię. */
+  /** Patch trzyma opuszczoną dźwignię. */
   setLever: (isHeld: boolean) => void;
   onReject: () => void;
   onPlugged: () => void;
   onOutOfReach: () => void;
 }
 
-/** Moduł Przywróć w dłoni Móla i w gnieździe szafy. */
+/** Moduł Przywróć w dłoni Patcha i w gnieździe szafy. */
 export interface ModuleProp {
   /** Ustawia środek podstawy modułu i jego przód. `size` od 0 do 1 pokazuje go w dłoni. */
   place: (point: Vector3, yaw: number, size: number) => void;
@@ -56,7 +56,7 @@ const MODULE_SLOT = { x: 0.2, y: 1.36, z: 0.33 };
 const MODULE_PUSH = 0.24;
 const MOL_APPROACH = { x: 1.05, z: 1.62 };
 const MOL_PLACE = { x: 0.86, z: 1.02 };
-/** Tu Mól odchodzi po wszystkim, żeby Pix miał miejsce na zamknięcie drzwi i odejście. */
+/** Tu Patch odchodzi po wszystkim, żeby Pix miał miejsce na zamknięcie drzwi i odejście. */
 const MOL_AWAY = { x: 0.9, z: 3.2 };
 
 /** Miejsce Pixa przy gniazdach i kierunek, w którym stoi. */
@@ -245,7 +245,7 @@ function plugGrip(actor: Actor): Grip {
   };
 }
 
-/** Mól wyjmuje moduł, przykłada go do gniazda i wciska do końca. */
+/** Patch wyjmuje moduł, przykłada go do gniazda i wciska do końca. */
 function* insertModule(actor: Actor, panel: Furniture, module: ModuleProp): Script {
   const { puppet, body } = actor;
   const { pose } = puppet;
@@ -283,7 +283,7 @@ function* insertModule(actor: Actor, panel: Furniture, module: ModuleProp): Scri
   yield* release(actor, 0.45);
 }
 
-/** Mól przy dźwigni: czeka na wtyczkę Pixa, opuszcza dźwignię, trzyma ją i oddaje. */
+/** Patch przy dźwigni: czeka na wtyczkę Pixa, opuszcza dźwignię, trzyma ją i oddaje. */
 export function* holdLever(
   actor: Actor,
   panel: Furniture,
@@ -307,7 +307,7 @@ export function* holdLever(
   while (!session.isPlugged() && !session.isEnding()) {
     const dt = yield;
     time += dt;
-    // Mól patrzy na Pixa, dopóki ten nie skończy.
+    // Patch patrzy na Pixa, dopóki ten nie skończy.
     pose.headYaw += (0.6 + Math.sin(time) * 0.05 - pose.headYaw) * (1 - Math.exp(-4 * dt));
   }
   if (!session.isEnding() && module !== undefined) {

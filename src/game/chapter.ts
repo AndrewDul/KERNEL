@@ -40,7 +40,7 @@ export function enterVillage(): void {
   arriveInVillage();
 }
 
-/** Miejsce przed szafą połączeniową w domu Móla. Pix stoi tyłem do niej. */
+/** Miejsce przed szafą połączeniową w domu Patcha. Pix stoi tyłem do niej. */
 const PASSAGE = { x: -41.75, z: -56.7, yaw: 0 } as const;
 
 /**

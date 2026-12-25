@@ -22,7 +22,7 @@ const SPILL: Readonly<Record<SurfaceKind, string>> = {
 };
 
 /**
- * Podłoga w pomieszczeniach jaskiń, w tym w domu Móla. Na zewnątrz wszystko zostaje mokre.
+ * Podłoga w pomieszczeniach jaskiń, w tym w domu Patcha. Na zewnątrz wszystko zostaje mokre.
  * `reflection` to część siły odbić z zewnątrz (0,3 znaczy o 70% słabiej), `roughness` dodaje
  * matowości, a `diffuse` decyduje, ile własnej tekstury podłogi widać.
  */
@@ -64,7 +64,7 @@ bool kInside(vec2 p, vec4 area, float margin){
   return all(greaterThan(p, area.xy - margin)) && all(lessThan(p, area.zw + margin));
 }
 
-/** Rozproszone światło lamp domu Móla. Poza jego pokojami zawsze zero. */
+/** Rozproszone światło lamp domu Patcha. Poza jego pokojami zawsze zero. */
 vec3 kHomeLight(vec3 p, vec3 normal){
   vec3 sum = vec3(0.0);
 #ifdef KERNEL_DAY

@@ -4,7 +4,7 @@ import { create, moveFocus } from './dom.js';
 import { addArrowKeys, holoButton, INK, setInk } from './holo.js';
 import { InventoryView, type BagActions } from './inventoryView.js';
 import { JournalView } from './journalView.js';
-import type { MapPlaces, MapState } from './map/mapState.js';
+import type { MapPlaces, MapPoint, MapState } from './map/mapState.js';
 import { MapView } from './map/mapView.js';
 import type { MapSheet } from './map/projection.js';
 import { QuestView, type Tracking } from './questView.js';
@@ -21,6 +21,7 @@ export interface PanelActions extends Tracking {
   onChange: () => void;
   /** Położenia z ostatniej klatki gry. */
   mapState: () => MapState | undefined;
+  setWaypoint: (point: MapPoint | undefined) => void;
 }
 
 /** Pełnoekranowe panele gry ze wspólną nawigacją: ekwipunek, misje, mapa i dziennik. */
@@ -40,7 +41,7 @@ export class GamePanels {
     this.#actions = actions;
     this.#inventory = new InventoryView(state, actions.bag);
     this.#quests = new QuestView(state, actions);
-    this.#map = new MapView(sheet, state, actions, actions.mapState);
+    this.#map = new MapView(sheet, state, actions, actions.mapState, actions.setWaypoint);
     this.#journal = new JournalView(state);
     this.#tabs = new Map(
       PANELS.map((panel) => [

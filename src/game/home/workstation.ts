@@ -38,7 +38,7 @@ const PLACES = {
   mug: [-0.57, 0.5635, 0.115],
 } as const;
 
-/** Biurko stoi tyłem do zachodniej ściany domu Móla, ekranem w stronę kamery. */
+/** Biurko stoi tyłem do zachodniej ściany domu Patcha, ekranem w stronę kamery. */
 export const WORKSTATION = { x: -52.55, z: -54, yaw: Math.PI / 2 } as const;
 
 /** Obrys biurka i wsuniętego krzesła: środek i połowy boków w układzie biurka. */
@@ -73,7 +73,7 @@ export function createDeskStructure(): Structure {
   };
 }
 
-/** Miejsce pracy Móla: biurko z szufladami, krzesło, komputer, lampka i kubek. */
+/** Miejsce pracy Patcha: biurko z szufladami, krzesło, komputer, lampka i kubek. */
 export class Workstation {
   readonly meshes: AbstractMesh[];
   readonly structure = createDeskStructure();

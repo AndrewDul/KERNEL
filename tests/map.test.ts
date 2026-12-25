@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseMinimap } from '../src/ui/map/corner.js';
+import { parseWaypoints } from '../src/ui/map/waypoint.js';
 import { metresBetween } from '../src/ui/map/mapState.js';
-import { MAP_SHEETS, screenAngle, toMap, toScreen } from '../src/ui/map/projection.js';
+import { fromMap, MAP_SHEETS, screenAngle, toMap, toScreen } from '../src/ui/map/projection.js';
 
 describe('rzut mapy', () => {
   it.each(Object.values(MAP_SHEETS))(
@@ -45,6 +46,29 @@ describe('rzut mapy', () => {
 
   it('odległość liczy się po podłodze, bez wysokości', () => {
     expect(metresBetween({ x: 0, y: 0, z: 0 }, { x: 3, y: 9, z: 4 })).toBe(5);
+  });
+});
+
+describe('znacznik gracza', () => {
+  it.each(Object.values(MAP_SHEETS))('kliknięcie mapy $title trafia w to samo miejsce świata', (sheet) => {
+    const floor = (x: number, z: number): number => 1 + 0.5 * Math.sin(x / 9) + 0.4 * Math.cos(z / 7);
+    const spot = { x: sheet.middle + 21, z: sheet.middle - 34 };
+    const back = fromMap(sheet, toMap(sheet, spot.x, floor(spot.x, spot.z), spot.z), floor);
+    expect(back?.x).toBeCloseTo(spot.x, 1);
+    expect(back?.z).toBeCloseTo(spot.z, 1);
+  });
+
+  it('poza makietą nie da się go postawić', () => {
+    for (const sheet of Object.values(MAP_SHEETS)) {
+      expect(fromMap(sheet, { x: 0.02, y: 0.02 }, () => 0)).toBeUndefined();
+    }
+  });
+
+  it('każdy świat ma własny, a uszkodzony zapis nic nie psuje', () => {
+    const point = { x: 1, y: 2, z: 3 };
+    expect(parseWaypoints(JSON.stringify({ 'the-bin': point, 'pierwszy-oddech': { x: 'a' } }))).toEqual({ 'the-bin': point });
+    expect(parseWaypoints('{')).toEqual({});
+    expect(parseWaypoints(null)).toEqual({});
   });
 });
 

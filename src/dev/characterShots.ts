@@ -2,7 +2,7 @@ import type { CharacterId } from '../game/npc/characters/cast.js';
 import type { ViewerState } from './characterViewer.js';
 
 /**
- * Ujęcia, na których reżyser artystyczny zatwierdził Echo, Szóstkę i Hosta. Nowa postać ma być
+ * Ujęcia, na których reżyser artystyczny zatwierdził Echo, Hex i Hosta. Nowa postać ma być
  * pokazana dokładnie tak samo, żeby dało się ją porównać. Wartości są zapisem tamtych zdjęć,
  * więc nie wolno ich poprawiać. Obrazy robi tools/characters/studio.ts.
  */
@@ -153,7 +153,7 @@ const POSES: Board = {
     ['Echo', { ...POSE, who: 'echo', yaw: -28, zoom: 2.95, aim: 1.25 }, 2],
     ['Echo, twarz', { yaw: -12, zoom: 0.85, aim: 2.1 }, 0.1],
     [
-      'Szóstka z chipem',
+      'Hex z chipem',
       { ...POSE, who: 'merchant', clip: 'ShowItem', yaw: -30, zoom: 2.8, aim: 1.15 },
       2.1,
     ],
@@ -166,7 +166,7 @@ const POSES: Board = {
     ['strumień i kufel', { yaw: -22, tilt: 40, zoom: 1.1, aim: 1 }, 0.1],
     ['Host podaje piwo', { yaw: -22, tilt: 16, zoom: 2.5, aim: 1.05 }, 4],
     [
-      'Szóstka, pewna siebie',
+      'Hex, pewna siebie',
       { ...POSE, who: 'merchant', clip: 'HandsOnHips', yaw: -35, zoom: 2.8, aim: 1.15 },
       1.6,
     ],

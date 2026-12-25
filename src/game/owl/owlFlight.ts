@@ -50,7 +50,7 @@ export class OwlFlight {
   yaw = 0;
   readonly velocity = { x: 0, y: 0, z: 0 };
   readonly pose: OwlPose = { ...PERCHED };
-  /** Miejsce odpoczynku w domu Móla. */
+  /** Miejsce odpoczynku w domu Patcha. */
   perch = { x: 0, y: 0, z: 0, yaw: 0 };
   readonly #world: OwlWorld;
   #still = 0;
@@ -68,7 +68,7 @@ export class OwlFlight {
     return this.mode === 'follow' || this.mode === 'land' || this.mode === 'leave';
   }
 
-  /** Odpoczywa na swoim miejscu w domu Móla. */
+  /** Odpoczywa na swoim miejscu w domu Patcha. */
   goHome(): void {
     this.mode = 'home';
     Object.assign(this, { x: this.perch.x, y: this.perch.y, z: this.perch.z, yaw: this.perch.yaw });

@@ -324,7 +324,7 @@ def inn(level, yaw):
 
 
 def shop(level, yaw):
-    # Front zostaje na miejscu, a w głąb przybyło 3,8 m na ladę, ogon Szóstki i zaplecze.
+    # Front zostaje na miejscu, a w głąb przybyło 3,8 m na ladę, ogon Hex i zaplecze.
     h = House('S', level, 12.4, 11.4, z=-2.6, yaw=yaw, wear=.24, shutter=None, frame=(.5, .34, .23), door=(.56, .36, .24), gable='boards',
               boards=(.7, .56, .45), timber=(.68, .54, .43), moss=.05, plinth=BRICK)
     m = h.m
@@ -360,7 +360,7 @@ def shop(level, yaw):
             m.anchor('sign', (0, 0, .06), width=3.1, height=.8)
     x0, x1, z0, z1 = h.x0, h.x1, h.z0, h.z1
     k = z0 + 2.75
-    # Przejście na zaplecze jest za ladą, po prawej stronie, z dala od półek za plecami Szóstki.
+    # Przejście na zaplecze jest za ladą, po prawej stronie, z dala od półek za plecami Hex.
     h.rooms([(x0, x1, k, z1, 'boards'), (x0, x1, z0, k, 'clay', (.95, .88, .82))], [((x0, k), (x1, k), [10.2])], ['sala sprzedaży', 'zaplecze'])
     m.anchor('counter', (-2.2, FLOOR, k + 2.35), width=5.4, depth=.8)
     h.roof('x', pitch=33)
